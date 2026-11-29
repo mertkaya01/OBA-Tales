@@ -7,14 +7,11 @@
  * Kayıt bu tuvalden alınır: ekranda görülen, videoda çıkanla aynıdır.
  */
 import type { ClassId } from "../types";
+import { CLASS_COLORS, FONT, GOLD, INK, REEL, WHITE, framedPanel, outlinedText, panel, wrapWords } from "./canvasKit";
+import { drawEpisodeLayer, type EpisodeFrame } from "./episodeDraw";
 import type { CaptionState, CardState } from "./reel";
 
-export const REEL = { width: 1080, height: 1920 } as const;
-
-const FONT = '"Pixelify Sans", ui-monospace, monospace';
-const INK = "#1b1424";
-const GOLD = "#f6d36f";
-const WHITE = "#fbf7ef";
+export { REEL } from "./canvasKit";
 
 /** Akın reelinin göstergesi (Akın Günü'nün o anı). */
 export interface RaidOverlay {
@@ -35,34 +32,8 @@ export interface ReelOverlay {
   raid?: RaidOverlay | null;
   /** Damganın üstüne, kart ve altyazının altına çizilen ek katman (ör. yetenek paneli). */
   extra?: ((ctx: CanvasRenderingContext2D) => void) | null;
-}
-
-/** Sınıf renkleri (index.css'tekilerin videoda okunan açık tonları). */
-const CLASS_COLORS: Readonly<Record<ClassId, string>> = { kalkaneri: "#ff7a66", okyeli: "#7fd0f2", ocakcan: "#ffc45e" };
-
-/** Kelimeleri genişliğe göre satırlara böler. */
-function wrapWords(ctx: CanvasRenderingContext2D, words: readonly string[], maxWidth: number): string[][] {
-  const lines: string[][] = [];
-  let line: string[] = [];
-  for (const word of words) {
-    const next = [...line, word];
-    if (line.length > 0 && ctx.measureText(next.join(" ")).width > maxWidth) {
-      lines.push(line);
-      line = [word];
-    } else line = next;
-  }
-  if (line.length > 0) lines.push(line);
-  return lines;
-}
-
-/** Kalın mürekkep konturlu yazı (piksel oyun altyazısı gibi). */
-function outlinedText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, outline = 12) {
-  ctx.lineJoin = "round";
-  ctx.lineWidth = outline;
-  ctx.strokeStyle = INK;
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = fill;
-  ctx.fillText(text, x, y);
+  /** Günlük bölüm: ad plakaları ve kapak, karar, sayaç, şerit, kural, soru katmanları. */
+  episode?: EpisodeFrame | null;
 }
 
 function drawCaption(ctx: CanvasRenderingContext2D, caption: CaptionState) {
@@ -109,20 +80,8 @@ function drawCard(ctx: CanvasRenderingContext2D, { card, presence }: CardState) 
   ctx.scale(scale, scale);
   ctx.translate(-REEL.width / 2, -(y + height / 2));
 
-  ctx.fillStyle = "rgba(13, 27, 46, 0.92)";
-  ctx.fillRect(x, y, width, height);
   // Piksel çerçeve: dış altın, iç koyu çizgi
-  ctx.fillStyle = "#edbd45";
-  for (const [rx, ry, rw, rh] of [
-    [x, y, width, 8],
-    [x, y + height - 8, width, 8],
-    [x, y, 8, height],
-    [x + width - 8, y, 8, height],
-  ]) {
-    ctx.fillRect(rx, ry, rw, rh);
-  }
-  ctx.fillStyle = INK;
-  ctx.fillRect(x + 8, y + 8, width - 16, 4);
+  framedPanel(ctx, x, y, width, height);
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -131,14 +90,6 @@ function drawCard(ctx: CanvasRenderingContext2D, { card, presence }: CardState) 
   ctx.font = `600 44px ${FONT}`;
   card.lines.forEach((line, i) => outlinedText(ctx, line, REEL.width / 2, y + 150 + i * 74, WHITE, 8));
   ctx.restore();
-}
-
-function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alpha = 0.86) {
-  ctx.fillStyle = `rgba(13, 27, 46, ${alpha})`;
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = "rgba(237, 189, 69, 0.85)";
-  ctx.fillRect(x, y, w, 5);
-  ctx.fillRect(x, y + h - 5, w, 5);
 }
 
 function drawRaid(ctx: CanvasRenderingContext2D, raid: RaidOverlay) {
@@ -192,14 +143,17 @@ export function drawReelFrame(ctx: CanvasRenderingContext2D, source: CanvasImage
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(source, 0, 0, REEL.width, REEL.height);
 
-  // Üst damga
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = `700 54px ${FONT}`;
-  outlinedText(ctx, "OBA-TALES", REEL.width / 2, 190, GOLD, 10);
+  // Üst damga (günlük bölümün kapak yazısı açıkken onun içinde yazar)
+  if (!overlay.episode?.hideStamp) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 54px ${FONT}`;
+    outlinedText(ctx, "OBA-TALES", REEL.width / 2, 190, GOLD, 10);
+  }
 
   if (overlay.raid) drawRaid(ctx, overlay.raid);
   overlay.extra?.(ctx);
+  if (overlay.episode) drawEpisodeLayer(ctx, overlay.episode);
   if (overlay.card) drawCard(ctx, overlay.card);
   if (overlay.caption) drawCaption(ctx, overlay.caption);
 

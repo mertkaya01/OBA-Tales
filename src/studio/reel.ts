@@ -11,6 +11,7 @@
  */
 import type { Character, Coordinates } from "../types";
 import { ORB_STAGGER, arrivalLength } from "../world3d/story/arrival";
+import type { HourMark, TagWindow, TimedCaption, TimedOverlay } from "./overlays";
 import type { SkillSegment } from "./skillShow";
 
 export interface CamPose {
@@ -74,7 +75,8 @@ export interface RaidDayReel {
 }
 
 export interface ReelScript {
-  template: TemplateId;
+  /** Hazır şablon ya da "gunluk" (Günlük bölüm düzenleyicisinden derlenen senaryo: episode.ts). */
+  template: TemplateId | "gunluk";
   shots: Shot[];
   captions: string[];
   cards: RuleCard[];
@@ -84,8 +86,16 @@ export interface ReelScript {
   raidDay?: RaidDayReel;
   /** Yalnızca karşılama şablonunda. */
   arrival?: ArrivalReel;
-  /** Yalnızca yetenekler şablonunda: portre panelinin açıldığı bölümler. */
+  /** Yetenekler şablonunda ve günlük bölümün yetenek sahnelerinde: portre panelinin açıldığı bölümler. */
   skills?: SkillSegment[];
+  /** Günlük bölüm: zamanlı altyazılar (verilirse `captions` yerine kullanılır). */
+  timedCaptions?: TimedCaption[];
+  /** Günlük bölüm: kapak, karar, sayaç, şerit, kural ve soru katmanları. */
+  overlays?: TimedOverlay[];
+  /** Günlük bölüm: karakterlerin üstündeki ad plakalarının göründüğü dilimler. */
+  tags?: TagWindow[];
+  /** Günlük bölüm: sahne sahne gün saati. */
+  hours?: HourMark[];
 }
 
 // ── Zaman çizelgesi ────────────────────────────────────────────────
@@ -96,8 +106,10 @@ export interface Timeline {
   /** Videonun şu anki saniyesi. */
   t: number;
   playing: boolean;
-  /** Bir sonraki karede başa sar ve oynat. */
+  /** Bir sonraki karede `restartAt` saniyesine sar ve oynat. */
   restart: boolean;
+  /** Oynatmanın başlayacağı saniye (sahneden oynat); kayıt hep 0'dan başlar. */
+  restartAt: number;
   startedAt: number;
   /** Sona gelince çağrılır (kayıt burada biter). */
   onEnd: (() => void) | null;
@@ -107,7 +119,7 @@ export interface Timeline {
 }
 
 export function createTimeline(script: ReelScript): Timeline {
-  return { script, t: 0, playing: false, restart: false, startedAt: 0, onEnd: null, signature: "", showCards: true, compositor: null };
+  return { script, t: 0, playing: false, restart: false, restartAt: 0, startedAt: 0, onEnd: null, signature: "", showCards: true, compositor: null };
 }
 
 export function totalDuration(shots: readonly Shot[]): number {
@@ -122,9 +134,22 @@ const EASES: Readonly<Record<Ease, (t: number) => number>> = {
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+export interface CameraState {
+  pose: CamPose;
+  shot: number;
+  /** Çekim içindeki (yumuşatılmış) ilerleme 0–1. */
+  k: number;
+  /** Çekimin iki ucu: takip edilen karakter bir uçtaysa yönetmen o uca doğru yumuşakça geçer. */
+  from: CamPose;
+  to: CamPose;
+}
+
 /** t anındaki kamera pozu. Yakınlık logaritmik akar (yakınlaşma hızı her ölçekte aynı hissettirir). */
-export function cameraAt(shots: readonly Shot[], t: number): { pose: CamPose; shot: number } {
-  if (shots.length === 0) return { pose: { x: 500, z: 350, zoom: 1, yaw: 0 }, shot: 0 };
+export function cameraAt(shots: readonly Shot[], t: number): CameraState {
+  if (shots.length === 0) {
+    const pose = { x: 500, z: 350, zoom: 1, yaw: 0 };
+    return { pose, shot: 0, k: 0, from: pose, to: pose };
+  }
   let start = 0;
   for (let i = 0; i < shots.length; i++) {
     const shot = shots[i];
@@ -136,6 +161,9 @@ export function cameraAt(shots: readonly Shot[], t: number): { pose: CamPose; sh
       const tilt = from.tilt !== undefined && to.tilt !== undefined ? lerp(from.tilt, to.tilt, k) : undefined;
       return {
         shot: i,
+        k,
+        from,
+        to,
         pose: {
           x: lerp(from.x, to.x, k),
           z: lerp(from.z, to.z, k),
@@ -148,7 +176,8 @@ export function cameraAt(shots: readonly Shot[], t: number): { pose: CamPose; sh
     }
     start += shot.duration;
   }
-  return { pose: shots[shots.length - 1].to, shot: shots.length - 1 };
+  const last = shots[shots.length - 1];
+  return { pose: last.to, shot: shots.length - 1, k: 1, from: last.from, to: last.to };
 }
 
 /** Kamera konumunun bakılan noktaya göre yönü (birim vektör, Three.js x/y/z). */

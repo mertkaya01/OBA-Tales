@@ -1,49 +1,44 @@
 /**
  * REEL STÜDYOSU ( /studyo )
  *
- * Dünyayı dikey (9:16) sinematik kamerayla çekip Instagram Reels ve TikTok için video dosyası üretir:
- *   şablon seç (karşılama · kahraman yetenekleri · bölüm tanıtımı · Akın Günü · obaya katıl · Kut Kapısı · adsız ada ·
- *   kahraman) → saati ve havayı ayarla → altyazıları düzenle → önizle → "Kaydet ve indir"
+ * Dünyayı dikey (9:16) sinematik kamerayla çekip Instagram Reels, TikTok ve YouTube Shorts için video dosyası üretir.
+ * İki kip:
+ *   Günlük bölüm     "OBA-Tales · N. gün" dizisi: sahne sahne düzenlenir (yer, kamera, altyazı, kartlar, ad plakaları,
+ *                    saat, efekt), bölümler bu tarayıcıda saklanır ve JSON dosyasına aktarılır (studio/EpisodeEditor)
+ *   Hazır şablonlar  karşılama · kahraman yetenekleri · bölüm tanıtımı · Akın Günü · obaya katıl · Kut Kapısı ·
+ *                    adsız ada · kahraman yakın çekimi
  *
- * Kayıt tarayıcıda yapılır, hiçbir şey sunucuya gönderilmez. Kapak görseli PNG olarak da indirilebilir.
+ * Önizlemenin altındaki çubukla videonun herhangi bir saniyesine gidilir. Müzik ve istenirse bir seslendirme dosyası
+ * videoya da girer. Kayıt tarayıcıda yapılır, hiçbir şey sunucuya gönderilmez. Kapak görseli PNG olarak da indirilir.
  */
 import { Canvas } from "@react-three/fiber";
-import { Clapperboard, Download, Image as ImageIcon, Play, Square } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Clapperboard, Download, Image as ImageIcon, Mic, Play, Square, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { CLASSES } from "../content/classes";
+import { ISLAND_LIST } from "../content/islands";
+import { PLACE_NAMES } from "../content/places";
 import { RARITY_INFO } from "../content/rarities";
 import { REGIONS } from "../content/regions";
+import { ARRIVAL_ORDER } from "../content/story";
 import { SectionTitle } from "../components/ui/SectionTitle";
+import { MUSIC_LEVEL, ObaSound, scheduleRaidReel, soundSupported } from "../audio/obaSound";
+import { PORTRAIT, signatureSkill } from "../game/fx/fxCatalog";
 import { TERRAIN_COLORS } from "../game/palette";
 import { cn } from "../lib/cn";
 import { lookupHero } from "../lib/roster";
 import { useWorldTime } from "../state/useWorldTime";
-import { WEATHERS, WORLD_SIZE } from "../types";
-import type { Weather } from "../types";
-import { ObaSound, scheduleRaidReel, soundSupported } from "../audio/obaSound";
 import { REEL, ensureReelFonts } from "../studio/compositor";
+import { WEATHER_LABELS, compileEpisode, sceneIndexAt, sceneStarts, type CompileEnv, type PlaceTarget } from "../studio/episode";
+import { EpisodeEditor, type PlaceOption } from "../studio/EpisodeEditor";
+import { QUALITIES, loadLibrary, loadMode, loadQuality, saveLibrary, saveMode, saveQuality, type EpisodeLibrary, type QualityId, type StudioMode } from "../studio/episodeStore";
 import { downloadBlob, pickMimeType, recordingSupported, reelFilename, startRecording, type Recording } from "../studio/recorder";
-import {
-  TEMPLATE_IDS,
-  TEMPLATE_LABELS,
-  buildTemplate,
-  createTimeline,
-  signatureFrom,
-  totalDuration,
-  type StudioContext,
-  type TemplateId,
-  type Timeline,
-} from "../studio/reel";
+import { TEMPLATE_IDS, TEMPLATE_LABELS, buildTemplate, createTimeline, signatureFrom, totalDuration, type ReelScript, type StudioContext, type TemplateId, type Timeline } from "../studio/reel";
 import { ReelPainter, StudioDevHandle, StudioDirector } from "../studio/StudioStage";
-import { ISLAND_LIST } from "../content/islands";
-import { ARRIVAL_ORDER } from "../content/story";
-import { PORTRAIT, signatureSkill } from "../game/fx/fxCatalog";
-import { LANDMARKS, VILLAGES } from "../world3d/layout";
+import { PLACE_IDS, WEATHERS, WORLD_SIZE, type PlaceId, type Weather } from "../types";
+import { LANDMARKS, VILLAGES, placeAnchors } from "../world3d/layout";
 import { useWorldScene } from "../world3d/useWorldScene";
 import { WorldContent } from "../world3d/WorldContent";
 
-/** Önizleme tuvali: 360 × 640, kayıtta 3 kat büyütülür (1080 × 1920). */
-const STAGE = { width: REEL.width / 3, height: REEL.height / 3 };
 
 const HOURS: readonly { id: string; label: string; hour: number | null | "sablon" }[] = [
   { id: "sablon", label: "Şablonun önerisi", hour: "sablon" },
@@ -55,35 +50,126 @@ const HOURS: readonly { id: string; label: string; hour: number | null | "sablon
   { id: "gece", label: "Gece (22:00)", hour: 22 },
 ];
 
-const WEATHER_LABELS: Readonly<Record<Weather, string>> = { acik: "Açık", kar: "Kar", tipi: "Tipi" };
-
 /** Kahramanların obası: şablonların "oba" çekimleri burada (1. günde açık olan tek oba). */
 const KONUK_OBASI = VILLAGES.find((v) => v.id === "konuk_obasi") ?? VILLAGES[0];
+const OVERVIEW = { x: WORLD_SIZE.width / 2, y: WORLD_SIZE.height / 2 };
+const ISLAND_IDS: ReadonlySet<string> = new Set(ISLAND_LIST.map((i) => i.id));
 
 type Status = { kind: "bos" } | { kind: "oynuyor" } | { kind: "kaydediyor" } | { kind: "bitti"; text: string } | { kind: "hata"; text: string };
 
+const fieldClass = "rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50 focus:border-gunozu-400/70";
+const formatTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+
+/** Oynarken zaman çizelgesinin saniyesini arayüze taşır (saniyede ~12 kez). */
+function useTimelineClock(timeline: RefObject<Timeline>, active: boolean): [number, (t: number) => void] {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      if (now - last > 80) {
+        last = now;
+        setT(timeline.current.t);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [active, timeline]);
+  return [t, setT];
+}
+
 export default function StudioPage() {
   const scene = useWorldScene();
-  const { data, formation, boss, placements } = scene;
+  const { data, formation, boss, placements, terrain } = scene;
   const arrivedHeroes = useMemo(() => ARRIVAL_ORDER.map((id) => data.characterById.get(id)).filter((c) => c !== undefined), [data.characterById]);
+  const [mode, setModeState] = useState<StudioMode>(loadMode);
+  // Netlik: 3D dünyanın çizildiği gizli tuvalin boyu. Tuval büyüyünce kadraj aynı kalır, ayrıntı artar; WebGL tuvali
+  // her zaman 1080 × 1920 piksel çizer (dpr), kompozitör onu bire bir kopyalar.
+  const [qualityId, setQualityId] = useState<QualityId>(loadQuality);
+  const quality = QUALITIES.find((q) => q.id === qualityId) ?? QUALITIES[2];
+  const stage = { width: quality.stage, height: (quality.stage * REEL.height) / REEL.width };
+  const setMode = (m: StudioMode) => {
+    setModeState(m);
+    saveMode(m);
+  };
   const [template, setTemplate] = useState<TemplateId>(arrivedHeroes.length > 0 ? "karsilama" : formation ? "bolum" : "katil");
   const [heroQuery, setHeroQuery] = useState("mhellingtr");
-  // Karşılamada henüz doğmamış kahramanlar sahneden çıkarılır (yönetmen söyler).
+  // Doğuş sahnesinde henüz doğmamış kahramanlar sahneden çıkarılır (yönetmen söyler).
   const [hiddenHeroes, setHiddenHeroes] = useState<readonly string[]>([]);
   const stageCharacters = useMemo(() => (hiddenHeroes.length ? data.characters.filter((c) => !hiddenHeroes.includes(c.id)) : data.characters), [data.characters, hiddenHeroes]);
   const [hourId, setHourId] = useState("sablon");
-  const [weather, setWeather] = useState<Weather>(data.world.weather);
+  const [templateWeather, setTemplateWeather] = useState<Weather>(data.world.weather);
   const [showCards, setShowCards] = useState(true);
   const [signature, setSignature] = useState(() => signatureFrom(data.world.socialLinks.instagram));
   const [status, setStatus] = useState<Status>({ kind: "bos" });
   const compositorRef = useRef<HTMLCanvasElement>(null);
   const recordingRef = useRef<Recording | null>(null);
   const supported = useMemo(() => recordingSupported() && pickMimeType() !== null, []);
-  // Müzik ve akın efektleri (kodla üretilir); videoya da girer.
+  // Müzik (kodla üretilir) ve seslendirme dosyası; videoya da girer.
   const [withSound, setWithSound] = useState(() => soundSupported());
+  const [musicLevel, setMusicLevel] = useState(MUSIC_LEVEL);
+  const [voice, setVoice] = useState<{ name: string; buffer: AudioBuffer } | null>(null);
+  const [voiceOffset, setVoiceOffset] = useState(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const soundRef = useRef<ObaSound | null>(null);
 
-  // ── Şablonun dünyadaki yerleri ───────────────────────────────────
+  // ── Günlük bölüm kitaplığı (bu tarayıcıda saklanır) ──────────────
+  const [library, setLibrary] = useState<EpisodeLibrary>(() => loadLibrary(Math.max(1, data.world.story.day)));
+  const [saved, setSaved] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSaved(saveLibrary(library)), 300);
+    return () => window.clearTimeout(id);
+  }, [library]);
+  const doc = library.episodes.find((e) => e.id === library.currentId) ?? library.episodes[0];
+
+  // ── Dünyadaki yerler ─────────────────────────────────────────────
+  const anchors = useMemo(() => placeAnchors(terrain), [terrain]);
+  const placeName = useCallback((id: PlaceId) => data.world.namedPlaces.find((p) => p.place === id)?.name ?? PLACE_NAMES[id], [data.world.namedPlaces]);
+  const places = useMemo<PlaceOption[]>(() => {
+    const out: PlaceOption[] = [
+      { value: "takimada", label: "Takımada (bütün adalar)", group: "Genel" },
+      { value: "kapi", label: "Kut Kapısı", group: "Genel" },
+      { value: "oba", label: `${placeName("konuk_obasi")} (kahramanların obası)`, group: "Genel" },
+      ...arrivedHeroes.map((h) => ({ value: `kahraman:${h.id}`, label: `${h.displayName} · ${h.title}`, group: "Kahramanlar (takip eder)" })),
+    ];
+    for (const id of PLACE_IDS) {
+      if (id === "konuk_obasi" || id === "kut_kapisi") continue;
+      const group = id.endsWith("_obasi") ? "Obalar" : ISLAND_IDS.has(id) ? "Adalar" : "Yapılar ve anıtlar";
+      out.push({ value: `yer:${id}`, label: placeName(id), group });
+    }
+    return out;
+  }, [arrivedHeroes, placeName]);
+  const heroOptions = useMemo(() => arrivedHeroes.map((h) => ({ id: h.id, name: `${h.displayName} · ${h.title}` })), [arrivedHeroes]);
+
+  const env = useMemo<CompileEnv>(() => {
+    const byHandle = new Map(data.characters.map((c) => [c.handle.toLowerCase(), c]));
+    const follow = (id: string): PlaceTarget | null => {
+      const home = placements.get(id)?.home;
+      return home ? { x: home.x, y: home.y, follow: id } : null;
+    };
+    return {
+      overview: OVERVIEW,
+      resolve: (place) => {
+        if (place === "takimada") return OVERVIEW;
+        if (place === "kapi") return LANDMARKS.kutKapisi;
+        if (place === "oba") return KONUK_OBASI.center;
+        if (place.startsWith("kahraman:")) return follow(place.slice(9));
+        if (place.startsWith("yoldas:")) {
+          const key = place.slice(7).toLowerCase();
+          const c = byHandle.get(key) ?? data.characterById.get(key);
+          return c ? follow(c.id) : null;
+        }
+        if (place.startsWith("yer:")) return anchors[place.slice(4) as PlaceId]?.point ?? null;
+        return null;
+      },
+      heroById: (id) => arrivedHeroes.find((h) => h.id === id),
+      arrivedHeroes: arrivedHeroes.map((h) => h.id),
+    };
+  }, [data.characters, data.characterById, placements, anchors, arrivedHeroes]);
+
+  // ── Hazır şablonun dünyadaki yerleri ─────────────────────────────
   const hero = useMemo(() => lookupHero(data.characters, heroQuery).hero, [data.characters, heroQuery]);
   const context = useMemo<StudioContext>(() => {
     const episode = data.activeEpisode;
@@ -91,7 +177,7 @@ export default function StudioPage() {
     const heroPlacement = hero ? placements.get(hero.id) : undefined;
     return {
       // Açılış çekimi takımadanın ortasını (Kutada ve iki yanındaki adalar) kadraja alır.
-      island: { x: WORLD_SIZE.width / 2, y: WORLD_SIZE.height / 2 },
+      island: OVERVIEW,
       portal: LANDMARKS.kutKapisi,
       unnamedIsland: (() => {
         const named = new Set<string>(data.world.namedPlaces.map((p) => p.place));
@@ -136,8 +222,12 @@ export default function StudioPage() {
   // Altyazılar düzenlenebilir: şablon değişince şablonun önerisine döner.
   const [captionEdits, setCaptionEdits] = useState<{ template: TemplateId; text: string } | null>(null);
   const captionsText = captionEdits?.template === template ? captionEdits.text : baseScript.captions.join("\n");
-  const script = useMemo(() => ({ ...baseScript, captions: captionsText.split("\n") }), [baseScript, captionsText]);
+  const templateScript = useMemo(() => ({ ...baseScript, captions: captionsText.split("\n") }), [baseScript, captionsText]);
+  const episodeScript = useMemo(() => compileEpisode(doc, env), [doc, env]);
+  const script: ReelScript = mode === "gunluk" ? episodeScript : templateScript;
   const total = totalDuration(script.shots);
+  const weather = mode === "gunluk" ? doc.weather : templateWeather;
+  const busy = status.kind === "oynuyor" || status.kind === "kaydediyor";
 
   // ── Paylaşılan zaman çizelgesi (sahnedeki yönetmen ve kompozitör okur) ─
   const timelineRef = useRef<Timeline>(createTimeline(script));
@@ -146,23 +236,33 @@ export default function StudioPage() {
     timeline.script = script;
     timeline.signature = signature.trim();
     timeline.showCards = showCards;
-  }, [script, signature, showCards]);
+    if (timeline.t > total) timeline.t = 0;
+  }, [script, signature, showCards, total]);
   useEffect(() => {
     timelineRef.current.compositor = compositorRef.current;
     void ensureReelFonts();
   }, []);
+  const [clock, setClock] = useTimelineClock(timelineRef, busy);
+  const seek = (t: number) => {
+    const timeline = timelineRef.current;
+    timeline.playing = false;
+    timeline.t = Math.min(total, Math.max(0, t));
+    setClock(timeline.t);
+  };
 
   // ── Gün saati: stüdyodayken seçilen saat, çıkınca eski ayar ─────────
   const hourChoice = HOURS.find((h) => h.id === hourId)!.hour;
-  const hour = hourChoice === "sablon" ? script.hour : hourChoice;
+  const hour = mode === "gunluk" ? doc.hour : hourChoice === "sablon" ? script.hour : hourChoice;
   useEffect(() => {
     const previous = useWorldTime.getState().settings;
     return () => useWorldTime.getState().setSettings(previous);
   }, []);
   useEffect(() => {
+    // Günlük bölümde sahne saatlerini yönetmen uygular; şablonda seçilen saat.
+    if (mode === "gunluk") return;
     const { settings, setSettings } = useWorldTime.getState();
     setSettings({ ...settings, override: hour, lapse: null });
-  }, [hour]);
+  }, [hour, mode]);
 
   // Kayıt sürerken sayfadan çıkılırsa kaydı ve sesi bırak.
   useEffect(
@@ -173,28 +273,32 @@ export default function StudioPage() {
     [],
   );
 
-  /** Her oynatmada temiz bir ses oturumu: eski zamanlanmış sesler iptal olur. Müzik ve (akında) efektler zamanlanır. */
-  const startSound = async (): Promise<ObaSound | null> => {
+  /** Her oynatmada temiz bir ses oturumu: eski zamanlanmış sesler iptal olur. Müzik, seslendirme ve (akında) efektler. */
+  const startSound = async (from = 0): Promise<ObaSound | null> => {
     void soundRef.current?.close();
     soundRef.current = null;
-    if (!withSound || !soundSupported()) return null;
+    if ((!withSound && !voice) || !soundSupported()) return null;
     const sound = new ObaSound();
-    await sound.resume();
+    // Tarayıcı sesi hemen açmazsa (otomatik oynatma kuralı) video beklemesin: en çok 0,4 sn beklenir.
+    await Promise.race([sound.resume().catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, 400))]);
     soundRef.current = sound;
     const t0 = sound.now + 0.05;
-    sound.startMusic(0.8);
-    if (script.raidDay) scheduleRaidReel(sound, t0, script.raidDay.start, total);
+    if (withSound) sound.startMusic(0.8, musicLevel);
+    if (withSound && script.raidDay) scheduleRaidReel(sound, t0, script.raidDay.start, total);
+    if (voice) sound.playBuffer(voice.buffer, t0 + Math.max(0, voiceOffset - from), Math.max(0, from - voiceOffset));
     return sound;
   };
   const stopSound = () => soundRef.current?.stopMusic(0.6);
 
-  const play = async () => {
-    await startSound();
+  const play = async (from = 0) => {
+    await startSound(from);
     const timeline = timelineRef.current;
     timeline.onEnd = () => {
       stopSound();
       setStatus({ kind: "bos" });
+      setClock(timeline.t);
     };
+    timeline.restartAt = from;
     timeline.restart = true;
     setStatus({ kind: "oynuyor" });
   };
@@ -209,8 +313,11 @@ export default function StudioPage() {
       void recordingRef.current.stop();
       recordingRef.current = null;
     }
+    setClock(timeline.t);
     setStatus({ kind: "bos" });
   };
+
+  const slug = mode === "gunluk" ? `gun-${doc.day}` : template;
 
   const record = async () => {
     const canvas = compositorRef.current;
@@ -218,17 +325,19 @@ export default function StudioPage() {
     try {
       await ensureReelFonts();
       const timeline = timelineRef.current;
-      const sound = await startSound();
+      const sound = await startSound(0);
       const recording = startRecording(canvas, 30, sound?.stream);
       recordingRef.current = recording;
       timeline.onEnd = () => {
         stopSound();
         recordingRef.current = null;
+        setClock(timeline.t);
         void recording.stop().then(({ blob, extension }) => {
-          downloadBlob(blob, reelFilename(template, extension));
+          downloadBlob(blob, reelFilename(slug, extension));
           setStatus({ kind: "bitti", text: `Video indirildi (${extension.toUpperCase()}, ${(blob.size / 1_048_576).toFixed(1)} MB).` });
         });
       };
+      timeline.restartAt = 0;
       timeline.restart = true;
       setStatus({ kind: "kaydediyor" });
     } catch (error) {
@@ -236,35 +345,79 @@ export default function StudioPage() {
     }
   };
 
+  /** Kapak görseli: günlük bölümde kapak kartının tam açık olduğu kare; şablonda o anki kare. */
   const downloadCover = () => {
-    compositorRef.current?.toBlob((blob) => {
-      if (blob) downloadBlob(blob, reelFilename(`${template}-kapak`, "png"));
-    }, "image/png");
+    const cover = script.overlays?.find((o) => o.content.kind === "kapak");
+    if (cover && !busy) seek(cover.at + Math.min(1, cover.duration / 2));
+    // Yönetmen ve ressam yeni kareyi çizsin diye iki kare beklenir.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        compositorRef.current?.toBlob((blob) => {
+          if (blob) downloadBlob(blob, reelFilename(`${slug}-kapak`, "png"));
+        }, "image/png"),
+      ),
+    );
   };
 
-  const busy = status.kind === "oynuyor" || status.kind === "kaydediyor";
+  const chooseVoice = async (file: File | undefined) => {
+    setVoiceError(null);
+    if (!file) return;
+    try {
+      const context = new AudioContext();
+      const buffer = await context.decodeAudioData(await file.arrayBuffer());
+      void context.close();
+      setVoice({ name: file.name, buffer });
+      setMusicLevel((level) => Math.min(level, 0.18));
+    } catch {
+      setVoiceError("Bu ses dosyası açılamadı. MP3, M4A, WAV ya da OGG dene.");
+    }
+  };
+
+  const starts = mode === "gunluk" ? sceneStarts(doc) : [];
+  const activeScene = mode === "gunluk" ? sceneIndexAt(doc, clock) : -1;
 
   return (
     <>
       <title>Reel Stüdyosu · OBA-Tales</title>
-      <meta name="description" content="OBA-Tales dünyasından dikey reel videoları: sinematik kamera, piksel altyazı ve kural kartları." />
+      <meta name="description" content="OBA-Tales dünyasından dikey reel videoları: günlük bölüm düzenleyicisi, sinematik kamera, piksel altyazı ve kartlar." />
 
       <SectionTitle
         as="h1"
         eyebrow="Reel Stüdyosu"
         title="Dünyadan dikey video"
-        description="Şablon seç, saati ve havayı ayarla, altyazıları düzenle. Önizle ve Instagram Reels ya da TikTok için 9:16 videoyu indir."
+        description="Günlük bölümü sahne sahne kur ya da hazır bir şablon seç. Önizle, istediğin saniyeye git ve Reels, TikTok ve Shorts için 9:16 videoyu indir."
       />
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[auto_1fr]">
+      <div className="mt-6 inline-flex rounded-xl border border-white/15 p-1" role="tablist" aria-label="Stüdyo kipi">
+        {(
+          [
+            ["gunluk", "Günlük bölüm"],
+            ["sablon", "Hazır şablonlar"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={mode === id}
+            disabled={busy}
+            onClick={() => (setMode(id), seek(0))}
+            className={cn("rounded-lg px-4 py-1.5 font-display text-sm transition-colors disabled:opacity-50", mode === id ? "bg-gunozu-400 text-gece-900" : "text-buz-200 hover:bg-white/10")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[auto_1fr]">
         {/* Önizleme: görünen kompozitör tuvali; arkasında 3D dünya çizilir */}
-        <div className="mx-auto w-full max-w-[360px]">
+        <div className="mx-auto w-full max-w-[360px] lg:sticky lg:top-20 lg:self-start">
           <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gece-950 shadow-2xl" style={{ aspectRatio: "9 / 16" }}>
-            <div className="pointer-events-none absolute left-0 top-0 opacity-0" style={{ width: STAGE.width, height: STAGE.height }} aria-hidden>
+            <div className="pointer-events-none absolute left-0 top-0 opacity-0" style={{ width: stage.width, height: stage.height }} aria-hidden>
               <Canvas
                 orthographic
                 flat
-                dpr={1}
+                dpr={REEL.width / stage.width}
                 shadows="percentage"
                 gl={{ antialias: false, powerPreference: "high-performance" }}
                 camera={{ position: [WORLD_SIZE.width / 2, 1500, WORLD_SIZE.height / 2 + 0.01], zoom: 1, near: 10, far: 4000 }}
@@ -272,7 +425,7 @@ export default function StudioPage() {
               >
                 <WorldContent scene={scene} characters={stageCharacters} animate pixelSize={2} weather={weather} />
                 <StudioDirector timeline={timelineRef} scene={scene} onHiddenHeroes={setHiddenHeroes} />
-                <ReelPainter timeline={timelineRef} />
+                <ReelPainter timeline={timelineRef} scene={scene} characters={stageCharacters} />
                 <StudioDevHandle timeline={timelineRef} />
               </Canvas>
             </div>
@@ -282,7 +435,7 @@ export default function StudioPage() {
               height={REEL.height}
               className="pixelated absolute inset-0 h-full w-full"
               role="img"
-              aria-label={`${TEMPLATE_LABELS[template]} önizlemesi`}
+              aria-label={mode === "gunluk" ? `${doc.day}. gün önizlemesi` : `${TEMPLATE_LABELS[template]} önizlemesi`}
             />
             {status.kind === "kaydediyor" && (
               <span className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-kilim-500/90 px-2.5 py-1 text-xs font-semibold text-white">
@@ -290,125 +443,37 @@ export default function StudioPage() {
               </span>
             )}
           </div>
-          <p className="mt-2 text-center text-xs text-buz-300">
-            {total.toFixed(0)} saniye · 1080 × 1920 · 30 kare/sn
-          </p>
-        </div>
 
-        {/* Denetimler */}
-        <div className="grid content-start gap-5">
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 font-display text-lg text-buz-50">Şablon</legend>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {TEMPLATE_IDS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={template === id}
-                  disabled={busy}
-                  onClick={() => setTemplate(id)}
-                  className={cn(
-                    "rounded-xl border px-3 py-2 text-left text-sm transition-colors disabled:opacity-50",
-                    template === id ? "border-gunozu-400 bg-gunozu-400/15 text-gunozu-100" : "border-white/15 text-buz-200 hover:bg-white/5",
-                  )}
-                >
-                  <span className="font-display">{TEMPLATE_LABELS[id]}</span>
-                  {id === "karsilama" && (
-                    <span className="block text-xs text-buz-300">
-                      {arrivedHeroes.length ? `${arrivedHeroes.length} kahraman Kut Kapısı'ndan ışık olarak doğar` : "Henüz kahraman gelmedi; Kut Kapısı çekilir"}
-                    </span>
-                  )}
-                  {id === "yetenekler" && <span className="block text-xs text-buz-300">Her kahraman imza yeteneğini oynar (kalkan, yıldırım, ateş)</span>}
-                  {id === "bolum" && <span className="block text-xs text-buz-300">{formation ? `Bölüm ${data.activeEpisode.number} akın meydanı` : "Oba çekimleri"}</span>}
-                  {id === "akin" && (
-                    <span className="block text-xs text-buz-300">{formation ? "36 sn savaş: Öfke çubuğu ve takipçi adları" : "Aktif akın yok; bölüm tanıtımı çekilir"}</span>
-                  )}
-                  {id === "katil" && <span className="block text-xs text-buz-300">Sınıf ve çift iz kartları</span>}
-                  {id === "kapi" && <span className="block text-xs text-buz-300">Gece portal, yeni gelenler, "nasıl gelirim?" kartı</span>}
-                  {id === "ada" && <span className="block text-xs text-buz-300">Adsız bir adaya yorumla ad koyma çağrısı</span>}
-                  {id === "kahraman" && <span className="block text-xs text-buz-300">Bir yoldaşı takip eden kamera</span>}
-                </button>
+          {/* Zaman çubuğu: sahne sınırları işaretli */}
+          <div className="mt-3">
+            <div className="relative">
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0.1, total)}
+                step={0.05}
+                value={Math.min(clock, total)}
+                disabled={status.kind === "kaydediyor"}
+                onChange={(e) => {
+                  if (status.kind === "oynuyor") stop();
+                  seek(Number(e.target.value));
+                }}
+                className="w-full accent-gunozu-400"
+                aria-label="Videonun saniyesi"
+              />
+              {starts.slice(1).map((s) => (
+                <span key={s} aria-hidden className="pointer-events-none absolute top-0 h-2 w-px bg-buz-300/60" style={{ left: `${(s / Math.max(0.1, total)) * 100}%` }} />
               ))}
             </div>
-          </fieldset>
-
-          {template === "kahraman" && (
-            <label className="grid gap-1 text-sm text-buz-200">
-              Kahramanın kullanıcı adı
-              <input
-                value={heroQuery}
-                onChange={(event) => setHeroQuery(event.target.value)}
-                className="rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50 focus:border-gunozu-400/70"
-                placeholder="@kullanici_adi"
-              />
-              <span className={cn("text-xs", hero ? "text-zumrut-300" : "text-kilim-400")}>
-                {hero ? `${hero.displayName} · ${hero.title}` : "Bu adla bir yoldaş bulunamadı; katıl şablonu kullanılır."}
+            <p className="flex justify-between text-xs text-buz-300">
+              <span>
+                {formatTime(Math.min(clock, total))} / {formatTime(total)}
               </span>
-            </label>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm text-buz-200">
-              Gün saati
-              <select
-                value={hourId}
-                onChange={(event) => setHourId(event.target.value)}
-                className="rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50"
-              >
-                {HOURS.map((h) => (
-                  <option key={h.id} value={h.id}>
-                    {h.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm text-buz-200">
-              Hava
-              <select
-                value={weather}
-                onChange={(event) => setWeather(event.target.value as Weather)}
-                className="rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50"
-              >
-                {WEATHERS.map((w) => (
-                  <option key={w} value={w}>
-                    {WEATHER_LABELS[w]}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <span>{mode === "gunluk" && doc.scenes[activeScene] ? `${activeScene + 1}. ${doc.scenes[activeScene].label}` : "1080 × 1920 · 30 kare/sn"}</span>
+            </p>
           </div>
 
-          <label className="grid gap-1 text-sm text-buz-200">
-            Altyazılar (her satır videonun bir bölümünde kelime kelime belirir)
-            <textarea
-              value={captionsText}
-              onChange={(event) => setCaptionEdits({ template, text: event.target.value })}
-              rows={5}
-              className="rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 font-display text-buz-50 focus:border-gunozu-400/70"
-            />
-          </label>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm text-buz-200">
-              İmza
-              <input
-                value={signature}
-                onChange={(event) => setSignature(event.target.value)}
-                maxLength={32}
-                className="rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50 focus:border-gunozu-400/70"
-              />
-            </label>
-            <label className="flex items-center gap-2 self-end pb-2 text-sm text-buz-200">
-              <input type="checkbox" checked={showCards} onChange={(event) => setShowCards(event.target.checked)} className="size-4 accent-gunozu-400" />
-              Kural kartlarını göster ({script.cards.length})
-            </label>
-            <label className="flex items-center gap-2 text-sm text-buz-200">
-              <input type="checkbox" checked={withSound} disabled={busy || !soundSupported()} onChange={(event) => setWithSound(event.target.checked)} className="size-4 accent-gunozu-400" />
-              Müzik ve efektler (davul, kopuz; akında nara, kalkan, ok sesleri): videoya da girer
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
             {busy ? (
               <button type="button" onClick={stop} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 font-display text-buz-50 hover:bg-white/10">
                 <Square aria-hidden className="size-4" />
@@ -416,9 +481,9 @@ export default function StudioPage() {
               </button>
             ) : (
               <>
-                <button type="button" onClick={() => void play()} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 font-display text-buz-50 hover:bg-white/10">
+                <button type="button" onClick={() => void play(0)} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 font-display text-buz-50 hover:bg-white/10">
                   <Play aria-hidden className="size-4" />
-                  Önizle
+                  Baştan oynat
                 </button>
                 <button
                   type="button"
@@ -433,13 +498,12 @@ export default function StudioPage() {
             )}
             <button type="button" onClick={downloadCover} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 text-buz-100 hover:bg-white/10">
               <ImageIcon aria-hidden className="size-4" />
-              Kapak indir (PNG)
+              Kapak (PNG)
             </button>
           </div>
 
-          <div aria-live="polite" className="text-sm">
+          <div aria-live="polite" className="mt-2 text-center text-sm">
             {status.kind === "kaydediyor" && <p className="text-buz-100">Kaydediliyor… Video bitince kendiliğinden iner. Bu sekmeyi açık tut.</p>}
-            {status.kind === "oynuyor" && <p className="text-buz-200">Önizleme oynuyor.</p>}
             {status.kind === "bitti" && (
               <p className="inline-flex items-center gap-1.5 text-zumrut-300">
                 <Download aria-hidden className="size-4" />
@@ -447,16 +511,172 @@ export default function StudioPage() {
               </p>
             )}
             {status.kind === "hata" && <p className="text-kilim-400">{status.text}</p>}
-            {!supported && (
-              <p className="text-buz-300">
-                Bu tarayıcı video kaydını desteklemiyor. Chrome, Edge ya da Safari'nin güncel sürümünü dene; kapak görselini her tarayıcıda indirebilirsin.
-              </p>
-            )}
+            {!supported && <p className="text-buz-300">Bu tarayıcı video kaydını desteklemiyor. Chrome, Edge ya da Safari'nin güncel sürümünü dene; kapak görselini her tarayıcıda indirebilirsin.</p>}
+          </div>
+        </div>
+
+        {/* Denetimler */}
+        <div className="grid content-start gap-5">
+          {mode === "gunluk" ? (
+            <EpisodeEditor
+              library={library}
+              onLibrary={setLibrary}
+              places={places}
+              heroes={heroOptions}
+              activeScene={activeScene}
+              onSeek={seek}
+              onPlayFrom={(t) => void play(t)}
+              busy={status.kind === "kaydediyor"}
+              saved={saved}
+            />
+          ) : (
+            <>
+              <fieldset className="grid gap-2">
+                <legend className="mb-1 font-display text-lg text-buz-50">Şablon</legend>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {TEMPLATE_IDS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={template === id}
+                      disabled={busy}
+                      onClick={() => (setTemplate(id), seek(0))}
+                      className={cn(
+                        "rounded-xl border px-3 py-2 text-left text-sm transition-colors disabled:opacity-50",
+                        template === id ? "border-gunozu-400 bg-gunozu-400/15 text-gunozu-100" : "border-white/15 text-buz-200 hover:bg-white/5",
+                      )}
+                    >
+                      <span className="font-display">{TEMPLATE_LABELS[id]}</span>
+                      {id === "karsilama" && (
+                        <span className="block text-xs text-buz-300">
+                          {arrivedHeroes.length ? `${arrivedHeroes.length} kahraman Kut Kapısı'ndan ışık olarak doğar` : "Henüz kahraman gelmedi; Kut Kapısı çekilir"}
+                        </span>
+                      )}
+                      {id === "yetenekler" && <span className="block text-xs text-buz-300">Her kahraman imza yeteneğini oynar (kalkan, yıldırım, ateş)</span>}
+                      {id === "bolum" && <span className="block text-xs text-buz-300">{formation ? `Bölüm ${data.activeEpisode.number} akın meydanı` : "Oba çekimleri"}</span>}
+                      {id === "akin" && <span className="block text-xs text-buz-300">{formation ? "36 sn savaş: Öfke çubuğu ve takipçi adları" : "Aktif akın yok; bölüm tanıtımı çekilir"}</span>}
+                      {id === "katil" && <span className="block text-xs text-buz-300">Sınıf ve çift iz kartları</span>}
+                      {id === "kapi" && <span className="block text-xs text-buz-300">Gece portal, yeni gelenler, "nasıl gelirim?" kartı</span>}
+                      {id === "ada" && <span className="block text-xs text-buz-300">Adsız bir adaya yorumla ad koyma çağrısı</span>}
+                      {id === "kahraman" && <span className="block text-xs text-buz-300">Bir yoldaşı takip eden kamera</span>}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              {template === "kahraman" && (
+                <label className="grid gap-1 text-sm text-buz-200">
+                  Kahramanın kullanıcı adı
+                  <input value={heroQuery} onChange={(event) => setHeroQuery(event.target.value)} className={fieldClass} placeholder="@kullanici_adi" />
+                  <span className={cn("text-xs", hero ? "text-zumrut-300" : "text-kilim-400")}>{hero ? `${hero.displayName} · ${hero.title}` : "Bu adla bir yoldaş bulunamadı; katıl şablonu kullanılır."}</span>
+                </label>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-sm text-buz-200">
+                  Gün saati
+                  <select value={hourId} onChange={(event) => setHourId(event.target.value)} className={fieldClass}>
+                    {HOURS.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm text-buz-200">
+                  Hava
+                  <select value={templateWeather} onChange={(event) => setTemplateWeather(event.target.value as Weather)} className={fieldClass}>
+                    {WEATHERS.map((w) => (
+                      <option key={w} value={w}>
+                        {WEATHER_LABELS[w]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="grid gap-1 text-sm text-buz-200">
+                Altyazılar (her satır videonun bir bölümünde kelime kelime belirir)
+                <textarea value={captionsText} onChange={(event) => setCaptionEdits({ template, text: event.target.value })} rows={5} className={cn(fieldClass, "font-display")} />
+              </label>
+              <label className="flex items-center gap-2 text-sm text-buz-200">
+                <input type="checkbox" checked={showCards} onChange={(event) => setShowCards(event.target.checked)} className="size-4 accent-gunozu-400" />
+                Kural kartlarını göster ({script.cards.length})
+              </label>
+            </>
+          )}
+
+          {/* Netlik (iki kipte de) */}
+          <label className="grid max-w-md gap-1 text-sm text-buz-200">
+            Videonun netliği
+            <select
+              value={qualityId}
+              disabled={busy}
+              onChange={(event) => {
+                const id = event.target.value as QualityId;
+                setQualityId(id);
+                saveQuality(id);
+              }}
+              className={fieldClass}
+            >
+              {QUALITIES.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.label} · {q.note}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-buz-300">Piksel görünüşü korunur, yalnızca daha ince olur. Kayıtta görüntü takılırsa bir alt seçeneğe in.</span>
+          </label>
+
+          {/* Ses ve imza (iki kipte de) */}
+          <div className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <p className="font-display text-buz-50">Ses ve imza</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-sm text-buz-200">
+                <input type="checkbox" checked={withSound} disabled={busy || !soundSupported()} onChange={(event) => setWithSound(event.target.checked)} className="size-4 accent-gunozu-400" />
+                Müzik (davul, kopuz; akında efektler)
+              </label>
+              <label className="grid gap-1 text-sm text-buz-200">
+                Müzik seviyesi: %{Math.round(musicLevel * 100)}
+                <input type="range" min={0.02} max={0.8} step={0.02} value={musicLevel} disabled={busy || !withSound} onChange={(e) => setMusicLevel(Number(e.target.value))} className="accent-gunozu-400" />
+              </label>
+            </div>
+            <div className="grid gap-2">
+              <p className="text-sm text-buz-200">Seslendirme (isteğe bağlı): telefonda okuduğun anlatımı seç, videoyla birlikte çalar ve kayda girer.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/15 px-3 py-1.5 text-sm text-buz-100 hover:bg-white/10">
+                  <Mic aria-hidden className="size-4" />
+                  {voice ? "Başka dosya seç" : "Ses dosyası seç"}
+                  <input type="file" accept="audio/*" className="sr-only" disabled={busy} onChange={(e) => void chooseVoice(e.target.files?.[0])} />
+                </label>
+                {voice && (
+                  <>
+                    <span className="text-xs text-buz-300">
+                      {voice.name} · {voice.buffer.duration.toFixed(1)} sn {voice.buffer.duration > total + 0.5 ? `(video ${total.toFixed(0)} sn: ses sonda kesilir)` : ""}
+                    </span>
+                    <button type="button" onClick={() => setVoice(null)} disabled={busy} className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-xs text-buz-100 hover:bg-white/10">
+                      <X aria-hidden className="size-3.5" /> Kaldır
+                    </button>
+                  </>
+                )}
+              </div>
+              {voice && (
+                <label className="grid max-w-56 gap-1 text-sm text-buz-200">
+                  Ses videonun kaçıncı saniyesinde başlasın
+                  <input type="number" min={0} max={60} step={0.1} value={voiceOffset} disabled={busy} onChange={(e) => setVoiceOffset(Math.max(0, Number(e.target.value) || 0))} className={fieldClass} />
+                </label>
+              )}
+              {voiceError && <p className="text-xs text-kilim-400">{voiceError}</p>}
+            </div>
+            <label className="grid max-w-72 gap-1 text-sm text-buz-200">
+              İmza (videonun altında)
+              <input value={signature} onChange={(event) => setSignature(event.target.value)} maxLength={32} className={fieldClass} />
+            </label>
           </div>
 
           <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-buz-300">
-            İpucu: Yazılar Reels ve TikTok arayüzüyle çakışmasın diye ekranın ortasında durur. Kayıt tarayıcında yapılır; hiçbir
-            şey bir sunucuya gönderilmez. Kayıt sırasında sekmeyi değiştirme: arka plandaki sekmelerde tarayıcı kareleri yavaşlatır.
+            İpucu: Yazılar Reels ve TikTok arayüzüyle çakışmasın diye ekranın ortasında durur. Kayıt tarayıcında yapılır; hiçbir şey bir sunucuya gönderilmez. Kayıt sırasında sekmeyi
+            değiştirme: arka plandaki sekmelerde tarayıcı kareleri yavaşlatır. Bölümler bu tarayıcıda saklanır; önemli bölümleri "Dosyaya aktar" ile yedekle.
           </p>
         </div>
       </div>

@@ -26,7 +26,7 @@ const MELODY: readonly [number, number, number][] = [
 ];
 const LOOKAHEAD = 0.3;
 /** Müziğin seviyesi: efektler (ok, kalkan, ocak) üstünde duyulsun. */
-const MUSIC_LEVEL = 0.4;
+export const MUSIC_LEVEL = 0.4;
 
 export class ObaSound {
   readonly ctx: AudioContext;
@@ -74,13 +74,26 @@ export class ObaSound {
     if (this.ctx.state !== "running") await this.ctx.resume();
   }
 
-  /** Müziği başlatır (davul, kopuz, dem); `fadeIn` saniyede yükselir. */
-  startMusic(fadeIn = 1): void {
+  /**
+   * Hazır bir ses kaydını (ör. seslendirme) `when` anında (ctx zamanı), kaydın `offset` saniyesinden çalar; hoparlöre
+   * ve kayda gider. Müziğin üstünde duyulur.
+   */
+  playBuffer(buffer: AudioBuffer, when: number, offset = 0, level = 1): AudioBufferSourceNode {
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.gain(level, this.master);
+    source.connect(gain);
+    source.start(Math.max(this.now, when), Math.min(Math.max(0, offset), buffer.duration));
+    return source;
+  }
+
+  /** Müziği başlatır (davul, kopuz, dem); `fadeIn` saniyede `level` seviyesine yükselir (seslendirme varken kısık). */
+  startMusic(fadeIn = 1, level = MUSIC_LEVEL): void {
     if (this.timer !== null) return;
     const t = this.now + 0.05;
     this.music.gain.cancelScheduledValues(t);
     this.music.gain.setValueAtTime(0.0001, t);
-    this.music.gain.exponentialRampToValueAtTime(MUSIC_LEVEL, t + fadeIn);
+    this.music.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + fadeIn);
     this.nextNote = t;
     this.step = 0;
     this.drone = this.startDrone(t);

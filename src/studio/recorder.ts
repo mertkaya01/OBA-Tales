@@ -31,7 +31,7 @@ export function startRecording(canvas: HTMLCanvasElement, fps = 30, audio?: Medi
   if (!mimeType) throw new Error("Bu tarayıcı video kaydını desteklemiyor.");
   const stream = canvas.captureStream(fps);
   for (const track of audioTracks) stream.addTrack(track);
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 });
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 16_000_000, audioBitsPerSecond: 160_000 });
   const chunks: Blob[] = [];
   recorder.ondataavailable = (event) => {
     if (event.data.size > 0) chunks.push(event.data);

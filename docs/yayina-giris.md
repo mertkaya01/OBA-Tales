@@ -31,6 +31,9 @@ kapak resmini indirir. **Müzik ve efektler** açıksa davul, kopuz ve akın ses
 
 ## 3. İlk iki hafta: video sırası
 
+> **Güncel plan [video-plani.md](video-plani.md) dosyasında:** "N. gün" dizisi, düşmanlar, saniye saniye bölüm şablonu
+> ve ilk 7 gün. Aşağıdaki tablo eski akın düzenine göre yazılmıştı; yalnızca şablonların ne işe yaradığına bakmak için kalıyor.
+
 | Gün | Şablon | Amaç | Örnek açıklama |
 |---|---|---|---|
 | 1 | **Kut Kapısı** (`kapi`) | Tanıtım: "Her takipçi bir karakter" | Takımadanın ortasında Kut Kapısı açıldı. Takip et, yoruma adını yaz: karakterin buradan doğsun. |

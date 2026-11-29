@@ -32,6 +32,11 @@ export interface AppState {
   searchHint: boolean;
   /** Geliş ya da karşılama sineması oynuyor mu? (harita arayüzü çekilir) */
   cinematic: boolean;
+  /**
+   * Çekmecedeki "Göster": kahramanın 3D yetenek gösterisi (world3d/story/combat.ts → SkillId). nonce aynı yeteneği
+   * yeniden oynatır. URL'ye yazılmaz.
+   */
+  skillShow: { hero: string; skill: string; nonce: number } | null;
 
   setQuery: (query: string) => void;
   toggleClass: (id: ClassId) => void;
@@ -57,6 +62,8 @@ export interface AppState {
   showSearchHint: () => void;
   hideSearchHint: () => void;
   setCinematic: (on: boolean) => void;
+  /** Kahramana yeteneğini dünyada gösterir (kamera ona yaklaşır). */
+  showSkill: (hero: string, skill: string) => void;
   /** URL değişince (ilk açılış, geri/ileri) durumu URL'den kurar. */
   hydrateFromUrl: (params: URLSearchParams) => void;
 }
@@ -72,6 +79,7 @@ export const useAppStore = create<AppState>()((set) => ({
   tourOpen: false,
   searchHint: false,
   cinematic: false,
+  skillShow: null,
 
   setQuery: (query) => set((s) => ({ filters: { ...s.filters, query } })),
   toggleClass: (id) => set((s) => ({ filters: { ...s.filters, classes: toggleInList(s.filters.classes, id) } })),
@@ -92,6 +100,7 @@ export const useAppStore = create<AppState>()((set) => ({
   showSearchHint: () => set({ searchHint: true, tourOpen: false }),
   hideSearchHint: () => set((s) => (s.searchHint ? { searchHint: false } : s)),
   setCinematic: (cinematic) => set((s) => (s.cinematic === cinematic ? s : { cinematic })),
+  showSkill: (hero, skill) => set((s) => ({ skillShow: { hero, skill, nonce: (s.skillShow?.nonce ?? 0) + 1 } })),
 
   hydrateFromUrl: (params) =>
     set((s) => {

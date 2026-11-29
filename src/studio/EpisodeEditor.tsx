@@ -41,6 +41,13 @@ import {
 } from "./episode";
 import { episodeBlob, episodeFilename, readEpisodeFile, type EpisodeLibrary } from "./episodeStore";
 import { TAG_MODES, TONES, type TagMode, type Tone } from "./overlays";
+import { HERO_KIT, skillsOf, type Skill, type SkillKind } from "../world3d/story/combat";
+
+const SKILL_KIND_LABELS: Readonly<Record<SkillKind, string>> = { imza: "imza", saldiri: "saldırı", savunma: "savunma", destek: "destek", dovus: "dövüş" };
+/** Kahramanın dünyada oynayabildiği yetenekler (kahraman değilse boş). */
+const heroSkills = (hero: string): Skill[] => (hero in HERO_KIT ? skillsOf(hero as keyof typeof HERO_KIT) : []);
+/** Seçilince ilk gelen: kahramanın imza yeteneği. */
+const defaultSkill = (hero: string) => (heroSkills(hero).find((k) => k.kind === "imza") ?? heroSkills(hero)[0])?.id ?? "";
 
 export interface PlaceOption {
   value: string;
@@ -379,7 +386,16 @@ function SceneCard({ scene, index, count, start, open, active, places, heroes, b
                 value={scene.effect.kind}
                 onChange={(e) => {
                   const kind = e.target.value as SceneEffect["kind"];
-                  setEffect(kind === "dogus" ? { kind, heroes: [] } : kind === "yetenek" ? { kind, hero: heroes[0]?.id ?? "" } : { kind: "yok" });
+                  const first = heroes[0]?.id ?? "";
+                  setEffect(
+                    kind === "dogus"
+                      ? { kind, heroes: [] }
+                      : kind === "yetenek"
+                        ? { kind, hero: first }
+                        : kind === "gosteri"
+                          ? { kind, hero: first, skill: defaultSkill(first) }
+                          : { kind: "yok" },
+                  );
                 }}
                 className={input}
               >
@@ -400,6 +416,28 @@ function SceneCard({ scene, index, count, start, open, active, places, heroes, b
                   ))}
                 </select>
               </Field>
+            )}
+            {scene.effect.kind === "gosteri" && (
+              <>
+                <Field label="Kahraman">
+                  <select value={scene.effect.hero} onChange={(e) => setEffect({ kind: "gosteri", hero: e.target.value, skill: defaultSkill(e.target.value) })} className={input}>
+                    {heroes.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Yetenek" hint="Kamera kahramanı izlesin diye sahnenin yerini kahraman takibi yap. Gösteri sahnenin 0,5. saniyesinde başlar.">
+                  <select value={scene.effect.skill} onChange={(e) => setEffect({ ...(scene.effect as Extract<SceneEffect, { kind: "gosteri" }>), skill: e.target.value })} className={input}>
+                    {heroSkills(scene.effect.hero).map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name} · {SKILL_KIND_LABELS[k.kind]} ({k.fxEnd.toFixed(1)} sn)
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </>
             )}
             {scene.effect.kind === "dogus" && (
               <fieldset className="grid gap-1 text-xs text-buz-300">

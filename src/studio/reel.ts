@@ -74,6 +74,13 @@ export interface RaidDayReel {
   raiders: readonly Character[];
 }
 
+/** Videonun at. saniyesinde kahraman yeteneğini dünyada oynar (world3d/story/combat.ts → SkillId). */
+export interface PerformanceCue {
+  hero: string;
+  skill: string;
+  at: number;
+}
+
 export interface ReelScript {
   /** Hazır şablon ya da "gunluk" (Günlük bölüm düzenleyicisinden derlenen senaryo: episode.ts). */
   template: TemplateId | "gunluk";
@@ -88,6 +95,8 @@ export interface ReelScript {
   arrival?: ArrivalReel;
   /** Yetenekler şablonunda ve günlük bölümün yetenek sahnelerinde: portre panelinin açıldığı bölümler. */
   skills?: SkillSegment[];
+  /** Günlük bölüm: kahramanın dünyada oynadığı yetenek gösterileri (videonun saatine kilitli). */
+  performances?: PerformanceCue[];
   /** Günlük bölüm: zamanlı altyazılar (verilirse `captions` yerine kullanılır). */
   timedCaptions?: TimedCaption[];
   /** Günlük bölüm: kapak, karar, sayaç, şerit, kural ve soru katmanları. */

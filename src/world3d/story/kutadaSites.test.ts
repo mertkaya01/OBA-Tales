@@ -74,6 +74,30 @@ describe("Kutada'nın iş yerleri", () => {
     }
   });
 
+  it("talim meydanı obanın yanında, kuru ve açık; şeritler obadan uzağa bakar, kahramanlar yerlerine yürüyebilir", () => {
+    const t = sites.training;
+    expect(t).not.toBeNull();
+    if (!t) return;
+    const toCamp = distance({ x: t.field.origin.x, y: t.field.origin.z }, sites.center);
+    expect(toCamp).toBeLessThan(120);
+    // Şeritlerin önü obadan uzağa: hedefler durulan yerden daha uzakta.
+    for (const p of t.props) {
+      valid(p.at, `${p.kind} (${p.hero})`);
+      for (const o of structures) expect(distance(o, p.at), "kukla yapının içinde").toBeGreaterThan(o.r);
+    }
+    expect(t.props.filter((p) => p.kind === "kukla")).toHaveLength(6);
+    expect(t.props.filter((p) => p.kind === "hedef")).toHaveLength(1);
+    for (const hero of ARRIVAL_ORDER) {
+      const stand = t.stands[hero].at;
+      valid(stand, `${hero} şeridi`);
+      expect(isWalkable(sites.grid, stand)).toBe(true);
+      const path = findWalk(sites.grid, sites.homes[hero].front, stand);
+      expect(walkLength(path)).toBeLessThan(distance(sites.homes[hero].front, stand) * 2 + 30);
+      const far = t.props.filter((p) => p.hero === hero).reduce((m, p) => Math.max(m, distance(p.at, sites.center)), 0);
+      expect(far).toBeGreaterThan(distance(stand, sites.center));
+    }
+  });
+
   it("yürüyüş yolları çadırlara, ağaçlara ve suya girmez", () => {
     const places = [
       sites.homes.mhellingtr.front,

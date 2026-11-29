@@ -6,6 +6,8 @@
  *   · Dünyadaki izleri çizer: kesilen ağaçlar, büyüyen istif, toplanan çalılar, oturaklar, uyku "Zzz"leri
  *     (KutadaWork.tsx).
  *   · Bir kahraman seçilince (aramadan ya da tıklayarak) ona seslenir: kameraya dönüp el sallar.
+ *   · Obanın yanındaki talim meydanını (kuklalar, hedef, buz taşı) ve yetenek gösterilerinin efektlerini çizer
+ *     (TrainingGround.tsx, SkillFx.tsx; gösteriyi çekmece ya da stüdyo başlatır).
  */
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
@@ -18,6 +20,8 @@ import { dayPlan, parseHuntPreview, setHuntPreview, type DayPlan } from "./daySc
 import type { HeroModel } from "./heroModel";
 import { KutadaWork } from "./KutadaWork";
 import { MeadowLife } from "./MeadowLife";
+import { SkillFx } from "./SkillFx";
+import { TrainingGround } from "./TrainingGround";
 import { KutadaSoundDirector } from "./KutadaSoundDirector";
 import { useAnimalModels } from "./animalModel";
 import { kutadaSites } from "./kutadaSites";
@@ -106,6 +110,8 @@ export function StoryLayer({ scene, characters, models, animate, onSelect, onHov
       <KutadaWork world={world} heroes={heroes} placements={scene.placements} />
       <MeadowLife world={world} models={animalModels} />
       <KutadaSoundDirector world={world} sky={scene.sky} />
+      <TrainingGround world={world} />
+      <SkillFx world={world} animate={animate} />
     </>
   );
 }

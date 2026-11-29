@@ -19,7 +19,7 @@ import { ARRIVAL_ORDER, type ArrivalHeroId } from "../../content/story";
 import { createRng, seedFrom, type Rng } from "../../lib/random";
 import type { Coordinates } from "../../types";
 import { CHARACTER_SIZE } from "../characters/instanceData";
-import type { HeroClip } from "./heroModel";
+import type { HeroClip, ScheduleClip } from "./heroModel";
 import { RUN_CLIP_SPEED, WALK_CLIP_SPEED } from "./heroMotion";
 import { yawTo, type KutadaSites, type WorkSpot } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
@@ -141,16 +141,19 @@ const CLIP_GROUND: Partial<Record<HeroClip, number>> = {
   tasi: 2.18,
   // Eğilerek çadıra girip çıkma: uyluk 45 ± 12°, diz bükük.
   cadir: 0.62,
+  // Avda gizli yürüyüş: uyluk 30 ± 18°, diz 43° bükük, adım 0,8 sn → ayak 0,71 öne, 0,29 arkaya: 1,0 birim / 0,8 sn.
+  sinsi: 1.2,
 };
 /** Gerçek yürüyüş klibinin biraz altında: ayaklar kaymaz, adımlar rahat görünür. */
 const PACE = 0.95;
 
-export const CLIP_LENGTH: Readonly<Record<HeroClip, number>> = {
+/** Gün düzeni kliplerinin uzunluğu (saniye; Blender'daki CLIPS ile aynı, heroModel.test.ts denetler). */
+export const CLIP_LENGTH: Readonly<Record<ScheduleClip, number>> = {
   bosta: 2.4,
   yuru: 1.0,
   kos: 0.62,
   balta: 1.3,
-  yay: 2.4,
+  yay: 2.6,
   topla: 2.2,
   tasi: 1.1,
   otur: 3.0,
@@ -159,6 +162,7 @@ export const CLIP_LENGTH: Readonly<Record<HeroClip, number>> = {
   esne: 3.0,
   cadir: 1.6,
   yika: 2.6,
+  sinsi: 1.6,
 };
 
 /** Baltanın gövdeye indiği an (balta klibinde). */
@@ -174,8 +178,11 @@ const CATCH: HeroProps = { axe: false, carry: "av" };
 /** Okun hızı (dünya birimi/sn): uçuş süresi buradan. */
 export const ARROW_SPEED = 38;
 export const arrowFlight = (from: Coordinates, to: Coordinates) => Math.hypot(to.x - from.x, to.y - from.y) / ARROW_SPEED;
-/** Yay klibinde okun bırakıldığı an. */
-export const BOW_RELEASE = 1.72;
+/**
+ * Yay klibinde okun bırakıldığı an. Klip okçuluğun evreleriyle: sadaktan ok al (0,32), yaya yerleştir (0,62), kaldır
+ * (0,98), çenede sabitle (1,45), nişan (1,83), bırak, bırakınca yay kolu uzalı kalır, çeken el omza savrulur.
+ */
+export const BOW_RELEASE = 1.85;
 /** Pusu: hayvana ne kadar yaklaşınca eğilir, nereden atar (dünya birimi). */
 const AMBUSH: Readonly<Record<AnimalKind, { approach: number; aim: number }>> = {
   geyik: { approach: 26, aim: 16 },
@@ -477,7 +484,7 @@ function hunt(b: Builder, sites: KutadaSites, id: ArrivalHeroId, rng: Rng, plan:
   scout(at(15) + between(rng, 1800, 4200));
   const attempts = 1 + Math.floor(rng.next() * 3);
   const walkSpeed = WALK_CLIP_SPEED * CHARACTER_SIZE * PACE;
-  const crouchSpeed = (CLIP_GROUND.cadir ?? 0.62) * CHARACTER_SIZE * PACE;
+  const crouchSpeed = (CLIP_GROUND.sinsi ?? 1.2) * CHARACTER_SIZE * PACE;
   const crouchTime = (ambush.approach - ambush.aim) / crouchSpeed;
   let misses = 0;
   let guard = 0;
@@ -500,7 +507,7 @@ function hunt(b: Builder, sites: KutadaSites, id: ArrivalHeroId, rng: Rng, plan:
       const shotAt = leave + walkTime + crouchTime + BOW_RELEASE;
       if (shotAt > w.t1 - 1) continue;
       b.stayUntil(leave, "bosta", "av", NO_PROPS, yawTo(b.pos, P));
-      b.walk(A, "yuru", "av").walk(C, "cadir", "av", NO_PROPS, true);
+      b.walk(A, "yuru", "av").walk(C, "sinsi", "av", NO_PROPS, true);
       const aimYaw = yawTo(C, P);
       const release = b.t + BOW_RELEASE;
       b.stay(CLIP_LENGTH.yay, "yay", "av", NO_PROPS, aimYaw);

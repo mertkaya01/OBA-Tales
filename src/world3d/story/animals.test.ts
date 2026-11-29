@@ -79,7 +79,7 @@ describe("Kutada'nın hayvanları", () => {
     const hunter = plan.timelines.get("mhellingtr")!;
     const shot = plan.shots[plan.shots.length - 1];
     expect(poseAt(hunter, shot.at).clip).toBe("yay");
-    expect(poseAt(hunter, shot.at - 3).clip).toBe("cadir");
+    expect(poseAt(hunter, shot.at - 3).clip).toBe("sinsi");
     // Sırtlarken avın yanında, sonra sırtında av.
     const carry = poseAt(hunter, kill.pickup + 5);
     expect(carry.props.carry).toBe("av");

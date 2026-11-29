@@ -61,10 +61,10 @@ const CAST_LOOKS: Readonly<Record<string, LookOverride>> = {
   kursat: { colors: { c: "#a8642e", C: "#824b21", w: "#7fbf6a", h: "#7a4a26" }, hair: "topuz" },
   yalvac: { colors: { c: "#d0603a", C: "#a8482a", h: "#8a2f2a" }, hair: "uzun" },
   isikay: { colors: { c: "#9cc7e6", C: "#6fa3c8", h: "#e8e2d5" }, hair: "uzun" },
-  // Özel kahramanlar: egetunce siyah tişört-şort, mor kova şapka, sarı saç; mhellingtr buğday ten (SKIN_TONES ikinci ton),
+  // Özel kahramanlar: egetunce mor zırh ve kumaş, mor kova şapka, sarı saç; mhellingtr buğday ten (SKIN_TONES ikinci ton),
   // beyaz kapüşon, kahverengi saç, altın hale.
   egetunce: {
-    colors: { s: "#f1c9a2", S: "#d9a67c", c: "#1e1c24", C: "#141218", p: "#1e1c24", b: "#efeee9", h: "#e8c55c", f: "#b8893a", m: "#5a2e94", M: "#7c4cc0", i: "#ffffff", l: "#ffe680", L: "#fff6c0", g: "#ffd23f", d: "#9a7fd6", v: "#4f8a3c", k: "#6b4a2a" },
+    colors: { s: "#f1c9a2", S: "#d9a67c", c: "#4a2f7e", C: "#33205c", p: "#2a1c46", b: "#3a2668", h: "#e8c55c", f: "#b8893a", m: "#5a2e94", M: "#7c4cc0", i: "#ffffff", l: "#ffe680", L: "#fff6c0", g: "#ffd23f", d: "#9a7fd6", v: "#4f8a3c", k: "#6b4a2a" },
     hair: "uzun",
   },
   mhellingtr: {

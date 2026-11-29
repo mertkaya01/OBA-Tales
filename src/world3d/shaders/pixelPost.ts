@@ -227,9 +227,11 @@ uniform sampler2D tPost;
 uniform vec2 uLowRes;
 /** Bir düşük çözünürlük pikselinin ekrandaki boyu (cihaz pikseli, tam sayı). */
 uniform float uPixel;
+/** Ekran sarsıntısı (dünya pikseli, tam sayı; vuruş anlarında). */
+uniform vec2 uShake;
 
 void main() {
-  vec2 px = min( floor( gl_FragCoord.xy / uPixel ), uLowRes - 1.0 );
+  vec2 px = clamp( floor( gl_FragCoord.xy / uPixel ) + uShake, vec2( 0.0 ), uLowRes - 1.0 );
   gl_FragColor = texture2D( tPost, ( px + 0.5 ) / uLowRes );
 }
 `;

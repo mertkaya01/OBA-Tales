@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { CAST } from "../../content/cast";
 import { ARRIVAL_ORDER } from "../../content/story";
 import { PARTS } from "../characters/characterKit";
-import { dressHero, HERO_CLIPS, parseHeroModel } from "./heroModel";
+import { COMBAT_LENGTH, HERO_KIT } from "./combat";
+import { CLIP_LENGTH } from "./daySchedule";
+import { COMBAT_CLIPS, dressHero, HERO_CLIPS, KEY_OFFSET, parseHeroModel, SCHEDULE_CLIPS } from "./heroModel";
 
 const PART_IDS = new Set(PARTS.map((p) => p.id));
 
@@ -15,7 +17,8 @@ function readGlb(id: string) {
   const bytes = readFileSync(`public/models/kahraman-${id}.glb`);
   const jsonLength = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + jsonLength))) as {
-    animations: { name: string }[];
+    animations: { name: string; samplers: { input: number }[] }[];
+    accessors: { max?: number[] }[];
     materials: { name: string }[];
     skins: { joints: number[] }[];
   };
@@ -24,13 +27,22 @@ function readGlb(id: string) {
 }
 
 describe("kahraman modelleri (npm run blender:kahramanlar)", () => {
-  it.each(ARRIVAL_ORDER)("%s: 13 klip, tek iskelet, her parça oyundaki listede", (id) => {
+  it.each(ARRIVAL_ORDER)("%s: 21 klip, tek iskelet, her parça oyundaki listede", (id) => {
     const { json } = readGlb(id);
     expect(json.animations.map((a) => a.name).sort()).toEqual([...HERO_CLIPS].sort());
     expect(json.skins).toHaveLength(1);
     expect(json.skins[0].joints.length).toBeGreaterThanOrEqual(18);
     const unknown = json.materials.map((m) => m.name).filter((name) => !PART_IDS.has(name));
     expect(unknown).toEqual([]);
+  });
+
+  it.each(ARRIVAL_ORDER)("%s: klip uzunlukları oyundakiyle aynı (gün düzeni ve donanıma göre dövüş)", (id) => {
+    const { json } = readGlb(id);
+    const length = new Map(json.animations.map((a) => [a.name, Math.max(...a.samplers.map((s) => json.accessors[s.input].max?.[0] ?? 0)) - KEY_OFFSET]));
+    // Blender kareye yuvarlar (30 kare/sn): en çok bir kare fark.
+    for (const clip of SCHEDULE_CLIPS) expect(Math.abs((length.get(clip) ?? 0) - CLIP_LENGTH[clip])).toBeLessThan(1 / 30 + 1e-6);
+    const kit = COMBAT_LENGTH[HERO_KIT[id]];
+    for (const clip of COMBAT_CLIPS) expect(Math.abs((length.get(clip) ?? 0) - kit[clip])).toBeLessThan(1 / 30 + 1e-6);
   });
 
   it("yüklenince kopyalanabilir ve oyunun boyasıyla giydirilir", async () => {

@@ -18,7 +18,7 @@ import { RaidDayHud } from "./living/RaidDayHud";
 import { RaidSoundToggle } from "./living/RaidSoundToggle";
 import { TOUR_SEEN_KEY } from "../content/tour";
 import { CAST } from "../content/cast";
-import { NARRATOR_ID } from "../content/story";
+import { NARRATOR_ID, type ArrivalHeroId } from "../content/story";
 import { WelcomeTour } from "./WelcomeTour";
 import { ArrivalCinematic } from "./story/ArrivalCinematic";
 import { WelcomeCinematic } from "./story/WelcomeCinematic";
@@ -41,7 +41,10 @@ import { PLACE_IDS, REGION_IDS, WORLD_SIZE } from "../types";
 import type { Character, PlaceId, RegionId } from "../types";
 import { CameraRig, type CameraRigHandle } from "./CameraRig";
 import { CharacterLabelLayer, CharacterLabelProjector, type CharacterLabelRefs } from "./characters/CharacterLabels";
-import { scheduledSpot } from "./story/storyRuntime";
+import { isSkillId, SKILLS, type SkillId } from "./story/combat";
+import { kutadaSites } from "./story/kutadaSites";
+import { lanePoint } from "./story/training";
+import { performSkill, scheduledSpot } from "./story/storyRuntime";
 import { SelectionMarker } from "./characters/SelectionMarker";
 import { placeAnchors } from "./layout";
 import { ISLAND_IDS, ISLAND_LIST } from "../content/islands";
@@ -58,6 +61,8 @@ import { hiddenLandmasses, isHiddenAt, visibleBounds } from "../game/visibility"
 
 /** Bir karaktere odaklanırken kullanılan yakınlık (1 = bütün adalar). */
 const CHARACTER_FOCUS_ZOOM = 11;
+/** Yetenek gösterisinde kamera talim meydanındaki şeridin ortasına bakar: kahraman da hedefler de kadrajda. */
+const SKILL_FOCUS_ZOOM = 11;
 /** Hızlı görünümler: Konuk obası ve bütün dünya. */
 const KONUK = VILLAGES.find((v) => v.id === "konuk_obasi") ?? VILLAGES[0];
 const WHOLE_WORLD = { minX: 0, minY: 0, maxX: WORLD_SIZE.width, maxY: WORLD_SIZE.height };
@@ -278,6 +283,21 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
     if (placement) rigRef.current?.flyTo(positionOf(placement), CHARACTER_FOCUS_ZOOM);
   }, [focus, placements, positionOf]);
 
+  // Çekmecedeki "Göster": kamera kahramana yaklaşır, kahraman yeteneğini oynar.
+  const skillShow = useAppStore((s) => s.skillShow);
+  useEffect(() => {
+    if (!skillShow || !isSkillId(skillShow.skill)) return;
+    const skill = SKILLS[skillShow.skill];
+    const placement = placements.get(skill.hero);
+    if (!placement) return;
+    const training = kutadaSites(scene.terrain, scene.seed).training;
+    const lane = training ? lanePoint(training.field, skill.hero, { ahead: 9, left: 0 }) : null;
+    rigRef.current?.flyTo(lane ? { x: lane.x, y: lane.z } : positionOf(placement), SKILL_FOCUS_ZOOM);
+    performSkill(scene, skill.hero, skill.id, 0.9);
+    // scene her karede aynı nesne; yalnızca yeni istek tetiklesin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillShow]);
+
   // Paylaşılan link (?k=…) ile açıldıysa seçili karaktere yakınlaş.
   const initialSelection = useRef(useAppStore.getState().selectedId);
   useEffect(() => {
@@ -451,7 +471,13 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           uniforms={motionUniforms}
           visibleIds={visibleIds}
         />
-        <DevHandle living={import.meta.env.DEV ? { placements, uniforms: motionUniforms, formation, select: onSelect } : null} />
+        <DevHandle
+          living={
+            import.meta.env.DEV
+              ? { placements, uniforms: motionUniforms, formation, select: onSelect, story: scene.story, perform: (hero: ArrivalHeroId, skill: SkillId) => performSkill(scene, hero, skill, 0.3) }
+              : null
+          }
+        />
       </Canvas>
       <RegionLabelLayer refs={labelRefs} revealedRegions={data.revealedRegions} counts={regionCounts} />
       <PlaceLabelLayer labels={placeLabels} refs={placeLabelRefs} onNamerClick={onNamerClick} />

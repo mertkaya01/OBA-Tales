@@ -2,7 +2,7 @@
 KAHRAMAN İSKELETİ VE ANİMASYONLARI — Blender'da (arka planda) çalışır: npm run blender:kahramanlar
 
 Girdi : modeller/referans/kadro-<kimlik>.obj (+ .mtl)  — oyundaki modelin parça adlı kopyası (npm run modeller)
-Çıktı : public/models/kahraman-<kimlik>.glb          — iskeletli (skinned) model ve 13 animasyon klibi
+Çıktı : public/models/kahraman-<kimlik>.glb          — iskeletli (skinned) model ve 21 animasyon klibi
         modeller/kahramanlar/<kimlik>-onizleme.png    — kliplerden kareler (göz kontrolü için)
 
 Yöntem
@@ -11,8 +11,9 @@ Yöntem
      Eklem yerleri kahramanın gövdesinden (takipçi gövdesi ya da BinTaş) ölçülmüştür.
   3. Bağlama: parça adına göre sınıf (kafa, gövde, kol, bacak, eldeki eşya, pelerin, etek); her köşe sınıfındaki en
      yakın kemik parçasına bağlanır, eklem çevresinde iki kemik arasında yumuşak geçiş (bükülünce yarık açılmasın).
-  4. Klipler kodla anahtar karelerle yazılır (30 kare/sn, yerinde döngü): bosta, yuru, kos, balta, yay, topla, tasi,
-     otur, sohbet, selam, esne, cadir, yika.
+  4. Klipler kodla anahtar karelerle yazılır (30 kare/sn, yerinde): bosta, yuru, kos, balta, yay, topla, tasi, otur,
+     sohbet, selam, esne, cadir, yika; dövüş ve av: hazir, sinsi, kacis, zafer, saldiri1, saldiri2, yetenek, koruma
+     (kahramanın donanımına göre: kılıç, yay, ateş). Zamanlar oyunda story/combat.ts ile aynı.
      Dönüşler anlamlı eksenlerle verilir: "öne salla" (pitch), "yana kaldır" (side), "kendi ekseninde çevir" (twist);
      betik bunları her kemiğin kendi eksenine çevirir.
 """
@@ -34,10 +35,12 @@ FPS = 30
 
 # ── Kahramanlar ────────────────────────────────────────────────────
 # wave: el sallayan kol (eli boş olan), tool: baltayı/kılıcı tutan kol, bow: yayı tutan kol (L = +x yanı, R = -x yanı)
+# kit: dövüş donanımı — kilic (egetunce: sağda Gün Kılıcı, solda lavanta), yay (mhellingtr: solda Yıldız Yayı),
+# ates (BinTaş: sol avucunda ateş küresi, sağ eli boş)
 HEROES = {
-    "mhellingtr": {"rig": "takipci", "wave": "R", "tool": "R", "bow": "L"},
-    "egetunce": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L"},
-    "bintas": {"rig": "bintas", "wave": "R", "tool": "R", "bow": "L"},
+    "mhellingtr": {"rig": "takipci", "wave": "R", "tool": "R", "bow": "L", "kit": "yay"},
+    "egetunce": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "kilic"},
+    "bintas": {"rig": "bintas", "wave": "R", "tool": "R", "bow": "L", "kit": "ates"},
 }
 
 
@@ -310,8 +313,36 @@ def pose_rotation(pb, pitch=0.0, side=0.0, twist=0.0):
     return (rest.inverted() @ r @ rest).to_quaternion()
 
 
+# Gün Kılıcı oyundaki yerinde (characterKit.ts → SUN_SWORD_SPEC): kabza sağ elin içinden geçer, kılıç yukarı ve dışa
+# 0,24 radyan eğik. Dövüş kliplerinde pozun "sword" anahtarı kılıcın yönünü verir; bilek oraya döner (kılıç kolun
+# devamı gibi geriye kaçmaz, vuruşun yönüne bakar).
+SWORD_TILT = 0.24
+SWORD_HAND = "hand.R"
+
+
+def sword_direction(theta, phi):
+    """Kahramanın yerel yönü (oyun): theta yükseliş (öne 0, göğe 90, başın arkasına >90), phi sola dönüş (derece)."""
+    t, f = math.radians(theta), math.radians(phi)
+    return (math.cos(t) * math.sin(f), math.sin(t), math.cos(t) * math.cos(f))
+
+
+def aim_sword(arm, theta, phi):
+    bpy.context.view_layer.update()
+    pb = arm.pose.bones.get(SWORD_HAND)
+    if pb is None:
+        return
+    axis = g2b((-math.sin(SWORD_TILT), math.cos(SWORD_TILT), 0.0)).normalized()
+    local = pb.bone.matrix_local.to_3x3().inverted() @ axis
+    m = pb.matrix.copy()
+    current = (m.to_3x3() @ local).normalized()
+    target = g2b(sword_direction(theta, phi)).normalized()
+    q = current.rotation_difference(target)
+    loc = m.to_translation()
+    pb.matrix = Matrix.Translation(loc) @ q.to_matrix().to_4x4() @ Matrix.Translation(-loc) @ m
+
+
 def apply_pose(arm, pose):
-    """pose: {kemik: (pitch, side, twist)} ve isteğe bağlı "root": (yukarı, öne)."""
+    """pose: {kemik: (pitch, side, twist)}, isteğe bağlı "root_loc": (yukarı, öne) ve "sword": (yükseliş, sola)."""
     pose = dict(pose)
     # Pelerin yerçekimiyle sarkar: gövde öne eğilince (bel + göğüs) pelerin aynı açıyla geri döner, sırttan tahta gibi
     # kalkmaz. Klipteki pelerin açısı (yürürken arkada uçuşması) bunun üstüne eklenir.
@@ -327,6 +358,8 @@ def apply_pose(arm, pose):
     root = arm.pose.bones["root"]
     # Kökün yerel Y'si yukarı, yerel Z'si öne.
     root.location = (0, up, fwd)
+    if "sword" in pose:
+        aim_sword(arm, pose["sword"][0], pose["sword"][1])
 
 
 def key_all(arm, frame):
@@ -446,20 +479,6 @@ def clip_balta(hero):
     return 1.3, True, lambda t: blend_poses(keys, t)
 
 
-def clip_yay(hero):
-    bow, draw = hero["bow"], other(hero["bow"])
-    turn = 25 if bow == "L" else -25
-    rest = {"upper_arm." + bow: (10, 4, 0), "upper_arm." + draw: (10, 4, 0), "forearm." + bow: (8, 0, 0), "forearm." + draw: (8, 0, 0)}
-    # Kol öne kalkınca yay dik kalsın: bilek kolun kalkışı kadar geri döner.
-    raise_ = {"upper_arm." + bow: (85, 6, 0), "forearm." + bow: (4, 0, 0), "hand." + bow: (-86, 0, 0), "upper_arm." + draw: (82, -14, 0), "forearm." + draw: (30, 0, 0),
-              "chest": (0, 0, turn), "head": (0, 0, -turn * 0.8), "thigh.L": (6, 0, 0), "thigh.R": (-6, 0, 0)}
-    drawn = {**raise_, "upper_arm." + draw: (84, 22, 0), "forearm." + draw: (138, 0, 0), "chest": (0, 0, turn * 1.2), "head": (0, 0, -turn)}
-    hold = {**drawn, "upper_arm." + bow: (86, 6, 0)}
-    release = {**drawn, "upper_arm." + draw: (80, 40, 0), "forearm." + draw: (100, 0, 0), "upper_arm." + bow: (80, 6, 0)}
-    keys = [(0.0, rest), (0.5, raise_), (1.1, drawn), (1.6, hold), (1.72, release), (2.0, release), (2.4, rest)]
-    return 2.4, True, lambda t: blend_poses(keys, t)
-
-
 CROUCH = {"thigh.L": (75, 4, 0), "thigh.R": (70, 4, 0), "shin.L": (-112, 0, 0), "shin.R": (-108, 0, 0), "foot.L": (36, 0, 0), "foot.R": (34, 0, 0),
           "spine": (30, 0, 0), "chest": (14, 0, 0), "neck": (8, 0, 0), "root_loc": (-0.55, 0.05)}
 
@@ -575,6 +594,243 @@ def clip_yika(hero):
     return 2.6, True, lambda t: blend_poses(keys, t)
 
 
+def clip_yay(hero):
+    """Av atışı, okçuluk evreleriyle: sırttaki sadaktan ok al, yaya yerleştir, yayı kaldır, çek, çeneye sabitle, nişan
+    al, bırak; bıraktıktan sonra yay kolu bir an uzalı kalır, çeken el omza doğru savrulur, sonra gevşer.
+    Okun bırakıldığı an oyunda BOW_RELEASE (1,85 sn)."""
+    bow, draw = hero["bow"], other(hero["bow"])
+    turn = 25 if bow == "L" else -25
+    rest = {"upper_arm." + bow: (10, 4, 0), "upper_arm." + draw: (10, 4, 0), "forearm." + bow: (8, 0, 0), "forearm." + draw: (8, 0, 0)}
+    feet = {"thigh.L": (6, 4, 0), "thigh.R": (-6, 4, 0), "shin.L": (-6, 0, 0), "shin.R": (-4, 0, 0)}
+    quiver = {**rest, **feet, "upper_arm." + draw: (158, 22, 0), "forearm." + draw: (118, 0, 0), "head": (0, 0, turn * 0.5)}
+    nock = {**feet, "upper_arm." + bow: (42, 6, 0), "forearm." + bow: (10, 0, 0), "hand." + bow: (-42, 0, 0),
+            "upper_arm." + draw: (58, -12, 0), "forearm." + draw: (62, 0, 0), "head": (6, 0, 0)}
+    raise_ = {**feet, "upper_arm." + bow: (85, 6, 0), "forearm." + bow: (4, 0, 0), "hand." + bow: (-86, 0, 0), "upper_arm." + draw: (82, -14, 0),
+              "forearm." + draw: (30, 0, 0), "chest": (0, 0, turn), "head": (0, 0, -turn * 0.8)}
+    anchor = {**raise_, "upper_arm." + draw: (86, 24, 0), "forearm." + draw: (140, 0, 0), "chest": (0, 0, turn * 1.25), "head": (0, 0, -turn)}
+    aim = {**anchor, "upper_arm." + bow: (86, 6, 0), "spine": (1, 0, 0)}
+    loose = {**anchor, "upper_arm." + draw: (74, 52, 0), "forearm." + draw: (96, 0, 0)}
+    follow = {**loose, "upper_arm." + bow: (81, 6, 0), "upper_arm." + draw: (70, 58, 0), "forearm." + draw: (90, 0, 0)}
+    keys = [(0.0, rest), (0.32, quiver), (0.62, nock), (0.98, raise_), (1.45, anchor), (1.83, aim), (1.87, loose), (2.12, follow), (2.6, rest)]
+    return 2.6, True, lambda t: blend_poses(keys, t)
+
+
+# ── Dövüş ve av klipleri ───────────────────────────────────────────
+# Zamanlama ilkesi: hazırlık → vuruş → toparlanma. Hazırlık ve toparlanma kısa (hantal durmasın), vuruşta iki karelik
+# duraksama (darbe hissi). Her kahraman kendi donanımıyla: egetunce kılıç (sağ) ve lavanta (sol), mhellingtr yay (sol),
+# BinTaş sol avucunda ateş küresi, sağ eli boş. Oyunda zamanlar: story/combat.ts (aynı sayılar).
+
+STANCE = {"thigh.L": (18, 6, 0), "thigh.R": (-10, 6, 0), "shin.L": (-22, 0, 0), "shin.R": (-16, 0, 0), "foot.L": (4, 0, 0), "foot.R": (10, 0, 0),
+          "spine": (8, 0, 0), "head": (0, 0, -12), "root_loc": (-0.08, 0)}
+WIDE = {"thigh.L": (14, 12, 0), "thigh.R": (-8, 12, 0), "shin.L": (-14, 0, 0), "shin.R": (-12, 0, 0), "foot.L": (2, 0, 0), "foot.R": (6, 0, 0)}
+LUNGE = {"thigh.L": (40, 6, 0), "thigh.R": (-20, 6, 0), "shin.L": (-42, 0, 0), "shin.R": (-26, 0, 0), "foot.L": (6, 0, 0), "foot.R": (16, 0, 0)}
+
+
+def guard(hero):
+    """Dövüşe hazır kollar."""
+    k = hero["kit"]
+    if k == "kilic":
+        # Yüksek muhafaza: kılıç önde, ucu yukarı ve biraz içe.
+        return {"upper_arm.R": (55, -8, 10), "forearm.R": (65, 0, 0), "upper_arm.L": (30, 12, 0), "forearm.L": (75, 0, 0), "sword": (52, 12)}
+    if k == "yay":
+        return {"upper_arm.L": (45, 8, 0), "forearm.L": (15, 0, 0), "hand.L": (-45, 0, 0), "upper_arm.R": (20, 10, 0), "forearm.R": (55, 0, 0)}
+    return {"upper_arm.L": (12, 4, 0), "upper_arm.R": (45, 14, 0), "forearm.R": (55, 0, 0), "hand.R": (-20, 0, 0)}
+
+
+def ready(hero):
+    return {**STANCE, **guard(hero), "chest": (0, 0, 14)}
+
+
+def clip_hazir(hero):
+    arms = guard(hero)
+    def pose(t):
+        phi = 2 * math.pi * t / 1.6
+        p = {**STANCE, **arms}
+        p["chest"] = (2 * math.sin(phi), 0, 14)
+        p["shin.L"] = (-22 - 4 * math.sin(2 * phi), 0, 0)
+        p["shin.R"] = (-16 - 4 * math.sin(2 * phi), 0, 0)
+        p["root_loc"] = (-0.08 + 0.025 * math.sin(2 * phi), 0)
+        p["cape.1"] = (-3 - 2 * math.sin(phi), 0, 0)
+        return p
+    return 1.6, True, pose
+
+
+def clip_sinsi(hero):
+    """Avda gizli yürüyüş: dizler bükük, gövde öne eğik, baş av yönüne kalkık, ayaklar yavaş ve dikkatli."""
+    k = hero["kit"]
+    if k == "yay":
+        arms = {"upper_arm.L": (35, 6, 0), "forearm.L": (10, 0, 0), "hand.L": (-30, 0, 0), "upper_arm.R": (30, -6, 0), "forearm.R": (62, 0, 0)}
+    elif k == "kilic":
+        arms = {"upper_arm.R": (25, 6, 0), "forearm.R": (35, 0, 0), "upper_arm.L": (25, 8, 0), "forearm.L": (50, 0, 0), "sword": (-25, 8)}
+    else:
+        arms = {"upper_arm.L": (8, 4, 0), "upper_arm.R": (25, 10, 0), "forearm.R": (40, 0, 0)}
+    def pose(t):
+        phi = 2 * math.pi * t / 1.6
+        p = walk_legs(phi, amp=18, knee=30, center=30)
+        for s in ("L", "R"):
+            p["shin." + s] = (p["shin." + s][0] - 38, 0, 0)
+            p["foot." + s] = (p["foot." + s][0] + 16, 0, 0)
+        p.update(arms)
+        p.update({
+            "spine": (26, 0, 0),
+            "chest": (8, 0, -4 * math.sin(phi)),
+            "neck": (4, 0, 0),
+            "head": (-24, 0, 2 * math.sin(phi)),
+            "hips": (0, 2 * math.sin(phi), 4 * math.sin(phi)),
+            "cape.1": (-4, 0, 0),
+            "root_loc": (-0.4 + 0.02 * math.cos(2 * phi), 0),
+        })
+        return p
+    return 1.6, True, pose
+
+
+def clip_kacis(hero):
+    """Geri sıçrayarak kaçış: çömel, geri zıpla, kollar açılır, kon, toparlan."""
+    r = ready(hero)
+    crouch = {**r, "shin.L": (-46, 0, 0), "shin.R": (-40, 0, 0), "thigh.L": (34, 6, 0), "thigh.R": (6, 6, 0), "spine": (16, 0, 0), "root_loc": (-0.24, 0)}
+    air = {**r, "thigh.L": (-10, 8, 0), "thigh.R": (-24, 8, 0), "shin.L": (-34, 0, 0), "shin.R": (-26, 0, 0), "spine": (-14, 0, 0), "chest": (-6, 0, 10),
+           "head": (8, 0, -10), "cape.1": (30, 0, 0), "cape.2": (14, 0, 0), "root_loc": (0.24, -0.5)}
+    if hero["kit"] == "kilic":
+        air.update({"upper_arm.R": (40, 45, 0), "upper_arm.L": (40, 40, 0)})
+    land = {**crouch, "root_loc": (-0.26, -0.62), "spine": (12, 0, 0)}
+    keys = [(0.0, r), (0.12, crouch), (0.32, air), (0.5, land), (0.92, r)]
+    return 0.92, False, lambda t: blend_poses(keys, t)
+
+
+def clip_zafer(hero):
+    """Zafer: çömel, zıpla, silah ya da kollar havada; inip öyle kalır."""
+    k = hero["kit"]
+    r = ready(hero)
+    crouch = {**r, "shin.L": (-40, 0, 0), "shin.R": (-36, 0, 0), "thigh.L": (30, 6, 0), "thigh.R": (10, 6, 0), "spine": (14, 0, 0), "root_loc": (-0.2, 0)}
+    if k == "kilic":
+        up = {"upper_arm.R": (172, 6, 0), "forearm.R": (6, 0, 0), "upper_arm.L": (120, 40, 0), "forearm.L": (40, 0, 0), "sword": (82, -4)}
+    elif k == "yay":
+        up = {"upper_arm.L": (170, 8, 0), "forearm.L": (6, 0, 0), "hand.L": (0, 0, 0), "upper_arm.R": (120, 40, 0), "forearm.R": (60, 0, 0)}
+    else:
+        up = {"upper_arm.L": (40, 20, 0), "upper_arm.R": (160, 40, 0), "forearm.R": (10, 0, 0)}
+    jump = {**WIDE, **up, "spine": (-6, 0, 0), "chest": (-10, 0, 0), "head": (-20, 0, 0), "cape.1": (20, 0, 0), "root_loc": (0.28, 0)}
+    hold = {**WIDE, **up, "spine": (-4, 0, 0), "chest": (-8, 0, 0), "head": (-18, 0, 0), "root_loc": (0.0, 0)}
+    keys = [(0.0, r), (0.22, crouch), (0.45, jump), (0.68, hold), (2.0, hold)]
+    return 2.0, False, lambda t: blend_poses(keys, t)
+
+
+def clip_saldiri1(hero):
+    """Hızlı vuruş. Kılıç: yatay kesik · yay: hızlı atış (bırakış 0,42 sn) · ateş: sağ avuçtan kor (0,4 sn)."""
+    k = hero["kit"]
+    r = ready(hero)
+    if k == "kilic":
+        # Kılıç sağ arkadan önden geçip sola savrulur (yatay kesik).
+        wind = {**r, "upper_arm.R": (75, 55, -40), "forearm.R": (95, 0, 0), "chest": (0, 0, -34), "spine": (6, 0, 0), "head": (0, 0, 20), "sword": (10, -135)}
+        strike = {**r, **LUNGE, "upper_arm.R": (85, -35, 30), "forearm.R": (15, 0, 0), "chest": (0, 0, 38), "spine": (14, 0, 0), "head": (0, 0, -20), "root_loc": (-0.14, 0.28), "sword": (2, 10)}
+        follow = {**strike, "upper_arm.R": (70, -55, 35), "forearm.R": (30, 0, 0), "chest": (0, 0, 44), "sword": (-6, 72)}
+        keys = [(0.0, r), (0.2, wind), (0.32, strike), (0.38, strike), (0.54, follow), (0.95, r)]
+        return 0.95, False, lambda t: blend_poses(keys, t)
+    if k == "yay":
+        bow, draw = "L", "R"
+        lift = {**r, "upper_arm." + bow: (85, 6, 0), "forearm." + bow: (4, 0, 0), "hand." + bow: (-86, 0, 0), "upper_arm." + draw: (82, -14, 0),
+                "forearm." + draw: (30, 0, 0), "chest": (0, 0, 25), "head": (0, 0, -20)}
+        anchor = {**lift, "upper_arm." + draw: (86, 24, 0), "forearm." + draw: (140, 0, 0), "chest": (0, 0, 31)}
+        loose = {**anchor, "upper_arm." + draw: (74, 52, 0), "forearm." + draw: (96, 0, 0)}
+        follow = {**loose, "upper_arm." + bow: (81, 6, 0)}
+        keys = [(0.0, r), (0.18, lift), (0.38, anchor), (0.43, loose), (0.62, follow), (1.0, r)]
+        return 1.0, False, lambda t: blend_poses(keys, t)
+    wind = {**r, "upper_arm.R": (-20, 30, 0), "forearm.R": (105, 0, 0), "chest": (0, 0, -26), "head": (0, 0, 14)}
+    push = {**r, **LUNGE, "upper_arm.R": (88, -6, 0), "forearm.R": (4, 0, 0), "hand.R": (-40, 0, 0), "chest": (0, 0, 22), "spine": (12, 0, 0), "root_loc": (-0.12, 0.22)}
+    keys = [(0.0, r), (0.22, wind), (0.4, push), (0.47, push), (1.0, r)]
+    return 1.0, False, lambda t: blend_poses(keys, t)
+
+
+def clip_saldiri2(hero):
+    """Ağır vuruş. Kılıç: tepeden iniş (darbe 0,5) · yay: güçlü atış (çömel, tam çek, bekle, bırak 1,3) ·
+    ateş: iki elle ateş küresi (fırlatış 0,85)."""
+    k = hero["kit"]
+    r = ready(hero)
+    if k == "kilic":
+        # Kılıç başın arkasından tepeden geçip öne-aşağı iner.
+        wind = {**r, "upper_arm.R": (175, 12, 0), "forearm.R": (70, 0, 0), "upper_arm.L": (60, 20, 0), "spine": (-10, 0, 0), "chest": (-10, 0, 0),
+                "head": (-10, 0, 0), "root_loc": (0.05, -0.05), "sword": (150, 0)}
+        strike = {**r, **LUNGE, "upper_arm.R": (62, -6, 0), "forearm.R": (4, 0, 0), "upper_arm.L": (40, 30, 0), "spine": (32, 0, 0), "chest": (12, 0, 0),
+                  "head": (10, 0, 0), "thigh.L": (42, 6, 0), "shin.L": (-44, 0, 0), "root_loc": (-0.2, 0.38), "sword": (-26, 4)}
+        follow = {**strike, "upper_arm.R": (50, -6, 0), "spine": (28, 0, 0), "sword": (-42, 4)}
+        keys = [(0.0, r), (0.38, wind), (0.5, strike), (0.58, strike), (0.74, follow), (1.25, r)]
+        return 1.25, False, lambda t: blend_poses(keys, t)
+    if k == "yay":
+        bow, draw = "L", "R"
+        low = {"thigh.L": (25, 10, 0), "thigh.R": (-15, 10, 0), "shin.L": (-36, 0, 0), "shin.R": (-26, 0, 0), "root_loc": (-0.18, 0)}
+        lift = {**r, **low, "upper_arm." + bow: (85, 6, 0), "forearm." + bow: (4, 0, 0), "hand." + bow: (-86, 0, 0), "upper_arm." + draw: (82, -14, 0),
+                "forearm." + draw: (30, 0, 0), "chest": (0, 0, 28), "head": (0, 0, -22)}
+        anchor = {**lift, "upper_arm." + draw: (88, 28, 0), "forearm." + draw: (145, 0, 0), "chest": (-6, 0, 34), "head": (0, 0, -26)}
+        loose = {**anchor, "upper_arm." + draw: (70, 62, 0), "forearm." + draw: (82, 0, 0), "upper_arm." + bow: (76, 6, 0), "root_loc": (-0.16, -0.14)}
+        follow = {**loose, "upper_arm." + bow: (80, 6, 0)}
+        keys = [(0.0, r), (0.35, lift), (0.8, anchor), (1.26, anchor), (1.31, loose), (1.52, follow), (1.9, r)]
+        return 1.9, False, lambda t: blend_poses(keys, t)
+    gather = {**r, **WIDE, "upper_arm.R": (160, 22, 0), "forearm.R": (58, 0, 0), "upper_arm.L": (50, 10, 0), "chest": (-8, 0, 0), "head": (-15, 0, 0),
+              "root_loc": (0.04, 0)}
+    throw = {**r, **LUNGE, "upper_arm.R": (95, -8, 0), "forearm.R": (8, 0, 0), "hand.R": (-30, 0, 0), "upper_arm.L": (70, -10, 0), "spine": (18, 0, 0),
+             "chest": (6, 0, 0), "root_loc": (-0.14, 0.3)}
+    keys = [(0.0, r), (0.65, gather), (0.85, throw), (0.93, throw), (1.7, r)]
+    return 1.7, False, lambda t: blend_poses(keys, t)
+
+
+def clip_yetenek(hero):
+    """İmza yeteneği. egetunce Gün Kılıcı: kılıç göğe, ışık toplanır, yere iner (darbe 1,72) ·
+    mhellingtr Takımyıldız Atışı: göğe nişan, bırak (1,75) · BinTaş Bin Taş Ocağı: avuçlar yere (kor 0,55), kalkar,
+    kollar açılır, kanatlar parlar (1,5)."""
+    k = hero["kit"]
+    r = ready(hero)
+    if k == "kilic":
+        # Kılıç dimdik göğe, sonra başın arkasına yüklenir, tepeden geçip yere iner.
+        up = {**WIDE, "upper_arm.R": (172, 4, 0), "forearm.R": (4, 0, 0), "upper_arm.L": (40, 20, 0), "forearm.L": (60, 0, 0),
+              "chest": (-8, 0, 0), "head": (-24, 0, 0), "root_loc": (-0.04, 0), "sword": (86, 0)}
+        hold = {**up, "chest": (-10, 0, 0), "head": (-26, 0, 0), "sword": (88, 0)}
+        load = {**hold, "shin.L": (-40, 0, 0), "shin.R": (-36, 0, 0), "thigh.L": (30, 12, 0), "thigh.R": (8, 12, 0), "spine": (6, 0, 0), "root_loc": (-0.18, 0),
+                "upper_arm.R": (178, 4, 0), "forearm.R": (60, 0, 0), "sword": (148, 0)}
+        slam = {**r, **LUNGE, "upper_arm.R": (55, -4, 0), "forearm.R": (0, 0, 0), "upper_arm.L": (50, 40, 0), "spine": (36, 0, 0), "chest": (14, 0, 0),
+                "head": (12, 0, 0), "thigh.L": (40, 6, 0), "shin.L": (-46, 0, 0), "thigh.R": (-18, 6, 0), "shin.R": (-30, 0, 0), "root_loc": (-0.26, 0.34),
+                "sword": (-46, 2)}
+        keys = [(0.0, r), (0.45, up), (1.35, hold), (1.55, load), (1.72, slam), (1.8, slam), (2.0, {**slam, "spine": (30, 0, 0), "sword": (-52, 2)}), (2.6, r)]
+        return 2.6, False, lambda t: blend_poses(keys, t)
+    if k == "yay":
+        bow, draw = "L", "R"
+        quiver = {**r, **WIDE, "upper_arm." + draw: (165, 25, 0), "forearm." + draw: (120, 0, 0), "head": (0, 0, 15)}
+        nock = {**WIDE, "upper_arm." + bow: (120, 8, 0), "forearm." + bow: (6, 0, 0), "hand." + bow: (-100, 0, 0), "upper_arm." + draw: (110, -10, 0),
+                "forearm." + draw: (40, 0, 0), "chest": (-8, 0, 18), "head": (-26, 0, -10)}
+        drawn = {**nock, "upper_arm." + draw: (126, 24, 0), "forearm." + draw: (140, 0, 0), "chest": (-14, 0, 22), "spine": (-8, 0, 0), "head": (-38, 0, -14)}
+        loose = {**drawn, "upper_arm." + draw: (118, 52, 0), "forearm." + draw: (95, 0, 0)}
+        watch = {**loose, "head": (-46, 0, -10), "upper_arm." + bow: (112, 8, 0)}
+        keys = [(0.0, r), (0.35, quiver), (0.65, nock), (1.2, drawn), (1.72, drawn), (1.77, loose), (2.15, watch), (2.9, r)]
+        return 2.9, False, lambda t: blend_poses(keys, t)
+    down = {**CROUCH, "upper_arm.R": (62, -8, 0), "forearm.R": (12, 0, 0), "hand.R": (30, 0, 0), "upper_arm.L": (40, -10, 0), "spine": (38, 0, 0),
+            "chest": (12, 0, 0), "head": (10, 0, 0)}
+    rise = {**WIDE, "upper_arm.R": (150, 70, 0), "forearm.R": (10, 0, 0), "upper_arm.L": (60, 50, 0), "chest": (-10, 0, 0), "head": (-18, 0, 0),
+            "cape.1": (16, 0, 0), "root_loc": (0.04, 0)}
+    keys = [(0.0, r), (0.45, down), (1.2, down), (1.55, rise), (2.3, rise), (2.9, r)]
+    return 2.9, False, lambda t: blend_poses(keys, t)
+
+
+def clip_koruma(hero):
+    """Savunma yeteneği. egetunce Lavanta Kalkanı: demet öne-yukarı (kubbe 0,4) · mhellingtr Gök Kubbe: yay iki elle
+    başın üstünde (kubbe 0,45) · BinTaş Alev Kanatları: kollar göğüste çapraz, sonra iki yana açılır (0,6)."""
+    k = hero["kit"]
+    r = ready(hero)
+    if k == "kilic":
+        raise_ = {**r, "upper_arm.L": (120, 14, 0), "forearm.L": (25, 0, 0), "hand.L": (-20, 0, 0), "upper_arm.R": (45, -25, 0), "forearm.R": (70, 0, 0),
+                  "chest": (0, 0, -10), "head": (-8, 0, 0), "sword": (-12, 28)}
+        breathe = {**raise_, "upper_arm.L": (124, 14, 0), "chest": (-2, 0, -10)}
+        keys = [(0.0, r), (0.35, raise_), (1.1, breathe), (1.9, raise_), (2.3, r)]
+        return 2.3, False, lambda t: blend_poses(keys, t)
+    if k == "yay":
+        up = {**r, **WIDE, "upper_arm.L": (165, 25, 0), "forearm.L": (25, 0, 0), "hand.L": (0, 0, 90), "upper_arm.R": (165, 25, 0), "forearm.R": (25, 0, 0),
+              "chest": (-6, 0, 0), "head": (-25, 0, 0), "root_loc": (0.0, 0)}
+        keys = [(0.0, r), (0.4, up), (2.0, up), (2.4, r)]
+        return 2.4, False, lambda t: blend_poses(keys, t)
+    cross = {**r, "upper_arm.R": (85, -35, 0), "forearm.R": (95, 0, 0), "upper_arm.L": (30, -20, 0), "chest": (6, 0, 0), "spine": (12, 0, 0), "head": (8, 0, 0)}
+    spread = {**r, **WIDE, "upper_arm.R": (110, 75, 0), "forearm.R": (5, 0, 0), "upper_arm.L": (50, 45, 0), "chest": (-10, 0, 0), "head": (-12, 0, 0),
+              "cape.1": (14, 0, 0), "root_loc": (0.05, 0)}
+    keys = [(0.0, r), (0.3, cross), (0.6, spread), (1.9, spread), (2.3, r)]
+    return 2.3, False, lambda t: blend_poses(keys, t)
+
+
 CLIPS = {
     "bosta": clip_bosta,
     "yuru": clip_yuru,
@@ -589,6 +845,14 @@ CLIPS = {
     "esne": clip_esne,
     "cadir": clip_cadir,
     "yika": clip_yika,
+    "hazir": clip_hazir,
+    "sinsi": clip_sinsi,
+    "kacis": clip_kacis,
+    "zafer": clip_zafer,
+    "saldiri1": clip_saldiri1,
+    "saldiri2": clip_saldiri2,
+    "yetenek": clip_yetenek,
+    "koruma": clip_koruma,
 }
 
 
@@ -606,7 +870,10 @@ def bake_clips(arm, hero):
             t = f / FPS
             if loop and f == frames:
                 t = 0.0  # döngü: son kare ilk kareyle aynı
+            # Poz eylemsiz kurulur: kılıcın bileği hesaplanırken sahne güncellenir, eylem pozu ezmesin.
+            arm.animation_data.action = None
             apply_pose(arm, pose(min(t, length)))
+            arm.animation_data.action = action
             key_all(arm, f + 1)
         actions.append(action)
     arm.animation_data.action = None
@@ -622,8 +889,11 @@ def bake_clips(arm, hero):
 
 # ── Önizleme ───────────────────────────────────────────────────────
 
-PREVIEW_SHOTS = [("bosta", 0.0), ("yuru", 0.25), ("kos", 0.15), ("balta", 0.45), ("balta", 0.62), ("yay", 1.3), ("topla", 0.6),
-                 ("tasi", 0.3), ("otur", 0.0), ("sohbet", 0.5), ("selam", 0.45), ("esne", 1.5), ("cadir", 0.4), ("yika", 1.5)]
+PREVIEW_SHOTS = [("bosta", 0.0), ("yuru", 0.25), ("kos", 0.15), ("balta", 0.45), ("balta", 0.62), ("topla", 0.6), ("tasi", 0.3),
+                 ("otur", 0.0), ("sohbet", 0.5), ("selam", 0.45), ("esne", 1.5), ("cadir", 0.4), ("yika", 1.5), ("hazir", 0.4),
+                 ("yay", 0.32), ("yay", 0.62), ("yay", 1.45), ("yay", 1.95), ("sinsi", 0.4), ("kacis", 0.32), ("zafer", 1.0),
+                 ("saldiri1", 0.2), ("saldiri1", 0.34), ("saldiri2", 0.38), ("saldiri2", 0.52), ("yetenek", 0.9), ("yetenek", 1.55), ("yetenek", 1.76),
+                 ("koruma", 0.3), ("koruma", 1.0)]
 
 
 def render_preview(arm, body, hero_id, hero):
@@ -661,8 +931,9 @@ def render_preview(arm, body, hero_id, hero):
         scene.render.filepath = path
         bpy.ops.render.render(write_still=True)
         tiles.append(path)
-    # Kareleri tek resimde birleştir (7 × 2).
-    cols, rows = 7, 2
+    # Kareleri tek resimde birleştir (7 sütun).
+    cols = 7
+    rows = (len(tiles) + cols - 1) // cols
     w, h = scene.render.resolution_x, scene.render.resolution_y
     sheet = bpy.data.images.new("onizleme", cols * w, rows * h, alpha=False)
     pixels = [0.0] * (cols * w * rows * h * 4)

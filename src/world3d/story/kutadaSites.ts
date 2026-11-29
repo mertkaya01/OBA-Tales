@@ -5,6 +5,7 @@
  *     kendi çadırı (kapısı ocağa bakar).
  *   · Obanın dışında, ağaçsız çayırın içinde: kesilebilir ağaç korusu, meyve çalıları, ot öbekleri; daha uzakta av
  *     çayırı; en yakın dere ya da göl kıyısında yüz yıkama yeri; BinTaş'ın çadırının yanında ot kurutma sehpası.
+ *   · Obanın yanında talim meydanı: her kahramanın şeridi ve kuklaları (training.ts).
  *   · Her yer kuru, Kutada'nın içinde ve yapılardan uzak seçilir (testler denetler).
  *
  * Saf fonksiyonlardır; sonuç arazi başına önbellekte tutulur.
@@ -19,6 +20,7 @@ import { hashString } from "../../lib/random";
 import type { Coordinates } from "../../types";
 import { campLayouts, scatterTrees, structureObstacles, yurtPlacements, YURT_SIZE } from "../layout";
 import type { Obstacle } from "../living/placement";
+import { FIELD, fieldPoint, LANE_PROPS, lanePoint, type Field, type PropKind } from "./training";
 import { buildWalkGrid, type WalkGrid } from "./walkGrid";
 
 /** Durulacak yer ve bakılacak şey. yaw: oyunun yön kuralı (0 = güneye/kameraya; atan2(dx, dz)). */
@@ -78,7 +80,25 @@ export interface KutadaSites {
   rackSpot: WorkSpot;
   /** Oturak kütüklerinin yeri (oturanın arkasında). */
   seatLogs: { at: Coordinates; yaw: number }[];
+  /** Talim meydanı (yer bulunamazsa null): şeritlerin çerçevesi, kahramanların durduğu yer, kuklalar. */
+  training: TrainingSite | null;
   grid: WalkGrid;
+}
+
+export interface TrainingProp {
+  kind: PropKind;
+  hero: ArrivalHeroId;
+  at: Coordinates;
+  /** Durulan yere bakar. */
+  yaw: number;
+}
+
+export interface TrainingSite {
+  field: Field;
+  stands: Record<ArrivalHeroId, { at: Coordinates; yaw: number }>;
+  props: TrainingProp[];
+  /** Alanın dört köşesi (çit). */
+  corners: Coordinates[];
 }
 
 const TAU = Math.PI * 2;
@@ -295,6 +315,58 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
   if (!free(huntRack, 2) || distance(huntRack, rack) < 6) huntRack = { x: mh.front.x + mhSide.x * 7, y: mh.front.y + mhSide.y * 7 };
   const huntRackSpot = spot(toward(huntRack, center, 2.6), huntRack);
 
+  // ── Talim meydanı: obanın yanında, şeritler obadan uzağa (doğuya ya da batıya) bakar, kamera yandan görür ──
+  const taken = [...best.map((t) => t.trunk), ...bushes.map((b) => b.target), ...herbs.map((h) => h.target), stack, rack, huntRack];
+  const fieldOk = (field: Field) => {
+    for (let a = FIELD.back; a <= FIELD.front; a += 3.7) {
+      for (let l = -FIELD.side; l <= FIELD.side; l += 3.7) {
+        const w = fieldPoint(field, a, l);
+        const p = { x: w.x, y: w.z };
+        if (!free(p, 1.2) || distance(p, center) < village.radius + 6) return false;
+        if (forest.some((t) => distance(t, p) < 2.6) || taken.some((q) => distance(q, p) < 5)) return false;
+        if (distance(p, meadow.center) < meadow.radius + 12) return false;
+      }
+    }
+    // Kuklalar patikanın üstünde durmasın.
+    return ARRIVAL_ORDER.every((hero) => LANE_PROPS[hero].every((prop) => {
+      const w = lanePoint(field, hero, prop);
+      return !onTrail(terrain, { x: w.x, y: w.z });
+    }));
+  };
+  let training: TrainingSite | null = null;
+  search: for (const dist of [54, 62, 72, 84, 98, 114]) {
+    for (let k = 0; k < 32; k++) {
+      const angle = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (TAU / 32);
+      const o = polar(center, angle, dist);
+      const field: Field = { origin: { x: o.x, z: o.y }, yaw: o.x >= center.x ? Math.PI / 2 : -Math.PI / 2 };
+      if (!fieldOk(field)) continue;
+      const stands = Object.fromEntries(
+        ARRIVAL_ORDER.map((hero) => {
+          const w = lanePoint(field, hero, { ahead: 0, left: 0 });
+          return [hero, { at: { x: w.x, y: w.z }, yaw: field.yaw }];
+        }),
+      ) as TrainingSite["stands"];
+      const props = ARRIVAL_ORDER.flatMap((hero) =>
+        LANE_PROPS[hero].map((prop) => {
+          const w = lanePoint(field, hero, prop);
+          const at = { x: w.x, y: w.z };
+          return { kind: prop.kind, hero, at, yaw: yawTo(at, stands[hero].at) };
+        }),
+      );
+      const corners = [
+        [FIELD.back, FIELD.side],
+        [FIELD.front, FIELD.side],
+        [FIELD.front, -FIELD.side],
+        [FIELD.back, -FIELD.side],
+      ].map(([a, l]) => {
+        const w = fieldPoint(field, a, l);
+        return { x: w.x, y: w.z };
+      });
+      training = { field, stands, props, corners };
+      break search;
+    }
+  }
+
   const workObstacles: Obstacle[] = [
     ...near,
     ...best.map((t) => ({ x: t.trunk.x, y: t.trunk.y, r: 1.3 })),
@@ -304,6 +376,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     { x: rack.x, y: rack.y, r: 1.2 },
     { x: huntRack.x, y: huntRack.y, r: 1.6 },
     ...forest.map((t) => ({ x: t.x, y: t.y, r: 1.1 })),
+    ...(training?.props.map((p) => ({ x: p.at.x, y: p.at.y, r: p.kind === "hedef" ? 1.4 : 1.1 })) ?? []),
   ];
   const grid = buildWalkGrid(terrain, center, REACH, workObstacles);
 
@@ -327,6 +400,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     huntRack,
     huntRackSpot,
     seatLogs,
+    training,
     grid,
   };
 }

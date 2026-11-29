@@ -4,7 +4,7 @@
  * Harita ve kadro sayfası bu bileşeni bir kez yerleştirir; hangi karakterin gösterileceğini
  * depodaki selectedId belirler. Kimlik bulunamazsa nazik bir uyarı gösterir.
  */
-import { Check, Link2, MapPin } from "lucide-react";
+import { Check, Link2, MapPin, Play, Swords } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ROLE_LABELS, isCastMember } from "../../content/cast";
@@ -16,6 +16,7 @@ import { cn } from "../../lib/cn";
 import { formatDate, formatNumber } from "../../lib/text";
 import { useAppStore } from "../../state/useAppStore";
 import type { Character } from "../../types";
+import { HERO_KIT, skillByName, skillsOf, type Skill } from "../../world3d/story/combat";
 import { Badge, type BadgeTone } from "../ui/Badge";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
@@ -72,9 +73,36 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** "Göster": kahraman yeteneğini haritada oynar. Telefonda çekmece kapanır ki gösteri görünsün. */
+function ShowSkillButton({ skill, label, wide = false }: { skill: Skill; label: string; wide?: boolean }) {
+  const showSkill = useAppStore((s) => s.showSkill);
+  const select = useAppStore((s) => s.select);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        showSkill(skill.hero, skill.id);
+        if (window.matchMedia("(max-width: 767px)").matches) select(null);
+      }}
+      title={`${skill.name}: ${skill.line}`}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-lg border border-gunozu-400/30 bg-gunozu-400/10 px-2 py-1 text-xs font-semibold text-gunozu-200 transition hover:bg-gunozu-400/20 hover:text-gunozu-100",
+        wide && "w-full justify-center py-1.5 text-sm",
+      )}
+    >
+      {wide ? <Swords aria-hidden className="size-4" /> : <Play aria-hidden className="size-3.5" />}
+      {label}
+    </button>
+  );
+}
+
 function CharacterDetails({ character: c }: { character: Character }) {
   const setRegions = useAppStore((s) => s.setRegions);
+  const view = useAppStore((s) => s.view);
   const { pathname } = useLocation();
+  // Yetenek gösterisi yalnızca 3D haritada, Kutada'da yaşayan kahramanlar için.
+  const canShow = pathname === "/" && view === "dunya" && c.id in HERO_KIT;
+  const fight = canShow ? skillsOf(c.id as keyof typeof HERO_KIT).find((s) => s.kind === "dovus") : undefined;
   const navigate = useNavigate();
   const cls = CLASSES[c.class.id];
   const rarity = RARITY_INFO[c.rarity];
@@ -134,14 +162,25 @@ function CharacterDetails({ character: c }: { character: Character }) {
           <ul className="space-y-1.5">
             {c.specialAbilities.map((ability) => {
               const [name, ...rest] = ability.split(": ");
+              const skill = canShow ? skillByName(c.id, name) : null;
               return (
                 <li key={ability} className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-sm text-buz-200">
-                  <span className={cn("font-semibold", RARITY_TEXT[c.rarity])}>{name}</span>
-                  {rest.length > 0 && <>: {rest.join(": ")}</>}
+                  <div className="flex items-start justify-between gap-2">
+                    <p>
+                      <span className={cn("font-semibold", RARITY_TEXT[c.rarity])}>{name}</span>
+                      {rest.length > 0 && <>: {rest.join(": ")}</>}
+                    </p>
+                    {skill && <ShowSkillButton skill={skill} label="Göster" />}
+                  </div>
                 </li>
               );
             })}
           </ul>
+          {fight && (
+            <div className="mt-2">
+              <ShowSkillButton skill={fight} label={`Dövüş gösterisi · ${fight.name}`} wide />
+            </div>
+          )}
         </Section>
       )}
 

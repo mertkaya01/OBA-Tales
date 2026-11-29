@@ -18,8 +18,9 @@
  */
 import { WEATHERS, type Character, type Coordinates, type Weather } from "../types";
 import { TAG_MODES, TONES, type HourMark, type OverlayContent, type TagMode, type TagWindow, type TimedCaption, type TimedOverlay, type Tone } from "./overlays";
-import type { CamPose, Ease, ReelScript, Shot } from "./reel";
+import type { CamPose, Ease, PerformanceCue, ReelScript, Shot } from "./reel";
 import type { SkillSegment } from "./skillShow";
+import { isSkillId, SKILLS } from "../world3d/story/combat";
 
 export const EPISODE_VERSION = 1;
 
@@ -69,12 +70,20 @@ export type DocOverlay = { id: string; at: number; duration: number } & (
   | { kind: "soru"; title: string; question: string; options: string[] }
 );
 
-export type SceneEffect = { kind: "yok" } | { kind: "dogus"; heroes: string[] } | { kind: "yetenek"; hero: string };
+export type SceneEffect =
+  | { kind: "yok" }
+  | { kind: "dogus"; heroes: string[] }
+  | { kind: "yetenek"; hero: string }
+  | { kind: "gosteri"; hero: string; skill: string };
 export const EFFECT_LABELS: Readonly<Record<SceneEffect["kind"], string>> = {
   yok: "Yok",
   dogus: "Kahramanların Kut Kapısı'ndan doğuşu",
   yetenek: "Kahramanın yetenek gösterisi (üstte portre)",
+  gosteri: "Kahraman yeteneğini dünyada kullanır (3D)",
 };
+
+/** Dünyadaki gösteri sahnenin başından bu kadar sonra başlar (kamera yerleşsin). */
+export const SHOW_DELAY = 0.5;
 
 export interface Scene {
   id: string;
@@ -281,6 +290,7 @@ function normalizeEffect(raw: unknown): SceneEffect {
   if (!isRecord(raw)) return { kind: "yok" };
   if (raw.kind === "dogus") return { kind: "dogus", heroes: strList(raw.heroes, 10, 40) };
   if (raw.kind === "yetenek" && typeof raw.hero === "string") return { kind: "yetenek", hero: raw.hero.slice(0, 40) };
+  if (raw.kind === "gosteri" && typeof raw.hero === "string" && typeof raw.skill === "string") return { kind: "gosteri", hero: raw.hero.slice(0, 40), skill: raw.skill.slice(0, 40) };
   return { kind: "yok" };
 }
 
@@ -462,6 +472,7 @@ export function compileEpisode(doc: EpisodeDoc, env: CompileEnv): ReelScript {
   const tags: TagWindow[] = [];
   const hours: HourMark[] = [];
   const skills: SkillSegment[] = [];
+  const performances: PerformanceCue[] = [];
   let arrival: ReelScript["arrival"];
   let start = 0;
   let previous: CamPose | null = null;
@@ -491,6 +502,9 @@ export function compileEpisode(doc: EpisodeDoc, env: CompileEnv): ReelScript {
     } else if (s.effect.kind === "yetenek") {
       const hero = env.heroById(s.effect.hero);
       if (hero && s.duration > 1) skills.push({ hero, at: start + 0.15, duration: s.duration - 0.3 });
+    } else if (s.effect.kind === "gosteri") {
+      const { hero, skill } = s.effect;
+      if (env.heroById(hero) && isSkillId(skill) && SKILLS[skill].hero === hero) performances.push({ hero, skill, at: start + SHOW_DELAY });
     }
     start += s.duration;
   }
@@ -507,5 +521,6 @@ export function compileEpisode(doc: EpisodeDoc, env: CompileEnv): ReelScript {
     hours,
     ...(arrival ? { arrival } : {}),
     ...(skills.length ? { skills } : {}),
+    ...(performances.length ? { performances } : {}),
   };
 }

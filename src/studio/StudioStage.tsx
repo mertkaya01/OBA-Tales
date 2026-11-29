@@ -12,7 +12,8 @@
  *
  * Karşılama şablonunda (ve günlük bölümün doğuş sahnesinde) yönetmen geliş sinemasının saatini videoya kilitler (kapı
  * parlar, küreler uçar) ve kahramanları küreleri inene kadar gizler (onHiddenHeroes). Yetenek sahnelerinde ressam
- * portre panelini çizer (skillShow).
+ * portre panelini çizer (skillShow). Dünyada yetenek sahnelerinde yönetmen kahramanın gösterisini videonun saatine
+ * kilitler: geri sarınca efektler de o kareye döner.
  *
  * İkisi paylaşılan bir zaman çizelgesi nesnesini (Timeline) okur; arayüz onu değiştirir (oynat, durdur, sar, kaydet).
  */
@@ -26,7 +27,8 @@ import { CHARACTER_SIZE } from "../world3d/characters/instanceData";
 import { currentPosition, type WorldPoint } from "../world3d/living/placement";
 import { actAt, fillAct, rageAt, raidCallouts, type Callout } from "../world3d/living/raidDay";
 import { arrivalLength, orbAt } from "../world3d/story/arrival";
-import { scheduledSpot } from "../world3d/story/storyRuntime";
+import { CATCH_UP, isSkillId, SKILLS, type Performance } from "../world3d/story/combat";
+import { newPerformance, scheduledSpot } from "../world3d/story/storyRuntime";
 import type { WorldScene } from "../world3d/useWorldScene";
 import { cameraZoomFor, groundY, tiltForZoom } from "../world3d/worldScale";
 import { REEL } from "./canvasKit";
@@ -70,6 +72,37 @@ function driveArrival(tl: Timeline, scene: WorldScene): string[] {
   runtime.active = local >= 0 && local < arrivalLength(n);
   runtime.t = local;
   return reel.heroes.filter((_, i) => local < 0 || !orbAt(local, i).revealed);
+}
+
+/** Senaryonun gösterileri (senaryo değişince yenileri kurulur; yeri ve yönü kayıt boyunca aynı kalsın). */
+const shows = new WeakMap<Timeline["script"], Map<number, Performance>>();
+
+/** Günlük bölümün dünyada yetenek sahnelerini videonun saatine bağlar. */
+function drivePerformances(tl: Timeline, scene: WorldScene) {
+  const cues = tl.script.performances;
+  if (!cues) return;
+  let made = shows.get(tl.script);
+  if (!made) {
+    made = new Map();
+    shows.set(tl.script, made);
+  }
+  const now = scene.motionUniforms.uTime.value;
+  const live = scene.story.performances;
+  cues.forEach((cue, i) => {
+    if (!isSkillId(cue.skill)) return;
+    const skill = SKILLS[cue.skill];
+    const local = tl.t - cue.at;
+    let perf = made.get(i);
+    if (local >= 0 && local < (perf?.lead ?? 0) + skill.length + (perf?.back ?? CATCH_UP)) {
+      if (!perf) {
+        perf = newPerformance(skill.hero, skill.id, now - local);
+        made.set(i, perf);
+      }
+      // Kahraman önce açık bir yere koşuyorsa gösteri koşudan sonra başlar.
+      perf.start = now - local + perf.lead;
+      if (live.get(skill.hero) !== perf) live.set(skill.hero, perf);
+    } else if (perf && live.get(skill.hero) === perf) live.delete(skill.hero);
+  });
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -121,6 +154,7 @@ export function StudioDirector({ timeline, scene, onHiddenHeroes }: DirectorProp
     }
 
     // Karşılama: kapı, küreler ve doğan kahramanlar videonun saatiyle.
+    drivePerformances(tl, scene);
     const hidden = driveArrival(tl, scene);
     const key = hidden.join(",");
     if (key !== hiddenKey.current) {

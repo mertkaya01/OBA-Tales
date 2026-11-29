@@ -86,6 +86,22 @@ describe("günlük bölüm şablonu", () => {
     expect(script.skills?.[0]).toMatchObject({ at: 2.65 });
   });
 
+  it("dünyada yetenek: yalnızca kahramanın kendi yeteneği, sahnenin 0,5. saniyesinde", () => {
+    const d: EpisodeDoc = {
+      ...doc,
+      scenes: [
+        { ...doc.scenes[0], effect: { kind: "gosteri", hero: "mhellingtr", skill: "takimyildiz-atisi" } },
+        { ...doc.scenes[1], effect: { kind: "gosteri", hero: "mhellingtr", skill: "gun-kilici" } },
+        { ...doc.scenes[2], effect: { kind: "gosteri", hero: "mhellingtr", skill: "yok-boyle-bir-sey" } },
+      ],
+    };
+    const script = compileEpisode(d, env);
+    expect(script.performances).toEqual([{ hero: "mhellingtr", skill: "takimyildiz-atisi", at: 0.5 }]);
+    // Kayıttan okununca da efekt korunur.
+    const raw = JSON.parse(JSON.stringify(d));
+    expect(normalizeEpisode(raw)?.scenes[0].effect).toEqual({ kind: "gosteri", hero: "mhellingtr", skill: "takimyildiz-atisi" });
+  });
+
   it("{gun} ve {baslik} dolar; ertesi gün kopyası yeni kimlikle", () => {
     expect(fillText("{gun}. gün: {baslik}", { day: 7, title: "Tekgöz" })).toBe("7. gün: Tekgöz");
     const next = nextDayEpisode({ ...doc, title: "Eski" });

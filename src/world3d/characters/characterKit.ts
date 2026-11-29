@@ -136,7 +136,8 @@ const CAST_KIT: Readonly<Record<string, Partial<KitChoice>>> = {
   kursat: { hat: "kalpak", beard: "kisa", model: "destansi" },
   yalvac: { model: "destansi" },
   isikay: { model: "destansi" },
-  egetunce: { hat: null, beard: "kisa", model: "siradan" },
+  // egetunce destansı Kalkaneri zırhını giyer (göğüs, omuz, kol, kalça ve çizme plakaları), hepsi mor tonlarında.
+  egetunce: { hat: null, beard: "kisa", model: "destansi" },
   mhellingtr: { hat: null, beard: "kisa", model: "destansi" },
   bintas: { hero: "bintas", hat: null, beard: null, kopuz: false },
 };
@@ -741,7 +742,10 @@ const CAST_SKIP: Readonly<Record<string, ReadonlySet<string>>> = {
   kursat: new Set([...HAT_PARTS, ...STAFF_PARTS, "sakal", "biyik"]),
   yalvac: new Set(HAT_PARTS),
   isikay: new Set(["kapuson", "kapuson-kenari", "tuy", "tuy-sapi"]),
-  egetunce: new Set(["yelek", "yelek-acikligi", "yaka", "bileklikler", "kalkan", "kalkan-cercedeyi", "kalkan-kabara", "kalkan-kayislari", "kilic", "kilic-koruma", "kilic-kabzasi", "kilic-tasi"]),
+  egetunce: new Set([
+    "yelek", "yelek-acikligi", "kalkan", "kalkan-cercedeyi", "kalkan-kabara", "kalkan-kayislari", "kalkan-suslemeleri", "kalkan-amblemi",
+    "kilic", "kilic-koruma", "kilic-kabzasi", "kilic-tasi",
+  ]),
   mhellingtr: new Set(["tuy", "tuy-sapi"]),
 };
 
@@ -751,7 +755,26 @@ const CAST_RECOLOR: Readonly<Record<string, Readonly<Record<string, Paint>>>> = 
   alptug: { kalkan: fixed("#c9a14a"), "kalkan-cercedeyi": fixed("#8a6a2a") },
   yalvac: { "asa-tasi": fixed("#ff8a3d"), kristaller: fixed("#ffb24a"), parcaciklar: fixed("#ff8a3d") },
   isikay: { yay: fixed("#d6f1ff"), "yay-kirisi": (l) => l.colors.L },
-  egetunce: { bacaklar: (l) => l.colors.p, cizmeler: (l) => l.colors.b, "cizme-tabani": fixed("#9c9a94") },
+  // Mor zırh: koyu mor kumaş, orta mor plakalar, lavanta süsler; kemerde Gün Kılıcı'nın altını.
+  egetunce: {
+    bacaklar: (l) => l.colors.p,
+    cizmeler: (l) => l.colors.b,
+    "cizme-tabani": fixed("#1d1430"),
+    "cizme-plakalari": fixed("#a084e0"),
+    "gogus-zirhi": fixed("#5a3a9a"),
+    "gogus-plakalari": fixed("#7d56c6"),
+    "gogus-suslemesi": fixed("#dccbff"),
+    "omuz-plakalari": fixed("#7d56c6"),
+    "kol-zirhlari": fixed("#5a3a9a"),
+    "bileklik-plakalari": fixed("#a084e0"),
+    bileklikler: fixed("#3a2668"),
+    "kalca-plakalari": fixed("#48307e"),
+    kemer: fixed("#2a1c46"),
+    "kemer-tokasi": (l) => l.colors.g,
+    "kemer-suslemesi": (l) => l.colors.g,
+    yaka: fixed("#c6b0f7"),
+    "yaka-kurk": fixed("#e8def8"),
+  },
   mhellingtr: {
     kapuson: (l) => l.colors.m,
     "kapuson-kenari": (l) => l.colors.g,
@@ -809,7 +832,8 @@ const H_BRACELETS = pair(0.24, 0.08, 0.24, 0.98, 1.98, 0.02);
 const H_CIRCLET = place(new TorusGeometry(0.42, 0.03, 4, 14), { rx: Math.PI / 2, at: [0, 3.82, -0.01] });
 const H_CRESCENT = place(new TorusGeometry(0.12, 0.025, 4, 8, Math.PI * 1.2), { rz: -Math.PI * 0.1, at: [0, 3.95, 0.41] });
 
-// egetunce: mor kova şapka (iki iri göz), sarı uzun saç, sakal, sağ elde dışa eğik Gün Kılıcı, sol elde lavanta.
+// egetunce: mor kova şapka (iki iri göz), sarı uzun saç, sakal, mor zırh, sağ elde dışa eğik iri Gün Kılıcı, sol elde
+// lavanta. Kılıcın kabzası elin içinden geçer; dövüş kliplerinde bilek kılıcı vuruşun yönüne çevirir (Blender betiği).
 const E_HAT = merge(cylinder(0.5, 0.56, 0.5, 10, { at: [0, 4.21, -0.01] }), cylinder(0.4, 0.49, 0.1, 10, { at: [0, 4.495, -0.01] }));
 const E_HAT_BRIM = cylinder(0.58, 0.8, 0.12, 12, { at: [0, 3.93, -0.01] });
 const HAT_FACE = 0.314;
@@ -821,23 +845,35 @@ const E_HAT_PUPILS = merge(
   cylinder(0.05, 0.05, 0.03, 10, { rx: Math.PI / 2, ry: -HAT_FACE, at: [-0.19, 4.24, 0.49] }),
   cylinder(0.05, 0.05, 0.03, 10, { rx: Math.PI / 2, ry: HAT_FACE, at: [0.115, 4.24, 0.51] }),
 );
-const SUN_SWORD: Transform = { rz: 0.24, at: [-0.98, 1.78, 0.16] };
+/**
+ * Gün Kılıcı'nın eldeki yeri: kabza elin ortasında (at), kılıç yukarı ve dışa tilt kadar eğik. Siperin ve ucun kabzaya
+ * uzaklığı oyunda kılıç izinin (SkillFx) iki ucu.
+ */
+export const SUN_SWORD_SPEC = { at: [-0.98, 1.78, 0.16] as [number, number, number], tilt: 0.24, base: 0.36, tip: 3.0 } as const;
+const SUN_SWORD: Transform = { rz: SUN_SWORD_SPEC.tilt, at: SUN_SWORD_SPEC.at };
 const toHand = (g: BufferGeometry) => place(g, SUN_SWORD);
-const E_BLADE = toHand(merge(box(0.18, 2.0, 0.05, { at: [0, 1.28, 0] }), box(0.13, 0.13, 0.05, { rz: Math.PI / 4, at: [0, 2.28, 0] })));
-const E_FULLER = toHand(box(0.06, 1.75, 0.065, { at: [0, 1.2, 0] }));
-const E_GUARD = toHand(
+// İri ve kalın: geniş ağız, uca doğru incelir, elmas uç.
+const E_BLADE = toHand(
   merge(
-    box(0.62, 0.09, 0.13, { at: [0, 0.24, 0] }),
-    box(0.15, 0.17, 0.15, { at: [0, 0.26, 0] }),
-    ico(0.06, { at: [-0.34, 0.24, 0] }),
-    ico(0.06, { at: [0.34, 0.24, 0] }),
-    box(0.11, 0.035, 0.11, { at: [0, 0.09, 0] }),
-    box(0.11, 0.035, 0.11, { at: [0, -0.09, 0] }),
-    ico(0.08, { at: [0, -0.24, 0] }),
+    box(0.34, 1.5, 0.11, { at: [0, 1.1, 0] }),
+    box(0.28, 0.9, 0.1, { at: [0, 2.3, 0] }),
+    box(0.2, 0.2, 0.09, { rz: Math.PI / 4, at: [0, 2.76, 0] }),
   ),
 );
-const E_GRIP = toHand(box(0.08, 0.36, 0.08, {}));
-const E_GEM = toHand(merge(place(new OctahedronGeometry(0.065, 0), { at: [0, 0.26, 0.08] }), place(new OctahedronGeometry(0.065, 0), { at: [0, 0.26, -0.08] })));
+const E_FULLER = toHand(box(0.1, 2.25, 0.13, { at: [0, 1.5, 0] }));
+const E_GUARD = toHand(
+  merge(
+    box(0.96, 0.13, 0.2, { at: [0, 0.3, 0] }),
+    box(0.24, 0.26, 0.22, { at: [0, 0.32, 0] }),
+    ico(0.1, { at: [-0.52, 0.32, 0] }),
+    ico(0.1, { at: [0.52, 0.32, 0] }),
+    box(0.15, 0.045, 0.15, { at: [0, 0.12, 0] }),
+    box(0.15, 0.045, 0.15, { at: [0, -0.12, 0] }),
+    ico(0.12, { at: [0, -0.32, 0] }),
+  ),
+);
+const E_GRIP = toHand(box(0.11, 0.5, 0.11, {}));
+const E_GEM = toHand(merge(place(new OctahedronGeometry(0.09, 0), { at: [0, 0.32, 0.12] }), place(new OctahedronGeometry(0.09, 0), { at: [0, 0.32, -0.12] })));
 const LAVENDER: readonly [number, number, number][] = [
   [0.92, 0.22, 0.14], [0.98, 0.17, 0], [1.05, 0.23, -0.12], [0.95, 0.29, 0.07], [1.02, 0.3, -0.05],
 ];

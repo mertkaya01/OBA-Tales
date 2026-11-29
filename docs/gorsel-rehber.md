@@ -175,6 +175,24 @@ Efsanevinin üstünde iki kademe var. Takipçiler bunlara ulaşamaz, yalnızca �
 - **3D görünüş:** `characterKit.ts` → `HERO_KITS`. Parçalar `egetunce-*` ve `mhellingtr-*` adını taşır; Blender kitinde
   `COL_11_egetunce`, `COL_12_mhellingtr` ve `COL_13_BinTas` gruplarındadır.
 - **2D portre:** `pixelMaps.ts` → `HERO_LAYERS`. Renkler `composeSprite.ts` → `CAST_LOOKS` içinde.
+- **Yetenek gösterileri (3D):** Çekmecedeki her yeteneğin yanında "Göster" düğmesi var. Kamera obanın yanındaki talim
+  meydanına bakar; kahraman şeridine koşar (çok uzaktaysa Kut ışığında kaybolup şeridinde belirir), yeteneğini
+  kuklalar üzerinde dener, sonra işine döner. Stüdyoda aynısı "Kahraman yeteneğini dünyada kullanır" sahne efektiyle
+  videoya girer.
+  - Talim meydanı: `src/world3d/story/training.ts` (şeritler, kuklaların yeri, kukla tepkileri),
+    `TrainingGround.tsx` (zemin, çit, sancaklar, kuklalar, okçuluk hedefi, buz taşı). Yeri araziye göre bulunur
+    (`kutadaSites.ts` → `training`).
+  - Kuklalar vuruşta tabanından sallanır, ateşte alev alıp duman çıkarır ve kararır, oklar gövdeye ya da hedefe
+    saplanıp bir süre kalır.
+  - Yetenekler `src/world3d/story/combat.ts` → `SPECS`: klip dizisi, efektlerin anı ve yeri, isabetler, atılma.
+  - Efektler `src/world3d/story/SkillFx.tsx`: Gün Kılıcı'nın ışık yolu (üstündeki kuklaları yakar), Lavanta
+    Kalkanı'nın kalkan biçimli duvarı (buz taşının mermilerini geri sektirir), darbe halkası, gökten inen ışık,
+    yıldız oku, takımyıldız (yerde hedef halkalarıyla), yıldızlı kubbe, alev kanatları, kor halkası, kutup yıldızı.
+  - egetunce'nin kılıcı savrulurken arkasında beyazdan lavantaya dönen bir iz kalır (`swordTrail.ts`).
+  - Renkler kahramanın kendi rampasından (`fxCatalog.ts` → `RAMPS`: gunes, lavanta, yildiz, alev); gündüz de
+    seçilsin diye yol, alev ve kılıç izinde düz renkli bir kat var.
+  - Vuruşlarda ekran birkaç piksel sarsılır (`screenShake.ts`); hareket azaltma açıkken sarsılmaz.
+  - Denemek için geliştirme sunucusunda konsoldan: `__kbLiving.perform("egetunce", "gun-kilici")`
 - **Haritadaki yer:** İkisi de Kut Kapısı'nın önünde nöbet tutar ve yerinden ayrılmaz. Yeni takipçiler onların 16 birim
   yakınına konmaz (`nearHero`).
 

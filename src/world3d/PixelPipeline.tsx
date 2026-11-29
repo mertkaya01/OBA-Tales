@@ -35,6 +35,7 @@ import {
 import { colorGradeAt } from "./living/grade";
 import type { SkyRuntime } from "./living/sky";
 import { devicePixelSize } from "./renderQuality";
+import { screenShake } from "./screenShake";
 import { PIXEL_BLIT_FRAGMENT, PIXEL_POST_FRAGMENT, PIXEL_POST_VERTEX } from "./shaders/pixelPost";
 import { worldZoomOf } from "./worldScale";
 
@@ -152,6 +153,7 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
         tPost: { value: targets.post.texture },
         uLowRes: { value: new Vector2(1, 1) },
         uPixel: { value: 2 },
+        uShake: { value: new Vector2() },
       },
     });
     return { effects, blit, effectsQuad: fullscreen(effects), blitQuad: fullscreen(blit), camera: new OrthographicCamera(-1, 1, 1, -1, 0, 1) };
@@ -231,6 +233,7 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
     gl.setRenderTarget(targets.post);
     gl.render(passes.effectsQuad.scene, passes.camera);
     gl.setRenderTarget(null);
+    (passes.blit.uniforms.uShake.value as Vector2).set(screenShake.x, screenShake.y);
     gl.render(passes.blitQuad.scene, passes.camera);
   }, 1);
 

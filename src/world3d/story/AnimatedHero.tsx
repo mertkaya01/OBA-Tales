@@ -5,6 +5,9 @@
  *     ateş başında oturur, gece çadırında uyur.
  *   · Seslenilince (arama, tıklama, geliş) gün düzeninin üstüne tepki biner (reactions.ts): kameraya döner,
  *     el sallar, balonda bir söz söyler; uyuyorsa çadırından çıkıp geri girer.
+ *   · Yetenek gösterisi (combat.ts) ikisinin de üstüne biner: kahraman talim meydanındaki şeridine koşar (uzaksa
+ *     hızlanır), klip dizisini oynar (atılışta ileri kayar), sonra işine koşarak döner. Ellerin dünyadaki yeri efektler
+ *     için gösteriye yazılır; egetunce'nin kılıcı savrulurken arkasında ışık izi kalır (swordTrail.ts).
  *   · Klipler arasında 0,25 sn yumuşak geçiş olur. Aynı klip sürerken zamanı kesintisiz akar.
  *   · Canlı yer placement.track'e yazılır: ad plakası, seçim halkası, kamera ve konuşma balonu onu izler.
  *   · Görünmez bir silindir tıklamayı yakalar (uyurken çadırın kapısında durur).
@@ -17,30 +20,39 @@ import {
   Color,
   Euler,
   LoopOnce,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
+  Vector3,
   type AnimationAction,
   type Group,
   type Object3D,
+  type SkinnedMesh,
 } from "three";
 import { pickLine } from "../../content/heroLines";
+import { LANDMARKS } from "../../content/sites";
 import type { ArrivalHeroId } from "../../content/story";
 import type { Terrain } from "../../game/terrain";
 import type { Character } from "../../types";
 import { auraColor, hasAura } from "../characters/aura";
-import { HIT_GEOMETRY } from "../characters/characterKit";
+import { HIT_GEOMETRY, SUN_SWORD_SPEC } from "../characters/characterKit";
+import { CHARACTER_SIZE } from "../characters/instanceData";
 import type { CharacterUniforms } from "../characters/characterMaterials";
 import type { CharacterPlacement } from "../living/placement";
 import { groundY } from "../worldScale";
 import { ANIMALS, type AnimalKind } from "./animals";
 import { frozenCatch, type AnimalModel } from "./animalModel";
-import { CLIP_LENGTH, poseAt, type DayPlan, type SchedulePose } from "./daySchedule";
-import { dressHero, ONE_SHOT_CLIPS, type HeroClip, type HeroModel } from "./heroModel";
+import { BLINK, BLINK_FROM, blinkLead, CATCH_UP, chooseStage, performanceFrame, SKILLS, trainingStand, type PerformanceFrame } from "./combat";
+import { poseAt, type DayPlan, type HeroProps, type SchedulePose } from "./daySchedule";
+import { dressHero, KEY_OFFSET, ONE_SHOT_CLIPS, type HeroClip, type HeroModel } from "./heroModel";
 import { attachHeroProps, type HeroPropSet } from "./heroProps";
 import type { KutadaSites } from "./kutadaSites";
 import { reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
 import type { StoryRuntime } from "./storyRuntime";
+import { RUN_CLIP_SPEED } from "./heroMotion";
+import { SwordTrail } from "./swordTrail";
+import { findWalk, isWalkable } from "./walkGrid";
 
 /** Klipler arası geçiş (saniye). */
 const FADE = 0.25;
@@ -50,6 +62,25 @@ const MAX_STEP = 0.1;
 const TURN_RATE = 9;
 /** Ateş başında oturan kahraman kameraya en fazla bu kadar döner (radyan). */
 const SEATED_TURN = 1.1;
+
+/**
+ * Kut Kapısı yürüme ağında engel değil ama yüksek: meydanı ve kameradan bakınca arkasında kalan şerit (kuzeyi)
+ * gösterinin efektlerine kapalı, yoksa buz duvarı kapının ardında kaybolur.
+ */
+const PORTAL = LANDMARKS.kutKapisi;
+/** Obanın ocağının çevresi (dünya birimi). */
+const FIRE_CLEAR = 9;
+const behindPortal = (x: number, z: number) => Math.abs(x - PORTAL.x) < 32 && z - PORTAL.y > -58 && z - PORTAL.y < 32;
+
+/** Gösteriden önce açık yere koşu hızı (dünya birimi/sn): koşu klibinin adımıyla. */
+const RUN_SPEED = RUN_CLIP_SPEED * CHARACTER_SIZE * 0.95;
+/** Uzak yoldan gelirken koşu hızlanır (en çok iki katı, adımlar da hızlanır): gösteri ~5 saniyeden çok beklemesin. */
+const sprint = (distance: number) => Math.min(RUN_SPEED * 2, Math.max(RUN_SPEED, distance / 5));
+const SWORD_BASE = new Vector3();
+const SWORD_TIP = new Vector3();
+
+/** Gösteride elde eşya yok: kahramanın kendi silahı görünür. */
+const BARE: HeroProps = { axe: false, carry: null };
 
 const HIT_MATERIAL = new MeshBasicMaterial({ visible: false });
 const AURA_RING = new RingGeometry(1.15, 1.75, 14).rotateX(-Math.PI / 2).translate(0, 0.12, 0);
@@ -61,6 +92,13 @@ interface HeroRig {
   root: Object3D;
   mixer: AnimationMixer;
   actions: ReadonlyMap<HeroClip, AnimationAction>;
+  /** Kliplerin bu kahramandaki uzunluğu (dövüş klipleri donanımla değişir). */
+  lengths: ReadonlyMap<HeroClip, number>;
+  /** El kemikleri (gösteride efektler ellerden çıkar). */
+  hands: { L: Object3D | null; R: Object3D | null };
+  /** Gün Kılıcı'nın siperi ve ucu, sağ el kemiğinin uzayında (yalnızca egetunce). */
+  sword: { bone: Object3D; base: Vector3; tip: Vector3 } | null;
+  trail: SwordTrail | null;
   props: HeroPropSet;
   /** Sırttaki avın türü ve malzemelerini bırakma işlevi (av yuvasına konduğunda). */
   carried: { kind: AnimalKind | null; dispose: () => void };
@@ -84,10 +122,18 @@ function buildRig(model: HeroModel, character: Character, hero: ArrivalHeroId): 
     actions.set(name, action);
   }
   const carried = { kind: null as AnimalKind | null, dispose: () => {} };
+  // glTF yükleyici adlardaki noktayı atar: "hand.L" → "handL".
+  const hands = { L: root.getObjectByName("handL") ?? null, R: root.getObjectByName("handR") ?? null };
+  const sword = hero === "egetunce" ? swordInHand(root) : null;
+  const trail = sword ? new SwordTrail() : null;
   return {
     root,
     mixer,
     actions,
+    lengths: model.lengths,
+    hands,
+    sword,
+    trail,
     props,
     carried,
     // Kopya ve mikser bileşenle birlikte çöpe gider. uncacheRoot bilerek yok: React geliştirmede (StrictMode) temizliği
@@ -97,8 +143,30 @@ function buildRig(model: HeroModel, character: Character, hero: ArrivalHeroId): 
       materials.forEach((m) => m.dispose());
       props.dispose();
       carried.dispose();
+      trail?.dispose();
     },
   };
+}
+
+/** Kılıcın siperi ve ucu (oyundaki yerinden, characterKit.ts → SUN_SWORD_SPEC) el kemiğinin bağlama uzayına. */
+function swordInHand(root: Object3D): HeroRig["sword"] {
+  let found: HeroRig["sword"] = null;
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh;
+    if (found || !mesh.isSkinnedMesh) return;
+    const i = mesh.skeleton.bones.findIndex((b) => b.name === "handR");
+    if (i < 0) return;
+    const toBone = new Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[i], mesh.bindMatrix);
+    const { at, tilt, base, tip } = SUN_SWORD_SPEC;
+    const dir = new Vector3(-Math.sin(tilt), Math.cos(tilt), 0);
+    const grip = new Vector3(...at);
+    found = {
+      bone: mesh.skeleton.bones[i],
+      base: grip.clone().addScaledVector(dir, base).applyMatrix4(toBone),
+      tip: grip.clone().addScaledVector(dir, tip).applyMatrix4(toBone),
+    };
+  });
+  return found;
 }
 
 export interface HeroWorld {
@@ -155,6 +223,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
   const state = useRef<HeroState>({ clip: null, clipTime: 0, last: Number.NaN, x: 0, z: 0, yaw: 0, placed: false, reaction: null, reactions: 0 });
   const live = useRef<SchedulePose | null>(null);
   const reactionScratch = useRef<ReactionFrame | null>(null);
+  const performScratch = useRef<PerformanceFrame | null>(null);
 
   // Yeni kopya gelince klip baştan seçilsin; kahraman kalkınca canlı yer bırakılır.
   useEffect(() => {
@@ -183,6 +252,10 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     if (!timeline) return;
     const pose = (live.current = poseAt(timeline, story.seconds, live.current ?? undefined));
 
+    // Gösteri sürerken seslenme beklemez (gösteri tepkiyi keser).
+    const perf = story.performances.get(hero);
+    if (perf) story.calls.delete(hero);
+
     // Seslenildiyse tepki başlar (uyuyorsa çadırdan çıkar).
     const callAt = story.calls.get(hero);
     if (callAt !== undefined && t >= callAt) {
@@ -203,6 +276,76 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     const frame = s.reaction ? reactionFrame(s.reaction, t, reactionScratch.current ?? undefined) : null;
     if (s.reaction && !frame) s.reaction = null;
     if (frame) reactionScratch.current = frame;
+    const toCamera = (px: number, pz: number) => Math.atan2(camera.position.x - px, camera.position.z - pz);
+
+    // Gösteri: başlayınca yeri ve yönü bir kez belirlenir: talim meydanındaki şeridi (yoksa yakında önü açık bir yer).
+    // Kahraman oraya koşar, gösteri koşudan sonra başlar; bitince kayıt silinir.
+    let act: PerformanceFrame | null = null;
+    let running: { x: number; z: number; yaw: number } | null = null;
+    let blinking: { x: number; z: number; yaw: number; hidden: boolean } | null = null;
+    let rate = 1;
+    if (perf) {
+      const skill = SKILLS[perf.skill];
+      if (!perf.anchor && t - perf.start >= 0) {
+        // Uyuyorsa çadırının önünde belirir.
+        const at = pose.hidden ? { x: sites.homes[hero].front.x, z: sites.homes[hero].front.y } : s.placed ? { x: s.x, z: s.z } : { x: pose.x, z: pose.z };
+        let stage: { x: number; z: number; yaw: number };
+        if (sites.training) stage = trainingStand(sites.training.field, hero, skill);
+        else {
+          // Ocak başı da kapalı: efekt ateşin içine düşmesin.
+          const fire = sites.center;
+          const open = (px: number, pz: number) => isWalkable(sites.grid, { x: px, y: pz }) && !behindPortal(px, pz) && Math.hypot(px - fire.x, pz - fire.y) > FIRE_CLEAR;
+          stage = chooseStage(at.x, at.z, toCamera, skill, open);
+        }
+        const away = Math.hypot(stage.x - at.x, stage.z - at.z);
+        if (away > BLINK_FROM) {
+          // Çok uzak: Kut ışığıyla gelir (ışıkta kaybolur, şeridinde belirir).
+          perf.blink = { x: at.x, z: at.z };
+          perf.lead = blinkLead();
+          perf.start += perf.lead;
+        } else if (away > 0.6) {
+          const path = findWalk(sites.grid, { x: at.x, y: at.z }, { x: stage.x, y: stage.z });
+          const cum = [0];
+          for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+          const length = cum[cum.length - 1];
+          const speed = sprint(length);
+          const lead = Math.max(0.4, length / speed);
+          perf.run = { path, cum, speed };
+          perf.lead = lead;
+          perf.start += lead;
+        }
+        // İşine dönüş: gün düzenindeki yerine koşarak; çok uzaksa yine ışıkla.
+        const home = Math.hypot(pose.x - stage.x, pose.z - stage.z);
+        perf.blinkBack = home > BLINK_FROM;
+        perf.back = perf.blinkBack ? BLINK.vanish + BLINK.gap : Math.max(CATCH_UP, home / sprint(home));
+        perf.anchor = { x: stage.x, y: groundY(terrain, { x: stage.x, y: stage.z }), z: stage.z, yaw: stage.yaw };
+        s.reaction = null;
+      }
+      const u = t - perf.start;
+      if (perf.anchor && perf.run && u < 0 && u >= -perf.lead) {
+        // Açık yere koşu: yolu boyunca, adımlar yerde kaymayacak hızda.
+        const { path, cum } = perf.run;
+        const d = cum[cum.length - 1] * (1 + u / perf.lead);
+        let i = 1;
+        while (i < cum.length - 1 && cum[i] < d) i++;
+        const seg = Math.max(1e-6, cum[i] - cum[i - 1]);
+        const k = Math.min(1, Math.max(0, (d - cum[i - 1]) / seg));
+        const a = path[i - 1];
+        const b = path[i];
+        running = { x: a.x + (b.x - a.x) * k, z: a.y + (b.y - a.y) * k, yaw: Math.atan2(b.x - a.x, b.y - a.y) };
+        rate = perf.run.speed / RUN_SPEED;
+      }
+      if (perf.anchor && perf.blink && u < 0 && u >= -perf.lead) {
+        // Işıkla geliş: önce yerinde ışığa karışır, kısa bir an görünmez, sonra şeridinde ışıktan çıkar.
+        const since = u + perf.lead;
+        const there = since >= BLINK.vanish + BLINK.gap;
+        const p = there ? perf.anchor : perf.blink;
+        blinking = { x: p.x, z: p.z, yaw: there ? perf.anchor.yaw : s.yaw, hidden: since >= BLINK.vanish * 0.8 && since < BLINK.vanish + BLINK.gap + BLINK.appear * 0.25 };
+      }
+      act = perf.anchor ? performanceFrame(skill, u, performScratch.current ?? undefined, perf.back) : null;
+      if (act) performScratch.current = act;
+      else if (perf.anchor && u >= 0) story.performances.delete(hero);
+    }
 
     // Bu karenin duruşu: tepki (varsa) gün düzeninin üstüne biner.
     let x = pose.x;
@@ -212,8 +355,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     let hidden = pose.hidden;
     let targetYaw: number = pose.yaw;
     let speech: string | null = null;
-    const toCamera = (px: number, pz: number) => Math.atan2(camera.position.x - px, camera.position.z - pz);
-    if (frame && s.reaction) {
+    if (frame && s.reaction && !act && !running && !blinking) {
       speech = frame.speech;
       if (frame.catchUp === 0) {
         x = frame.x;
@@ -241,6 +383,60 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       }
     }
 
+    if (running) {
+      x = running.x;
+      z = running.z;
+      clip = "kos";
+      hidden = false;
+      targetYaw = running.yaw;
+      speech = null;
+    }
+    if (blinking) {
+      x = blinking.x;
+      z = blinking.z;
+      clip = "hazir";
+      clipTime = 0;
+      hidden = blinking.hidden;
+      targetYaw = blinking.yaw;
+      speech = null;
+    }
+    if (act && perf?.anchor) {
+      const a = perf.anchor;
+      const px = a.x + Math.sin(a.yaw) * act.ahead;
+      const pz = a.z + Math.cos(a.yaw) * act.ahead;
+      if (act.catchUp === 0) {
+        x = px;
+        z = pz;
+        clip = act.clip;
+        clipTime = act.clipTime;
+        hidden = false;
+        targetYaw = a.yaw + act.turn;
+      } else {
+        // Gösteri bitti: gün düzenindeki yerine yetişir (uzaksa koşarak, adımlar hıza uyar; çok uzaksa ışıkla gider).
+        const k = act.catchUp;
+        if (perf.blinkBack) {
+          const gone = k * perf.back > BLINK.vanish * 0.8;
+          x = gone ? pose.x : px;
+          z = gone ? pose.z : pz;
+          clip = gone ? pose.clip : "hazir";
+          hidden = gone ? pose.hidden || k < 0.999 : false;
+          speech = null;
+        }
+        if (!perf.blinkBack) {
+        x = px + (pose.x - px) * k;
+        z = pz + (pose.z - pz) * k;
+        const far = Math.hypot(pose.x - px, pose.z - pz);
+        if (far > 2.5 && k < 0.95) {
+          clip = "kos";
+          targetYaw = Math.atan2(pose.x - s.x, pose.z - s.z);
+          rate = Math.max(1, far / Math.max(0.1, perf.back) / RUN_SPEED);
+        }
+        hidden = pose.hidden && k > 0.95;
+        }
+      }
+      speech = null;
+    }
+
     // Sahne (karşılama): gün düzeni ve tepki yerine kapının önünde durur, kameraya bakar, istenince el sallar.
     const staged = story.stage.get(hero);
     if (staged) {
@@ -264,11 +460,11 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       s.clip = clip;
       s.clipTime = clipTime;
     } else if (oneShot) s.clipTime = clipTime;
-    else s.clipTime += dt * (pose.moving && !frame ? 0.95 : 1);
+    else s.clipTime += dt * (pose.moving && !frame && !act && !running ? 0.95 : rate);
     const action = rig.actions.get(clip);
     if (action) {
-      const length = CLIP_LENGTH[clip];
-      action.time = oneShot ? Math.min(s.clipTime, length - 1e-3) : s.clipTime % length;
+      const length = rig.lengths.get(clip) ?? 1;
+      action.time = KEY_OFFSET + (oneShot ? Math.min(Math.max(0, s.clipTime), length) : s.clipTime % length);
     }
     // Klip zamanları elle verildi (eylemlerin hızı 0); mikser yine de ilerler ki geçişlerin ağırlığı akabilsin.
     rig.mixer.update(dt);
@@ -285,8 +481,8 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     model.rotation.y = s.yaw;
     model.visible = !hidden;
 
-    // Eşyalar.
-    const props = pose.props;
+    // Eşyalar (gösteride yalnızca kahramanın kendi silahı).
+    const props = running || blinking || (act && act.catchUp < 0.5) ? BARE : pose.props;
     const { axe, carry, weapon, hideWhileCarrying } = rig.props;
     if (axe) axe.visible = props.axe;
     for (const key of ["odun", "testi", "sepet", "av"] as const) {
@@ -321,6 +517,33 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       aura.current.scale.setScalar(1 + 0.14 * Math.sin(t * 2.4 + hero.length * 3.1));
     }
 
+    // Kılıç izi: gösteride kılıcın siperi ve ucu kaydedilir; gösteri bitince iz söner.
+    const swinging = !!(act && act.catchUp === 0);
+    if (rig.trail && rig.sword) {
+      if (swinging) {
+        const bone = rig.sword.bone;
+        bone.updateWorldMatrix(true, false);
+        SWORD_BASE.copy(rig.sword.base).applyMatrix4(bone.matrixWorld);
+        SWORD_TIP.copy(rig.sword.tip).applyMatrix4(bone.matrixWorld);
+        rig.trail.push(t, SWORD_BASE, SWORD_TIP);
+      }
+      rig.trail.draw(t, swinging);
+    }
+
+    // Ellerin dünyadaki yeri: efektler (ok, ateş küresi, kılıçta toplanan ışık) buradan çıkar.
+    if (perf && act) {
+      for (const side of ["L", "R"] as const) {
+        const bone = rig.hands[side];
+        if (!bone) continue;
+        bone.updateWorldMatrix(true, false);
+        const e = bone.matrixWorld.elements;
+        const out = perf.hands[side];
+        out.x = e[12];
+        out.y = e[13];
+        out.z = e[14];
+      }
+    }
+
     const track = placement.track;
     if (track) {
       track.active = true;
@@ -334,6 +557,9 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
 
   const id = character.id;
   return (
+    <>
+      {rig.trail && <mesh geometry={rig.trail.ribbon.geometry} material={rig.trail.material} frustumCulled={false} raycast={() => null} />}
+      {rig.trail && <mesh geometry={rig.trail.ribbon.geometry} material={rig.trail.glow} frustumCulled={false} raycast={() => null} />}
     <group ref={outer}>
       <group scale={placement.scale}>
         <group ref={body}>
@@ -360,6 +586,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
         />
       </group>
     </group>
+    </>
   );
 }
 

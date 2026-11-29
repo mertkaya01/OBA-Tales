@@ -11,7 +11,7 @@
  *   · Gün ve gece İstanbul saatine göre döner; akşam obalarda ışıklar yanar. Hava karlıysa kar yağar.
  *   · Topluluğun ad koyduğu yerlerde "adını koyan @…" etiketi durur.
  */
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { BADGES } from "../content/badges";
 import { EPISODE_BADGES } from "../lib/rules";
 import { RaidDayHud } from "./living/RaidDayHud";
@@ -51,6 +51,7 @@ import { currentPosition, type CharacterPlacement } from "./living/placement";
 import { BOSS_HEIGHT } from "./living/raid";
 import { LabelProjector, RegionLabelLayer } from "./RegionLabels";
 import { useWorldScene } from "./useWorldScene";
+import { FrameMonitor, initialLevel, levelForced, renderLevels } from "./renderQuality";
 import { WorldContent } from "./WorldContent";
 import { groundY } from "./worldScale";
 import { hiddenLandmasses, isHiddenAt, visibleBounds } from "../game/visibility";
@@ -65,10 +66,16 @@ const PLACE_LABEL_ZOOM = 2.2;
 /** Adı konmamış yapıların etiketi daha yakında belirir (uzaktan kalabalık olmasın). */
 const UNNAMED_LABEL_ZOOM = 4;
 /**
- * Bir piksel kaç ekran pikseline büyütülür (netlik). 2: net piksel görünüm (her ekranda). 3 daha "retro",
- * 1 piksel efektini kaldırır. Ayrıntılar: docs/gorsel-rehber.md
+ * Yavaş cihazda görüntü kademesini düşürür (renderQuality.ts): kareler ortalamada 40 ms'yi aşarsa onSlow çağrılır.
+ * Netlik kademeleri ve piksel boyu: renderQuality.ts, PixelPipeline.tsx, docs/gorsel-rehber.md
  */
-const PIXEL_SIZE = 2;
+function PerformanceGuard({ active, onSlow }: { active: boolean; onSlow: () => void }) {
+  const monitor = useMemo(() => new FrameMonitor(), []);
+  useFrame((_, delta) => {
+    if (active && monitor.push(delta)) onSlow();
+  });
+  return null;
+}
 
 /** Geliştirme sırasında tarayıcı konsolundan incelemek için: window.__kbWorld ve window.__kbLiving */
 function DevHandle({ living }: { living: unknown }) {
@@ -148,6 +155,12 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
   const watching = useAppStore((s) => s.watchingRaid);
   const selectedId = useAppStore((s) => s.selectedId);
   const animate = !reducedMotion;
+  // Görüntü kademesi: telefonda dünya pikseli 1 CSS pikseli, masaüstünde 2; yavaş cihazda kendiliğinden düşer.
+  const levels = useMemo(() => renderLevels(typeof window === "undefined" ? 1 : window.devicePixelRatio), []);
+  const [level, setLevel] = useState(() => (typeof window === "undefined" ? 1 : initialLevel(window.innerWidth, window.innerHeight, window.location.search)));
+  const forcedLevel = useMemo(() => typeof window !== "undefined" && levelForced(window.location.search), []);
+  const quality = levels[Math.min(level, levels.length - 1)];
+  const slowerLevel = useCallback(() => setLevel((l) => Math.min(l + 1, levels.length - 1)), [levels.length]);
 
   const visibleIds = useMemo(() => new Set(characters.map((c) => c.id)), [characters]);
   const regionCounts = useMemo(() => {
@@ -397,7 +410,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       <Canvas
         orthographic
         flat
-        dpr={1}
+        dpr={quality.dpr}
         shadows="percentage"
         gl={{ antialias: false, powerPreference: "high-performance" }}
         camera={{ position: [WORLD_SIZE.width / 2, 1500, WORLD_SIZE.height / 2 + 0.01], zoom: 1, near: 10, far: 4000 }}
@@ -414,12 +427,13 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           scene={scene}
           characters={characters}
           animate={animate}
-          pixelSize={PIXEL_SIZE}
+          pixelSize={quality.pixelSize}
           onSelect={onSelect}
           onHover={onHover}
           onGroundClick={onGroundClick}
           onGroundDoubleClick={onGroundDoubleClick}
         />
+        <PerformanceGuard active={!forcedLevel && level < levels.length - 1} onSlow={slowerLevel} />
         <SelectionMarker
           terrain={terrain}
           characterById={data.characterById}

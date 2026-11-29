@@ -21,11 +21,16 @@ Dosyayı aç, sayıyı değiştir, kaydet. Beğenmezsen eski sayıya dön.
 
 | Ne | Dosya | Şu an | Ne olur |
 |---|---|---|---|
-| **Piksel netliği** | `src/world3d/WorldView.tsx` → `PIXEL_SIZE` | 2 (her ekranda; eskiden masaüstünde 3) | **En etkili ayar.** 3 daha "retro", 1 piksel efektini tamamen kaldırır (tam çözünürlük). Sayı küçüldükçe ekran kartı daha çok çalışır |
-| Reel Stüdyosu netliği | `src/pages/StudioPage.tsx` → `pixelSize={2}` | 2 | 1 yaparsan videolar daha keskin olur |
-| **Renk basamağı** | `src/world3d/PixelPipeline.tsx` → `levels = 16` | 16 (eskiden 12) | 24: geçişler daha da yumuşar, noktalı titreme (dither) neredeyse kaybolur. 8–12: daha "retro" |
-| Mürekkep kontur | `src/world3d/PixelPipeline.tsx` → `uInkStrength.value = 0.3 + 0.55 * …` | 0,3 → 0,85 | İkinci sayıyı küçült: konturlar incelir. Büyüt: çizgi film gibi kalın kontur |
+| **Piksel netliği (site)** | `src/world3d/renderQuality.ts` → `renderLevels` | telefonda dünya pikseli 1 CSS pikseli, masaüstünde 2; yavaş cihazda kendiliğinden bir kademe düşer | **En etkili ayar.** Piksel boyu cihazın gerçek pikseline tam sayıyla oturur (`devicePixelSize`): telefonda, Retina'da ve %125 ölçekli ekranda da her piksel keskin, eşit bir kare. Karşılaştırmak için adrese `?netlik=yuksek`, `orta` ya da `dusuk` ekle |
+| Reel Stüdyosu netliği | Stüdyoda "Videonun netliği" (`src/studio/episodeStore.ts` → `QUALITIES`) | Net: dünya 360 × 640 | Çok net 540 × 960, Piksel 180 × 320. Her dünya pikseli videoda tam kare (3 × 3) |
+| **Renk basamağı** | `src/world3d/PixelPipeline.tsx` → `levels = 24` | 24 (eskiden 16) | Titreme (dither) gölgede ve koyu tonlarda tam, aydınlık düz yüzeylerde hafif: çimen kumlu görünmez, video temiz sıkışır. Güç: `DITHER` (1). 16: daha "retro" |
+| Mürekkep kontur | `src/world3d/PixelPipeline.tsx` → `uInkStrength.value = 0.3 + 0.55 * …` ve `INK_TINT` | 0,3 → 0,85; renk 0,6 | İkinci sayıyı küçült: konturlar incelir. `INK_TINT` 0: sabit mor-siyah mürekkep, 1: nesnenin kendi renginin koyusu (daha yumuşak, renkli kenar) |
 | Renk canlılığı | `src/world3d/living/sky.ts` → `saturation` değerleri | 1,12 (gündüz) | 1,25: daha canlı, 1,0: doğal |
+| **Renk tonu** | `src/world3d/living/grade.ts` → `colorGradeAt` | gölgeler serin mavi, aydınlıklar hafif sıcak; altın saatte (≈06:30, 18:15) turuncu-mor; gece derin mavi | Tonlar parlaklığı değiştirmez, yalnızca rengi kaydırır. Güçleri `shadowStrength` / `highlightStrength` |
+| Temas gölgesi | `src/world3d/PixelPipeline.tsx` → `OCCLUSION_NEAR` / `OCCLUSION_FAR` | 0,22 / 0,08 | Çadırın, ağacın, karakterin dibini koyulaştırır. 0: kapalı; 0,35 üstü kirli görünür |
+| Üst kenar ışığı | `src/world3d/PixelPipeline.tsx` → `RIM_NEAR` / `RIM_FAR` | 0,55 / 0,1 | Nesnelerin üst kenarındaki ince ışık (piksel çizim hissi). 0: kapalı |
+| Bulut gölgeleri | `src/world3d/PixelPipeline.tsx` → `CLOUD_SHADE` | 0,13 (gündüz; gece söner, karda azalır) | Dünyaya bağlı, rüzgârla kayan lekeler. Boyu ve hızı `pixelPost.ts` → `w.xz / 380.0`, `uTime * vec2(...)` |
+| Gece parlaması | `src/world3d/living/grade.ts` → `glow` ve `pixelPost.ts` → `uGlow * 0.11` | gece 1, gündüz 0 | Ateş, Kut Kapısı, çadır ve fener ışıklarının çevresindeki ışıltı. 0,11'i büyütürsen hale büyür |
 | **Karakter boyu** | `src/world3d/characters/instanceData.ts` → `CHARACTER_SIZE` | 1,8, herkes aynı boyda (takipçi, kadro, özel kahraman; nadirlik boyla değil aura ve kıyafetle anlaşılır) | 2,0: daha da iri. Büyütürsen `src/world3d/living/raid.ts` → `COLUMN_SPACING` (4,9) ve `ROW_SPACING` (5,8) sayılarını da aynı oranda büyüt, yoksa akın safında karakterler birbirine girer |
 | Ağaç boyu | `src/world3d/Nature.tsx` → `TREE_SIZE` | 1,35 | Küçültürsen karakterler öne çıkar |
 | **Portre yetenekleri** | `src/game/fx/fxCatalog.ts` → `signatureSkill`, `shieldSize`; efektler `src/game/fx/oba/` | Kalkan 1 → 1,4 | Çekmecedeki portreye dokununca oynar. Kalkaneri'nin kalkanı nadirlik (+0,08) ve rozetle (+0,03) büyür. Kahramanlara özel: egetunce lavanta kalkanı ve Gün Kılıcı, mhellingtr Gök Gürültüsü (kararma + yıldırım; zamanlama `darkness`), BinTaş Bin Taş Ocağı. Yeni kahramana yetenek: `signatureSkill` içine bir `case` |

@@ -66,11 +66,16 @@ describe("takipçi modelleri", () => {
     expect(spec("okyeli-yay-isigi-efsanevi")).toMatchObject({ glow: true, arms: true });
     expect(spec("ocakcan-ates-halesi-efsanevi").glow).toBe(true);
     expect(spec("ocakcan-ates-halesi-efsanevi").arms).toBeUndefined();
-    // Efsanevi renkler: kızıl gövde; destansı kendi renginde kalır.
+    // Efsanevi model: efsanevide kızıl kumaş altın sarısına döner, ulu kızıl kalır; destansı kendi renginde.
     const legend = make("efsane", "instagram", "efsanevi");
+    const uluLegend = { ...legend, rarity: "ulu" as const };
     const epic = make("efsane", "instagram", "destansi");
-    expect(spec("kalkaneri-govde").color(resolveLook(legend), legend)).toBe("#8e2420");
+    const legendBody = spec("kalkaneri-govde").color(resolveLook(legend), legend);
+    expect(legendBody).not.toBe("#8e2420");
+    expect(spec("kalkaneri-govde").color(resolveLook(uluLegend), uluLegend)).toBe("#8e2420");
     expect(spec("kalkaneri-govde").color(resolveLook(epic), epic)).not.toBe("#8e2420");
+    // Altın plakalar olduğu gibi kalır.
+    expect(spec("kalkaneri-gogus-plakalari-destansi-efsanevi").color(resolveLook(legend), legend)).toBe("#e8b33a");
   });
 
   it("ten ve saç kişiye özgü; kumaş ve zırh kademenin rengi", () => {

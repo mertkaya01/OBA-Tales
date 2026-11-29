@@ -26,6 +26,7 @@
  * Üç kademe (LOD): en uzakta yalnızca `core` parçalar (gövde, kafa, atkı, başlık, pelerin) çizilir; orta mesafede
  * silüet parçaları (kollar, saç, başlıklar, ekipman) eklenir; yakında `detail` parçalar (yüz, toka, el, runlar) belirir.
  */
+import { rarityTint } from "./rarityTint";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry, OctahedronGeometry, TorusGeometry } from "three";
 import type { SpriteLook } from "../../game/sprites/composeSprite";
@@ -633,7 +634,7 @@ const FOLLOWER_FAR_PARTS: readonly PartSpec[] = (Object.keys(TAKIPCI_MODELLERI) 
       const tier = c ? wornTier(c, l) : "siradan";
       for (const name of names) {
         const hit = model.find((m) => m.name === name && m.k.includes(tier));
-        if (hit?.c[tier]) return hit.c[tier]!;
+        if (hit?.c[tier]) return c ? rarityTint(hit.c[tier]!, tier, c.rarity) : hit.c[tier]!;
       }
       return "#808080";
     };
@@ -662,7 +663,13 @@ const FOLLOWER_PARTS: readonly PartSpec[] = [
           ? (l) => l.colors.S
           : FOLLOWER_HAIR.has(part.name)
             ? (l) => l.colors.h
-            : (l, c) => (c ? part.c[wornTier(c, l)] : undefined) ?? fallback;
+            : (l, c) => {
+                if (!c) return fallback;
+                const tier = wornTier(c, l);
+                const own = part.c[tier];
+                // Nadirlik renk düzeni: nadir modelde yeşiller maviye, efsanevide kızıllar altına (gökselde turkuaza).
+                return own ? rarityTint(own, tier, c.rarity) : fallback;
+              };
       const paint: PartSpec["color"] = (l, c) => castColor(c, part.name, l) ?? color(l, c);
       return {
         id: everywhere ? `${body}-${part.name}` : `${body}-${part.name}-${part.k.map((t) => TIER_NAMES[t]).join("-")}`,

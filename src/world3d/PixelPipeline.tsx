@@ -2,10 +2,17 @@
  * Piksel diorama çizim hattı.
  *
  *   1. Sahne, ekranın `pixelSize` kat küçüğü bir dokuya (renk + derinlik) çizilir.
- *   2. Tam ekran bir dörtgen, bu dokuyu shaders/pixelPost.ts ile ekrana büyütür:
- *      keskin pikseller, mürekkep kontur, düzenli titremeyle renk basamakları ve kar.
+ *   2. Efekt geçişi aynı boyda ikinci bir dokuya yazar: renk tonu, bulut gölgeleri, temas gölgesi, gece parlaması,
+ *      renk basamakları, mürekkep kontur, üst kenar ışığı ve kar (shaders/pixelPost.ts). Her dünya pikseli bir kez
+ *      hesaplanır.
+ *   3. Büyütme geçişi bu dokuyu ekrana keskin kareler hâlinde kopyalar (ekran pikseli başına tek okuma).
  *
- * useFrame önceliği 1 olduğu için React Three Fiber kendi çizimini yapmaz; çizimi bu bileşen üstlenir.
+ * Piksel boyu cihazın gerçek pikseliyle hesaplanır: `pixelSize` CSS pikseli, cihaz piksel oranıyla (dpr) çarpılıp
+ * tam sayıya yuvarlanır (renderQuality.ts). Böylece her dünya pikseli ekranda eşit, keskin bir kare olur (telefonda,
+ * %125 ölçekli Windows ekranında ya da Retina'da da); tarayıcı tuvali bulanık büyütmez.
+ *
+ * Günün saatine göre renk tonu ve gece parlaması: living/grade.ts. useFrame önceliği 1 olduğu için React Three Fiber
+ * kendi çizimini yapmaz; çizimi bu bileşen üstlenir.
  */
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -13,6 +20,7 @@ import {
   Color,
   DepthTexture,
   LinearSRGBColorSpace,
+  Matrix4,
   Mesh,
   NearestFilter,
   OrthographicCamera,
@@ -21,10 +29,13 @@ import {
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
 } from "three";
+import { colorGradeAt } from "./living/grade";
 import type { SkyRuntime } from "./living/sky";
-import { PIXEL_POST_FRAGMENT, PIXEL_POST_VERTEX } from "./shaders/pixelPost";
+import { devicePixelSize } from "./renderQuality";
+import { PIXEL_BLIT_FRAGMENT, PIXEL_POST_FRAGMENT, PIXEL_POST_VERTEX } from "./shaders/pixelPost";
 import { worldZoomOf } from "./worldScale";
 
 export interface SnowSettings {
@@ -50,34 +61,80 @@ const gammaColor = (hex: number) => new Color().setRGB(((hex >> 16) & 255) / 255
 const SNOW_DAY = gammaColor(0xf4f8ff);
 const SNOW_NIGHT = gammaColor(0xa9b8dc);
 
-// levels 16: yumuşak renk geçişleri, hafif titreme (12 daha "retro", 24 neredeyse düz). docs/gorsel-rehber.md
-export function PixelPipeline({ pixelSize = 2, levels = 16, sky, snow, clock }: PixelPipelineProps) {
-  const { gl, scene, camera, size } = useThree();
+/** Kontur rengi: 0 = sabit mor-siyah mürekkep, 1 = nesnenin kendi renginin koyusu. */
+const INK_TINT = 0.6;
+/** Titremenin gücü (0 = yok, 1 = tam). Aydınlık yüzeylerde kendiliğinden hafifler (pixelPost.ts). */
+const DITHER = 1;
+/** Temas gölgesinin en koyu hâli (yakında); uzakta OCCLUSION_FAR. */
+const OCCLUSION_NEAR = 0.22;
+const OCCLUSION_FAR = 0.08;
+/** Üst kenar ışığı (yakında); uzakta RIM_FAR (küçük nesneler ışıldayıp gürültü yapmasın). */
+const RIM_NEAR = 0.55;
+const RIM_FAR = 0.1;
+/** Gündüz bulut gölgelerinin koyuluğu (gece söner, karda biraz, tipide daha çok azalır). */
+const CLOUD_SHADE = 0.13;
 
-  const target = useMemo(() => {
-    const rt = new WebGLRenderTarget(1, 1, { minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: true });
-    rt.depthTexture = new DepthTexture(1, 1);
-    return rt;
-  }, []);
+const smooth = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
 
-  const post = useMemo(() => {
-    const material = new ShaderMaterial({
+function lowResTarget(withDepth: boolean): WebGLRenderTarget {
+  const rt = new WebGLRenderTarget(1, 1, { minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: withDepth });
+  if (withDepth) rt.depthTexture = new DepthTexture(1, 1);
+  return rt;
+}
+
+function fullscreen(material: ShaderMaterial): { scene: Scene; mesh: Mesh } {
+  const mesh = new Mesh(new PlaneGeometry(2, 2), material);
+  mesh.frustumCulled = false;
+  const scene = new Scene();
+  scene.add(mesh);
+  return { scene, mesh };
+}
+
+// levels 24: yumuşak renk geçişleri, gölgelerde titreme (16 daha "retro", 32 neredeyse düz). docs/gorsel-rehber.md
+export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: PixelPipelineProps) {
+  const { gl, scene, camera, size, viewport } = useThree();
+  const dpr = viewport.dpr;
+  const devicePixel = devicePixelSize(pixelSize, dpr);
+  /** Bir dünya pikselinin CSS pikseli olarak boyu (kontur eşiği bununla hesaplanır). */
+  const cssPixel = devicePixel / dpr;
+
+  /** Sahnenin düşük çözünürlüklü rengi ve derinliği; efektlerin sonucu. */
+  const targets = useMemo(() => ({ scene: lowResTarget(true), post: lowResTarget(false) }), []);
+
+  const passes = useMemo(() => {
+    const effects = new ShaderMaterial({
       vertexShader: PIXEL_POST_VERTEX,
       fragmentShader: PIXEL_POST_FRAGMENT,
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
       uniforms: {
-        tColor: { value: target.texture },
-        tDepth: { value: target.depthTexture },
+        tColor: { value: targets.scene.texture },
+        tDepth: { value: targets.scene.depthTexture },
         uLowRes: { value: new Vector2(1, 1) },
         uNear: { value: 1 },
         uFar: { value: 5000 },
         uLevels: { value: levels },
         uInkThreshold: { value: 1.2 },
         uInkStrength: { value: 0.85 },
+        uInkTint: { value: INK_TINT },
+        uDither: { value: DITHER },
         uInk: { value: new Color("#1b1424") },
         uSaturation: { value: 1.12 },
+        uShadowTint: { value: new Vector3(1, 1, 1) },
+        uShadowStrength: { value: 0 },
+        uHighlightTint: { value: new Vector3(1, 1, 1) },
+        uHighlightStrength: { value: 0 },
+        uGlow: { value: 0 },
+        uOcclusion: { value: OCCLUSION_NEAR },
+        uRim: { value: RIM_NEAR },
+        uPixelWorld: { value: 1 },
+        uClouds: { value: 0 },
+        uCameraWorld: { value: new Matrix4() },
+        uFrustum: { value: new Vector4() },
         uTime: { value: 0 },
         uSnow: { value: 0 },
         uWind: { value: 0 },
@@ -85,43 +142,78 @@ export function PixelPipeline({ pixelSize = 2, levels = 16, sky, snow, clock }: 
         uSnowColor: { value: SNOW_DAY.clone() },
       },
     });
-    const quad = new Mesh(new PlaneGeometry(2, 2), material);
-    quad.frustumCulled = false;
-    const postScene = new Scene();
-    postScene.add(quad);
-    return { material, quad, scene: postScene, camera: new OrthographicCamera(-1, 1, 1, -1, 0, 1) };
-  }, [target, levels]);
+    const blit = new ShaderMaterial({
+      vertexShader: PIXEL_POST_VERTEX,
+      fragmentShader: PIXEL_BLIT_FRAGMENT,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {
+        tPost: { value: targets.post.texture },
+        uLowRes: { value: new Vector2(1, 1) },
+        uPixel: { value: 2 },
+      },
+    });
+    return { effects, blit, effectsQuad: fullscreen(effects), blitQuad: fullscreen(blit), camera: new OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+  }, [targets, levels]);
 
   useEffect(() => {
-    const width = Math.max(1, Math.ceil(size.width / pixelSize));
-    const height = Math.max(1, Math.ceil(size.height / pixelSize));
-    target.setSize(width, height);
-    post.material.uniforms.uLowRes.value.set(width, height);
-  }, [size, pixelSize, target, post]);
+    const width = Math.max(1, Math.ceil((size.width * dpr) / devicePixel));
+    const height = Math.max(1, Math.ceil((size.height * dpr) / devicePixel));
+    targets.scene.setSize(width, height);
+    targets.post.setSize(width, height);
+    (passes.effects.uniforms.uLowRes.value as Vector2).set(width, height);
+    (passes.blit.uniforms.uLowRes.value as Vector2).set(width, height);
+    passes.blit.uniforms.uPixel.value = devicePixel;
+  }, [size, dpr, devicePixel, targets, passes]);
 
   useEffect(
     () => () => {
-      target.dispose();
-      post.material.dispose();
-      post.quad.geometry.dispose();
+      targets.scene.dispose();
+      targets.post.dispose();
+      passes.effects.dispose();
+      passes.blit.dispose();
+      passes.effectsQuad.mesh.geometry.dispose();
+      passes.blitQuad.mesh.geometry.dispose();
     },
-    [target, post],
+    [targets, passes],
   );
 
   const origin = useMemo(() => new Vector3(), []);
 
   useFrame(() => {
     const cam = camera as OrthographicCamera;
-    const uniforms = post.material.uniforms;
+    const uniforms = passes.effects.uniforms;
     uniforms.uNear.value = cam.near;
     uniforms.uFar.value = cam.far;
     // Uzaktayken bir piksel birçok dünya birimini kapsar: kontur eşiği ona göre büyür ve kontur hafifler,
-    // yoksa küçük ağaçlar kara noktalara dönüşür. Yaklaştıkça kontur belirginleşir.
+    // yoksa küçük ağaçlar kara noktalara dönüşür. Yaklaştıkça kontur, temas gölgesi ve kenar ışığı belirginleşir.
     const worldZoom = worldZoomOf(cam.zoom, size);
-    const near = Math.min(1, Math.max(0, (worldZoom - 1.2) / 3));
-    uniforms.uInkThreshold.value = Math.max(0.9, (pixelSize / cam.zoom) * 0.8);
-    uniforms.uInkStrength.value = 0.3 + 0.55 * near * near * (3 - 2 * near);
+    const near = smooth((worldZoom - 1.2) / 3);
+    const pixelWorld = cssPixel / cam.zoom;
+    uniforms.uPixelWorld.value = pixelWorld;
+    uniforms.uInkThreshold.value = Math.max(0.9, pixelWorld * 0.8);
+    uniforms.uInkStrength.value = 0.3 + 0.55 * near;
+    uniforms.uOcclusion.value = OCCLUSION_FAR + (OCCLUSION_NEAR - OCCLUSION_FAR) * near;
+    uniforms.uRim.value = RIM_FAR + (RIM_NEAR - RIM_FAR) * near;
     uniforms.uSaturation.value = sky.saturation;
+
+    const grade = colorGradeAt(sky.hour, sky.lamp);
+    (uniforms.uShadowTint.value as Vector3).set(...grade.shadowTint);
+    uniforms.uShadowStrength.value = grade.shadowStrength;
+    (uniforms.uHighlightTint.value as Vector3).set(...grade.highlightTint);
+    uniforms.uHighlightStrength.value = grade.highlightStrength;
+    uniforms.uGlow.value = grade.glow;
+
+    // Bulut gölgeleri: pikselin dünya noktası için kamera matrisi ve yakınlıkla daralmış izdüşüm kutusu.
+    uniforms.uClouds.value = CLOUD_SHADE * (1 - sky.lamp) * (1 - 0.45 * snow.amount);
+    cam.updateMatrixWorld();
+    (uniforms.uCameraWorld.value as Matrix4).copy(cam.matrixWorld);
+    const cx = (cam.left + cam.right) / 2;
+    const cy = (cam.top + cam.bottom) / 2;
+    const dx = (cam.right - cam.left) / (2 * cam.zoom);
+    const dy = (cam.top - cam.bottom) / (2 * cam.zoom);
+    (uniforms.uFrustum.value as Vector4).set(cx - dx, cx + dx, cy - dy, cy + dy);
 
     // Kar: dünyanın başlangıç noktasının ekrandaki yeri, karın dünyayla birlikte kaymasını sağlar.
     uniforms.uSnow.value = snow.amount;
@@ -134,10 +226,12 @@ export function PixelPipeline({ pixelSize = 2, levels = 16, sky, snow, clock }: 
       (uniforms.uSnowColor.value as Color).lerpColors(SNOW_NIGHT, SNOW_DAY, 1 - sky.lamp);
     }
 
-    gl.setRenderTarget(target);
+    gl.setRenderTarget(targets.scene);
     gl.render(scene, camera);
+    gl.setRenderTarget(targets.post);
+    gl.render(passes.effectsQuad.scene, passes.camera);
     gl.setRenderTarget(null);
-    gl.render(post.scene, post.camera);
+    gl.render(passes.blitQuad.scene, passes.camera);
   }, 1);
 
   return null;

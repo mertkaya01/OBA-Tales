@@ -18,10 +18,10 @@ const SWATCH: Record<Rarity, string> = {
 };
 
 const BAR: Record<Rarity, string> = {
-  siradan: "bg-yun-300",
-  nadir: "bg-zumrut-400",
-  destansi: "bg-mor-400",
-  efsanevi: "bg-alev-400",
+  siradan: "bg-siradan",
+  nadir: "bg-nadir",
+  destansi: "bg-destansi",
+  efsanevi: "bg-efsanevi",
   ulu: "bg-ulu",
   goksel: "bg-goksel",
 };

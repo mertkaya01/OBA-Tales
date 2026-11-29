@@ -67,17 +67,19 @@
   --color-ocakcan: #e8a83c;
 
   /* ── Nadirlik renkleri ── */
-  --color-siradan: #b8a888;
-  --color-nadir: #34b08b;
-  --color-destansi: #9566e0;
-  --color-efsanevi: #f0642f;
-  /* Özel kahraman kademeleri: ulu güneş altını, göksel yıldız ışığı */
-  --color-ulu: #ffd23f;
-  --color-goksel: #7fe6ff;
+  /* Düzen: gri · mavi · mor · sarı · kırmızı · turkuaz (game/palette.ts → RARITY_COLORS ile aynı) */
+  --color-siradan: #a3adb8;
+  --color-nadir: #4c9dff;
+  --color-destansi: #9a6af0;
+  --color-efsanevi: #ffc93c;
+  /* Özel kahraman kademeleri: ulu kızıl, göksel turkuaz yıldız ışığı */
+  --color-ulu: #ff4d4d;
+  --color-goksel: #3fe3d2;
 
   /* ── Animasyonlar ── */
   --animate-aura: aura-pulse 2.4s ease-in-out infinite;
   --animate-ayaz: ayaz-twinkle 1.8s ease-in-out infinite;
+  --animate-parilti: parilti 3.6s linear infinite;
   --animate-float: soft-float 3.2s ease-in-out infinite;
   --animate-drawer-in: drawer-in 220ms ease-out;
   --animate-sheet-in: sheet-in 260ms ease-out;
@@ -113,13 +115,30 @@
     }
   }
 
+  /* Piksel yıldız: söner, parlayıp hafifçe büyür ve döner. */
   @keyframes ayaz-twinkle {
     0%,
     100% {
-      opacity: 0.3;
+      opacity: 0.25;
+      transform: scale(0.6) rotate(0deg);
     }
     50% {
       opacity: 1;
+      transform: scale(1.15) rotate(45deg);
+    }
+  }
+
+  /* Üst kademe çerçevelerinin kenarında dolaşan ışık. */
+  @keyframes parilti {
+    from {
+      background-position:
+        0 0,
+        0% 50%;
+    }
+    to {
+      background-position:
+        0 0,
+        200% 50%;
     }
   }
 
@@ -180,21 +199,22 @@
 
 /*
  * NADİRLİK ÇERÇEVELERİ — kart, portre ve harita pini aynı sınıfları kullanır.
- *   frame-siradan  düz yün
- *   frame-nadir    zümrüt / Süzülkoy
+ *   frame-siradan  gri yün
+ *   frame-nadir    gök mavisi / Süzülkoy
  *   frame-destansi mor-altın / Günözü (gradyan kenar)
- *   frame-efsanevi kızıl-altın / Alev-Işık (gradyan kenar)
- *   frame-ulu      güneş altını-beyaz (gradyan kenar)
- *   frame-goksel   yıldız ışığı: camgöbeği-beyaz-mor (gradyan kenar)
+ *   frame-efsanevi altın sarısı / Alev-Işık (gradyan kenar, kenarında dolaşan ışık)
+ *   frame-ulu      kızıl-altın / Gün Kılıcı (gradyan kenar, dolaşan ışık)
+ *   frame-goksel   turkuaz yıldız ışığı / Gök Kubbe (gradyan kenar, dolaşan ışık)
+ * Dolaşan ışık: kenar gradyanı iki kat geniş çizilir ve kaydırılır (animate-parilti; hareket azaltılınca durur).
  */
 @utility frame-siradan {
-  border-color: color-mix(in oklab, var(--color-siradan) 75%, transparent);
-  background-color: rgb(46 36 22 / 0.55);
+  border-color: color-mix(in oklab, var(--color-siradan) 70%, transparent);
+  background-color: rgb(38 44 52 / 0.6);
 }
 
 @utility frame-nadir {
   border-color: var(--color-nadir);
-  background-color: rgb(20 60 50 / 0.55);
+  background-color: rgb(18 40 78 / 0.6);
 }
 
 @utility frame-destansi {
@@ -208,21 +228,30 @@
   border-color: transparent;
   background:
     linear-gradient(var(--color-gece-900), var(--color-gece-900)) padding-box,
-    linear-gradient(135deg, var(--color-efsanevi), var(--color-gunozu-300) 50%, var(--color-efsanevi)) border-box;
+    linear-gradient(110deg, var(--color-efsanevi), #fff3b8 25%, var(--color-efsanevi) 50%, #fff3b8 75%, var(--color-efsanevi)) border-box;
+  background-size:
+    100% 100%,
+    200% 100%;
 }
 
 @utility frame-ulu {
   border-color: transparent;
   background:
     linear-gradient(var(--color-gece-900), var(--color-gece-900)) padding-box,
-    linear-gradient(135deg, var(--color-ulu), #fff6d0 50%, var(--color-ulu)) border-box;
+    linear-gradient(110deg, var(--color-ulu), #ffc46b 25%, var(--color-ulu) 50%, #ffc46b 75%, var(--color-ulu)) border-box;
+  background-size:
+    100% 100%,
+    200% 100%;
 }
 
 @utility frame-goksel {
   border-color: transparent;
   background:
     linear-gradient(var(--color-gece-900), var(--color-gece-900)) padding-box,
-    linear-gradient(135deg, var(--color-goksel), #ffffff 45%, #b48cff 75%, var(--color-goksel)) border-box;
+    linear-gradient(110deg, var(--color-goksel), #ffffff 25%, #8fd8ff 37%, var(--color-goksel) 50%, #ffffff 75%, var(--color-goksel)) border-box;
+  background-size:
+    100% 100%,
+    200% 100%;
 }
 
 /* Piksel sanatı büyütülürken bulanıklaşmasın. */
@@ -305,26 +334,26 @@
 
 .kb-pin.frame-destansi {
   box-shadow:
-    0 0 10px rgb(149 102 224 / 0.75),
+    0 0 10px rgb(154 106 240 / 0.75),
     0 4px 8px rgb(0 0 0 / 0.45);
 }
 
 .kb-pin.frame-efsanevi {
   box-shadow:
-    0 0 14px rgb(240 100 47 / 0.85),
+    0 0 14px rgb(255 201 60 / 0.85),
     0 4px 8px rgb(0 0 0 / 0.45);
 }
 
 .kb-pin.frame-ulu {
   box-shadow:
-    0 0 16px rgb(255 210 63 / 0.9),
+    0 0 16px rgb(255 77 77 / 0.9),
     0 4px 8px rgb(0 0 0 / 0.45);
 }
 
 .kb-pin.frame-goksel {
   box-shadow:
-    0 0 18px rgb(127 230 255 / 0.95),
-    0 0 6px rgb(180 140 255 / 0.8),
+    0 0 18px rgb(63 227 210 / 0.95),
+    0 0 6px rgb(143 216 255 / 0.8),
     0 4px 8px rgb(0 0 0 / 0.45);
 }
 

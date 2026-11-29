@@ -2,7 +2,7 @@
  * EFEKT KATALOĞU — OBA-Tales dünyasında olan şey → oynayacak pixelfx efekti.
  *
  *   Portre auraları   alev → ruh alevi (ateş renginde) · ışık → hale · efsanevi → arkada dönen güneş
- *                     destansı → mor hale · nadir → zümrüt ateşböcekleri · sıradan → hafif kar
+ *                     destansı → mor hale · nadir → mavi ateşböcekleri · sıradan → hafif kar
  *   Sınıf yetenekleri Kalkaneri → Kalkan Duvarı (nadirlik ve rozetle büyür) · Okyeli → Buz Oku · Ocakcan → Ocak Çayı
  *   Kahraman imzaları egetunce → Lavanta Kalkanı ve Gün Kılıcı · mhellingtr → Gök Gürültüsü (portre kararır, yıldırımlar
  *                     çakar, aydınlanır) · BinTaş → Bin Taş Ocağı (kor halkası, alev kanatları, ateş küresi)
@@ -30,11 +30,16 @@ export interface FxRecipe {
 export const RAMPS = {
   ates: ["#4a1712", "#8a1f17", "#c9281f", "#f2561d", "#ff8a2a", "#ffc23d", "#ffe26b", "#fff3a6", "#ffffff"],
   isik: ["#1b2a4a", "#3f5f8f", "#7fa8d8", "#b8dcf6", "#d6f1ff", "#eef9ff", "#ffffff", "#ffffff"],
-  destansi: ["#1a0f2e", "#341c5c", "#55308e", "#7a4cc0", "#9566e0", "#bb98f2", "#e2d4ff", "#ffffff"],
-  efsanevi: ["#3a1208", "#7a2410", "#c03c18", "#f0642f", "#ff9a4a", "#ffc970", "#ffe9b0", "#ffffff"],
-  ulu: ["#3b2a08", "#7a5a10", "#c49a1a", "#ffd23f", "#ffe680", "#fff3b8", "#fffbe8", "#ffffff"],
-  goksel: ["#0a1030", "#1c2a66", "#2f56a8", "#4fa3e0", "#7fe6ff", "#b8f4ff", "#e8fcff", "#ffffff"],
-  zumrut: ["#0b2a20", "#145a42", "#24906a", "#34b08b", "#8ae6c0", "#ffffff"],
+  // Nadirlik rampaları: sıradan gri · nadir mavi · destansı mor · efsanevi sarı · ulu kırmızı · göksel turkuaz
+  destansi: ["#1a0f2e", "#341c5c", "#55308e", "#7a4cc0", "#9a6af0", "#bb98f2", "#e2d4ff", "#ffffff"],
+  efsanevi: ["#3b2a08", "#7a5a10", "#c49a1a", "#ffc93c", "#ffe680", "#fff3b8", "#fffbe8", "#ffffff"],
+  ulu: ["#2e0808", "#6e1414", "#b02222", "#ff4d4d", "#ff8a78", "#ffc2b4", "#ffe8e2", "#ffffff"],
+  goksel: ["#04201f", "#0b4a48", "#127a74", "#24b3a8", "#3fe3d2", "#9cf3ea", "#dcfffb", "#ffffff"],
+  nadir: ["#0a1a33", "#14366b", "#2a5fae", "#4c9dff", "#a8d0ff", "#ffffff"],
+  // Kahramanların kendi yetenek renkleri (nadirlikten bağımsız): Gün Kılıcı güneş altını, Bin Taş Ocağı alev.
+  gunes: ["#3b2a08", "#7a5a10", "#c49a1a", "#ffd23f", "#ffe680", "#fff3b8", "#fffbe8", "#ffffff"],
+  alev: ["#3a1208", "#7a2410", "#c03c18", "#f0642f", "#ff9a4a", "#ffc970", "#ffe9b0", "#ffffff"],
+  yildiz: ["#0a1030", "#1c2a66", "#2f56a8", "#4fa3e0", "#7fe6ff", "#b8f4ff", "#e8fcff", "#ffffff"],
   gunozu: ["#3b2a08", "#7a5612", "#b8861c", "#e2a52a", "#f6d36f", "#fbe7a6", "#fff8e0", "#ffffff"],
   lavanta: ["#1d1233", "#33205c", "#553a91", "#7a5cc4", "#a184e6", "#c6b0f7", "#ece2ff", "#ffffff"],
 } as const;
@@ -68,7 +73,7 @@ export function portraitAuras(c: Character): FxRecipe[] {
   } else if (c.rarity === "destansi") {
     out.push({ id: "holy/halo", options: { x, y: HALO_Y, palette: RAMPS.destansi } });
   }
-  if (c.rarity === "nadir") out.push({ id: "weather/fireflies", options: { x, y: y + 2, palette: RAMPS.zumrut } });
+  if (c.rarity === "nadir") out.push({ id: "weather/fireflies", options: { x, y: y + 2, palette: RAMPS.nadir } });
   if (c.rarity === "siradan" && !c.elementAura) out.push({ id: "weather/snow", options: { x, y: y + 2 } });
   return out;
 }
@@ -114,14 +119,14 @@ export function signatureSkill(c: Character, at: { x: number; y: number }): Sign
         recipes: [
           { id: "oba/shield-wall", options: { ...shieldAt(at, size), size, palette: RAMPS.lavanta, sparks: ["#ffffff", "#ece2ff", "#c6b0f7", "#a184e6"] } },
           // Kalkan sönerken kılıcı tuttuğu sol yandan savurur (kalkan sağda; iz lavantaya karışmasın).
-          { id: "oba/blade-arc", options: { x: at.x, y: at.y, delay: 0.62, flip: true, palette: RAMPS.ulu, radius: 30 }, layer: "front" },
+          { id: "oba/blade-arc", options: { x: at.x, y: at.y, delay: 0.62, flip: true, palette: RAMPS.gunes, radius: 30 }, layer: "front" },
         ],
       };
     }
     case "mhellingtr":
       return {
         name: "Gök Gürültüsü",
-        recipes: [{ id: "oba/lightning", options: { x: at.x, y: at.y, palette: RAMPS.goksel }, layer: "front" }],
+        recipes: [{ id: "oba/lightning", options: { x: at.x, y: at.y, palette: RAMPS.yildiz }, layer: "front" }],
         darkness: [0, 0.25, 0.9, 1.4],
       };
     case "bintas":
@@ -130,7 +135,7 @@ export function signatureSkill(c: Character, at: { x: number; y: number }): Sign
         recipes: [
           { id: "fire/spirit-flame", options: { x: at.x, y: at.y + 2, palette: RAMPS.ates, light: 1, lifetime: 1.7 }, layer: "back" },
           { id: "oba/ember-ring", options: { x: at.x, y: at.y - 2, palette: RAMPS.ates } },
-          { id: "holy/sunburst", options: { x: at.x, y: at.y - 58, palette: RAMPS.efsanevi, light: 0.9, lifetime: 1.1, delay: 1 }, layer: "back" },
+          { id: "holy/sunburst", options: { x: at.x, y: at.y - 58, palette: RAMPS.alev, light: 0.9, lifetime: 1.1, delay: 1 }, layer: "back" },
         ],
       };
   }

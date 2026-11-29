@@ -13,7 +13,7 @@ export const RARITY_INFO: Catalog<Rarity, RarityDefinition> = {
     label: "Sıradan",
     title: "Çırak",
     description: "Her destan bir ilk adımla başlar. Obaya yeni katılan, öğrenmeye hevesli yoldaşlar.",
-    frameLabel: "Düz yün çerçeve",
+    frameLabel: "Gri / düz yün çerçeve",
     visuals: ["Sade yün kıyafet", "Deri kayış", "Tek küçük rozet", "Düz harita pini"],
     hasAura: false,
     hasTrail: false,
@@ -24,8 +24,8 @@ export const RARITY_INFO: Catalog<Rarity, RarityDefinition> = {
     label: "Nadir",
     title: "Yoldaş",
     description: "Obanın güvendiği, akınlarda omuz veren yoldaşlar. Adları ocak başlarında anılmaya başlar.",
-    frameLabel: "Zümrüt / Süzülkoy çerçeve",
-    visuals: ["Belirgin oba motifleri", "Renkli şal", "Kabza oymaları", "Zümrüt çerçeveli pin"],
+    frameLabel: "Gök mavisi / Süzülkoy çerçeve",
+    visuals: ["Belirgin oba motifleri", "Mavi şal", "Kabza oymaları", "Mavi çerçeveli pin"],
     hasAura: false,
     hasTrail: false,
   },
@@ -46,7 +46,7 @@ export const RARITY_INFO: Catalog<Rarity, RarityDefinition> = {
     label: "Efsanevi",
     title: "Efsane",
     description: "Dede Toygar'ın türkülerine giren efsaneler. Adımlarının ardında yıldız-ayaz izi parlar.",
-    frameLabel: "Kızıl-altın / Alev-Işık çerçeve",
+    frameLabel: "Altın sarısı / Alev-Işık çerçeve",
     visuals: [
       "Altın-gümüş işlemeler",
       "Parlayan kadim tüy ve rüzgâr teli",
@@ -63,9 +63,9 @@ export const RARITY_INFO: Catalog<Rarity, RarityDefinition> = {
     title: "Alp",
     description:
       "Efsanelerin de üstünde, adı destanlara kazınmış alpler. Takipçiler bu kademeye ulaşamaz; " +
-      "obanın yalnızca birkaç özel kahramanına verilir. Geçtikleri yerde güneş ışığı kalır.",
-    frameLabel: "Güneş altını / Gün Kılıcı çerçeve",
-    visuals: ["Güneş altını işlemeler", "Göğüste güneş amblemi", "Altın aura", "Gün ışığı izi"],
+      "obanın yalnızca birkaç özel kahramanına verilir. Geçtikleri yerde kızıl bir şafak ışığı kalır.",
+    frameLabel: "Kızıl-altın / Gün Kılıcı çerçeve",
+    visuals: ["Kızıl-altın işlemeler", "Göğüste güneş amblemi", "Kızıl aura", "Şafak ışığı izi"],
     hasAura: true,
     hasTrail: true,
   },
@@ -77,8 +77,8 @@ export const RARITY_INFO: Catalog<Rarity, RarityDefinition> = {
     description:
       "Göğün en yüksek katından inmiş, yıldızlarla konuşan kahramanlar. Tanrı değil ama ona en yakın olan: " +
       "obanın en güçlüsü. Takipçiler ulaşamaz; yalnızca özel kahramanlara verilir.",
-    frameLabel: "Yıldız ışığı / Gök Kubbe çerçeve",
-    visuals: ["Yıldızlı gece pelerini", "Parlayan yıldız yayı", "Yıldız ışığı aurası", "Başında süzülen yıldızlar"],
+    frameLabel: "Turkuaz yıldız ışığı / Gök Kubbe çerçeve",
+    visuals: ["Yıldızlı gece pelerini", "Parlayan yıldız yayı", "Turkuaz yıldız aurası", "Başında süzülen yıldızlar"],
     hasAura: true,
     hasTrail: true,
   },

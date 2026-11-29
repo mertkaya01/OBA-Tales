@@ -1,5 +1,6 @@
 /**
- * Nadirlik rehberi: dört kademe, aynı yoldaşın her kademedeki görünüşüyle (çerçeve, kıyafet, aura).
+ * Nadirlik rehberi: altı kademe (gri · mavi · mor · sarı · kırmızı · turkuaz), aynı yoldaşın her kademedeki görünüşüyle
+ * (çerçeve, kıyafet, aura).
  */
 import { useMemo } from "react";
 import { RARITY_LIST } from "../../content/rarities";
@@ -11,7 +12,8 @@ import { CharacterPortrait } from "../character/CharacterPortrait";
 import { RARITY_TEXT } from "../character/styles";
 
 export function RarityGuide() {
-  const base = useMemo(() => previewNewcomer("ayaz_yolcu", ["youtube"])!, []);
+  // Örnek yoldaş: efsanevide büyücü-şifacı değil, kademenin altın efsanevi modelini giyen biri (her kademe aynı kişi).
+  const base = useMemo(() => previewNewcomer("kar_yolcu", ["youtube"])!, []);
 
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

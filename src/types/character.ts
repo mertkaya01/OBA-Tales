@@ -182,7 +182,7 @@ export interface RarityDefinition {
   /** Kademe unvanı: "Çırak", "Yoldaş", "Başeri", "Efsane". */
   title: string;
   description: string;
-  /** Çerçeve tanımı, ör. "Zümrüt / Süzülkoy çerçeve". */
+  /** Çerçeve tanımı, ör. "Gök mavisi / Süzülkoy çerçeve". */
   frameLabel: string;
   /** Görsel farklar (kıyafet, süs, efekt). */
   visuals: string[];

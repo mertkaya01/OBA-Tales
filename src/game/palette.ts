@@ -89,31 +89,31 @@ export const CLASS_COLORS: Readonly<Record<ClassId, string>> = {
 
 /** index.css içindeki --color-siradan/nadir/destansi/efsanevi/ulu/goksel ile aynı. */
 export const RARITY_COLORS: Readonly<Record<Rarity, string>> = {
-  siradan: "#b8a888",
-  nadir: "#34b08b",
-  destansi: "#9566e0",
-  efsanevi: "#f0642f",
-  ulu: "#ffd23f",
-  goksel: "#7fe6ff",
+  siradan: "#a3adb8",
+  nadir: "#4c9dff",
+  destansi: "#9a6af0",
+  efsanevi: "#ffc93c",
+  ulu: "#ff4d4d",
+  goksel: "#3fe3d2",
 };
 
-/** Pelerin renkleri: Ocakcan'ın yumuşak pelerini (sıradan/nadir), destansı mor, efsanevi kızıl, ulu altın, göksel gece mavisi. */
+/** Pelerin renkleri: sıradan yün yeşili, nadir gök mavisi, destansı mor, efsanevi altın, ulu kızıl, göksel derin turkuaz. */
 export const CAPE_COLORS: Readonly<Record<Rarity, string>> = {
   siradan: "#5a7f6b",
-  nadir: "#2a9677",
+  nadir: "#2f62a8",
   destansi: "#6a43b8",
-  efsanevi: "#b8332c",
-  ulu: "#c9971f",
-  goksel: "#1c2a66",
+  efsanevi: "#c9971f",
+  ulu: "#b8332c",
+  goksel: "#146a70",
 };
 
 export const AURA_COLORS = {
   alev: "#ff8a3d",
   isik: "#d6f1ff",
-  destansi: "#9566e0",
-  efsanevi: "#f0642f",
-  ulu: "#ffd23f",
-  goksel: "#7fe6ff",
+  destansi: "#9a6af0",
+  efsanevi: "#ffc93c",
+  ulu: "#ff4d4d",
+  goksel: "#3fe3d2",
 } as const;
 
 /** Arazi boyama renkleri (kuşbakışı harita ve 3D ada). */

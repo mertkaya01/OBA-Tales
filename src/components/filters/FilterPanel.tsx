@@ -68,12 +68,12 @@ export function FilterPanel({ facets, resultCount }: FilterPanelProps) {
         aria-controls={panelId}
         onClick={() => setFilterPanelOpen(!open)}
         className={cn(
-          "flex items-center gap-2 rounded-xl border px-3 py-2 font-display text-sm shadow-lg backdrop-blur transition-colors",
+          "flex items-center gap-2 rounded-xl border px-3 py-2 font-display text-sm shadow-lg backdrop-blur transition-colors max-md:h-11 max-md:px-3",
           open ? "border-gunozu-400/60 bg-gunozu-400/20 text-gunozu-100" : "border-white/15 bg-gece-900/90 text-buz-100 hover:bg-gece-800",
         )}
       >
         <SlidersHorizontal aria-hidden className="size-4" />
-        Filtreler
+        <span className="max-md:sr-only">Filtreler</span>
         {activeCount > 0 && (
           <span className="grid min-w-5 place-items-center rounded-full bg-gunozu-400 px-1.5 text-xs text-gece-950">{activeCount}</span>
         )}

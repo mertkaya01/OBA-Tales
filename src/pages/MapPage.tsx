@@ -3,8 +3,10 @@
  *
  * Tam ekran harita ve üstündeki arayüz:
  *   sol üst   → Filtreler + görünüm seçici (Dünya / Harita)
- *   orta üst  → sınıf sayaçları (haritadaki Kalkaneri · Okyeli · Ocakcan), altında seçili filtreler ve "Şu an obada"
+ *   orta üst  → sınıf sayaçları (haritadaki Kalkaneri · Okyeli · Ocakcan), altında seçili filtreler
  *   sağ üst   → "Kahramanını bul" araması
+ *   Telefonda üst arayüz tek sıra: arama, filtre ve görünüm düğmeleri yan yana (yalnızca simge); sınıf sayaçları
+ *   gizli, seçili filtreler varsa alt satırda. Dünya izlemek için ekran açık kalsın.
  *   sol alt   → lejant          sağ alt → yakınlaştırma
  *   sağ/alt   → karakter detay çekmecesi
  *
@@ -16,7 +18,6 @@ import { ActiveFilterBar } from "../components/filters/ActiveFilterBar";
 import { ClassCounts } from "../components/hud/ClassCounts";
 import { FilterPanel } from "../components/filters/FilterPanel";
 import { HeroSearch } from "../components/hud/HeroSearch";
-import { LiveActivity } from "../components/hud/LiveActivity";
 import { MapLegend } from "../components/hud/MapLegend";
 import { ViewSwitcher } from "../components/hud/ViewSwitcher";
 import { LoadingScreen } from "../components/ui/LoadingScreen";
@@ -60,11 +61,11 @@ export default function MapPage() {
         {/* Üst arayüz. Kapsayıcı tıklamaları haritaya geçirir, içindeki parçalar yakalar. */}
         <div
           className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 z-10 grid gap-2 p-3 transition-[opacity,visibility] duration-500 md:grid-cols-[1fr_auto_1fr] md:items-start",
+            "pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-wrap items-start gap-2 p-3 transition-[opacity,visibility] duration-500 md:grid md:grid-cols-[1fr_auto_1fr]",
             cinematic && "invisible opacity-0",
           )}
         >
-          <div className="pointer-events-auto order-2 flex items-start gap-2 md:order-1">
+          <div className="pointer-events-auto order-2 flex shrink-0 items-start gap-2 md:order-1">
             <div className="relative">
               <FilterPanel facets={facets} resultCount={filtered.length} />
             </div>
@@ -76,13 +77,12 @@ export default function MapPage() {
             />
           </div>
 
-          <div className="order-3 flex flex-col items-center gap-2 md:order-2">
-            <ClassCounts characters={all} className="pointer-events-auto" />
+          <div className="order-3 flex basis-full flex-col items-center gap-2 md:order-2">
+            <ClassCounts characters={all} className="pointer-events-auto max-md:hidden" />
             <ActiveFilterBar resultCount={filtered.length} totalCount={all.length} className="pointer-events-auto" />
-            {effectiveView === "dunya" && <LiveActivity className="pointer-events-auto" />}
           </div>
 
-          <div className={cn("order-1 flex md:order-3 md:justify-end", drawerOpen && "md:mr-[400px]")}>
+          <div className={cn("order-1 flex min-w-0 flex-1 md:order-3 md:justify-end", drawerOpen && "md:mr-[400px]")}>
             <HeroSearch matches={filtered} className="pointer-events-auto w-full md:w-80" />
           </div>
         </div>

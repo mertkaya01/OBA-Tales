@@ -21,9 +21,12 @@ const SWATCH: Record<Rarity, string> = {
 export function MapLegend({ className }: { className?: string }) {
   return (
     <details className={cn("group rounded-xl border border-white/15 bg-gece-900/90 text-sm shadow-lg backdrop-blur", className)}>
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 font-display text-buz-100 [&::-webkit-details-marker]:hidden">
+      <summary
+        aria-label="Lejant"
+        className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 font-display text-buz-100 max-md:h-9 max-md:px-2.5 [&::-webkit-details-marker]:hidden"
+      >
         <Info aria-hidden className="size-4" />
-        Lejant
+        <span className="max-md:hidden">Lejant</span>
       </summary>
       <div className="grid gap-3 border-t border-white/10 px-3 py-3 sm:w-64">
         <ul className="grid grid-cols-2 gap-1.5">

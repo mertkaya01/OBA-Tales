@@ -253,7 +253,16 @@ Karar: ayrı bir paket yok. Site aynı kalır; bağlantı sosyal medya yerine ya
 
 **Sesler ve şerit**
 - Av ve kamp sesleri eklendi. Av vakti av borusuyla başlar.
-- Haritanın üstündeki "Şu an" şeridi o an olan işleri gösterir; dokununca kamera oraya uçar.
+- "Şu an" şeridi (kimin ne yaptığını yazan yazılar) telefon kaydından sonra kaldırıldı: ekranı kalabalıklaştırıyordu.
+
+**Telefon ekranı (30 Kasım 2026, ilk telefon kaydından sonra)**
+- Kayıtta telefon saniyede 50–60 kare çiziyordu; sorun hız değil, kalabalıktı.
+- Üst arayüz tek sıra: arama, filtre ve Dünya/Harita düğmeleri yan yana, yalnızca simge. Sınıf sayaçları yalnızca
+  geniş ekranda.
+- Sağda yalnızca ses ve pusula kalır; yakınlaştırma ve döndürme iki parmakla yapılır.
+- Altta tek sıra: lejant simgesi, Oba · Kapı · Kutada ve kısa saat.
+- Dünyadaki yer adlarının alt satırları ("adını sen koy", "yeni yoldaşlar buradan gelir", "3 kahraman") telefonda
+  gizli; adlar kalır.
 
 **Geliştirmede deneme:** `?yoldas=25` adrese eklenince haritaya geçici deneme yoldaşları gelir (gerçek veriye
 dokunmaz). `?av=geyik` günün avını seçer.

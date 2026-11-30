@@ -11,6 +11,7 @@ import { Link } from "react-router";
 import { PLATFORM_LABELS } from "../../content/classes";
 import { useGameData } from "../../data/useGameData";
 import { cn } from "../../lib/cn";
+import { useIsDesktop } from "../../hooks/useMediaQuery";
 import { useAppStore } from "../../state/useAppStore";
 import { PLATFORMS } from "../../types";
 import type { Character } from "../../types";
@@ -40,6 +41,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
   const inputId = useId();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const wide = useIsDesktop();
 
   // "Kendimi bul": kutuya odaklan, birkaç saniye parlasın.
   useEffect(() => {
@@ -80,7 +82,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
       <label htmlFor={inputId} className="sr-only">
         Kahramanını bul
       </label>
-      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-buz-300" />
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-buz-300" />
       <input
         id={inputId}
         data-hero-search
@@ -91,7 +93,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
         aria-autocomplete="list"
         aria-activedescendant={expanded ? `${listId}-${activeIndex}` : undefined}
         value={query}
-        placeholder="Kahramanını bul: ad ya da unvan"
+        placeholder={wide ? "Kahramanını bul: ad ya da unvan" : "Kahramanını bul"}
         autoComplete="off"
         spellCheck={false}
         ref={inputRef}
@@ -105,7 +107,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         className={cn(
-          "w-full rounded-xl border border-white/15 bg-gece-900/90 py-2.5 pl-9 pr-9 text-buz-50 shadow-lg backdrop-blur placeholder:text-buz-300/70 focus:border-gunozu-400/70",
+          "w-full rounded-xl border border-white/15 bg-gece-900/90 py-2.5 pl-9 pr-9 text-buz-50 shadow-lg backdrop-blur placeholder:text-buz-300/70 focus:border-gunozu-400/70 max-md:h-11",
           hint && "border-gunozu-300 ring-4 ring-gunozu-300/40 motion-safe:animate-pulse",
         )}
       />

@@ -526,12 +526,12 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       )}
       {!touring && !cinematic && !watching && (
         <QuickViews
-          className={cn("absolute bottom-16 left-1/2 z-10 -translate-x-1/2 sm:bottom-4", selectedId && "max-md:hidden")}
+          className={cn("absolute bottom-4 left-1/2 z-10 -translate-x-1/2", selectedId && "max-md:hidden")}
           views={[
             { id: "oba", label: "Oba", title: "Konuk obası: kahramanların ateşi", go: () => rigRef.current?.flyTo(KONUK.center, 9) },
             { id: "kapi", label: "Kapı", title: "Kut Kapısı: yeni yoldaşlar buradan gelir", go: () => rigRef.current?.flyTo(LANDMARKS.kutKapisi, 6) },
             { id: "ada", label: "Kutada", title: "Hikâyede açık adalar", go: () => rigRef.current?.reset() },
-            { id: "dunya", label: "Dünya", title: "Bütün dünya (karanlıktaki adalar dahil)", go: () => rigRef.current?.flyToBounds(WHOLE_WORLD) },
+            { id: "dunya", label: "Dünya", title: "Bütün dünya (karanlıktaki adalar dahil)", go: () => rigRef.current?.flyToBounds(WHOLE_WORLD), wide: true },
           ]}
         />
       )}

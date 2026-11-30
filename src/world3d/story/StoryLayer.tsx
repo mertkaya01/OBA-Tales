@@ -30,7 +30,6 @@ import { kutadaSites } from "./kutadaSites";
 import { storyTime } from "./storyClock";
 import { ARRIVAL_ORDER, type ArrivalHeroId } from "../../content/story";
 import { callHero } from "./storyRuntime";
-import { LiveActivityReporter } from "./LiveActivityReporter";
 import { YoldasCamp } from "./YoldasCamp";
 import { YoldasCrowd, type YoldasWorld } from "./YoldasCrowd";
 import { createYoldasPlan, yoldasMembers, yoldasTimeline, type YoldasMember, type YoldasPlan } from "./yoldasLife";
@@ -167,7 +166,6 @@ export function StoryLayer({ scene, characters, models, yoldaslar, yoldasModels,
         <YoldasCrowd characters={yoldaslar} models={yoldasModels} placements={scene.placements} world={world} yoldas={yoldasWorld} onSelect={onSelect} onHover={onHover} />
       )}
       <YoldasCamp world={world} yoldas={yoldasWorld} yesterday={yoldasYesterday} />
-      <LiveActivityReporter world={world} yoldas={yoldasWorld} heroes={heroes} names={characterById} />
       <KutadaWork world={world} heroes={heroes} placements={scene.placements} />
       <MeadowLife world={world} models={animalModels} yoldas={yoldasWorld} />
       <KutadaSoundDirector world={world} sky={scene.sky} yoldas={yoldasWorld} />

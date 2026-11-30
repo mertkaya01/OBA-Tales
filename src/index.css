@@ -484,6 +484,15 @@
   text-transform: uppercase;
 }
 
+/* Telefonda dünyadaki yazılar sade: yalnızca yer adları kalır; alt satırlar ("adını sen koy", "yeni yoldaşlar
+   buradan gelir", "3 kahraman") geniş ekranda. Akın sırasında boss plakasının alt satırı kalır. */
+@media (max-width: 767px) {
+  .kb-bolge-etiketi-3d__sis,
+  .kb-yer:not(.kb-yer--boss) .kb-yer__alt {
+    display: none;
+  }
+}
+
 /* Seçili karakterin isim plakası (ad + nadirlik + sınıf) */
 .kb-plaka {
   display: flex;

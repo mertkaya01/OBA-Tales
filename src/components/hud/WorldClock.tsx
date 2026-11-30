@@ -1,6 +1,7 @@
 /**
  * Adalar saati (sağ alt): gün evresi, saat, sezonun kaçıncı günü ve hava.
  * Tıklanınca "hızlı zaman" açılır: bir gün iki dakikada geçer (gün batımını, geceyi görmek için).
+ * Telefonda kısa: yalnızca simge ve saat (gün evresi, sezon günü ve hava geniş ekranda).
  */
 import { CloudSnow, FastForward, Moon, Snowflake, Sun, Sunrise, Sunset } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -53,7 +54,7 @@ export function WorldClock({ seasonStart, weather }: WorldClockProps) {
       title={lapse ? "Hızlı zamanı kapat" : "Hızlı zaman: bir gün iki dakikada geçsin"}
       aria-label={`Adalar saati: ${DAY_PHASES[phase]} ${formatHour(hour)}. ${lapse ? "Hızlı zamanı kapat" : "Hızlı zamanı aç"}`}
       className={cn(
-        "absolute bottom-4 right-16 z-10 flex items-center gap-2 rounded-xl border border-white/15 bg-gece-900/90 px-3 py-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-gece-800/95",
+        "absolute bottom-4 right-3 z-10 flex items-center gap-2 rounded-xl border border-white/15 bg-gece-900/90 px-3 py-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-gece-800/95 max-md:h-9 max-md:gap-1.5 max-md:px-2.5 md:right-16",
         lapse && "border-gunozu-400/70",
         drawerOpen && "md:right-[464px]",
       )}
@@ -61,9 +62,10 @@ export function WorldClock({ seasonStart, weather }: WorldClockProps) {
       <Icon aria-hidden className={cn("size-5 shrink-0", phase === "gece" ? "text-buz-200" : "text-gunozu-400")} />
       <span className="grid leading-tight">
         <span className="font-display text-sm text-buz-50">
-          {DAY_PHASES[phase]} <span className="tabular-nums text-buz-200">{formatHour(hour)}</span>
+          <span className="max-md:hidden">{DAY_PHASES[phase]} </span>
+          <span className="tabular-nums text-buz-200 max-md:text-buz-50">{formatHour(hour)}</span>
         </span>
-        <span className="flex items-center gap-1 text-[11px] text-buz-200">
+        <span className="flex items-center gap-1 text-[11px] text-buz-200 max-md:hidden">
           {day !== null && <span>Gün {day}</span>}
           {weatherLabel && (
             <>

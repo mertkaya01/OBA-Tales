@@ -16,6 +16,7 @@ import { useAppStore } from "../../state/useAppStore";
 import { ARRIVAL_ORDER } from "../../content/story";
 import type { Character } from "../../types";
 import { currentPosition, type CharacterPlacement, type WorldPoint } from "../living/placement";
+import { placeOverlay } from "../overlayPlacement";
 import type { CharacterUniforms } from "./characterMaterials";
 
 export interface CharacterLabelRefs {
@@ -33,8 +34,6 @@ const RARITY_PLATE: Record<Character["rarity"], string> = {
   ulu: "kb-plaka--ulu",
   goksel: "kb-plaka--goksel",
 };
-
-const HIDDEN = "translate(-9999px, -9999px)";
 
 /** Tuvalin üstündeki etiket katmanı (Canvas dışında render edilir). */
 export function CharacterLabelLayer({
@@ -58,7 +57,7 @@ export function CharacterLabelLayer({
           refs.current.selected = el;
         }}
         className={cn("kb-plaka absolute left-0 top-0", selected && RARITY_PLATE[selected.rarity])}
-        style={{ transform: HIDDEN }}
+        style={{ visibility: "hidden" }}
       >
         {selected && (
           <>
@@ -74,7 +73,7 @@ export function CharacterLabelLayer({
           refs.current.hovered = el;
         }}
         className="kb-isim absolute left-0 top-0"
-        style={{ transform: HIDDEN }}
+        style={{ visibility: "hidden" }}
       >
         {hovered?.displayName}
       </div>
@@ -83,7 +82,7 @@ export function CharacterLabelLayer({
           refs.current.speech = el;
         }}
         className="kb-balon absolute left-0 top-0"
-        style={{ transform: HIDDEN }}
+        style={{ visibility: "hidden" }}
         role="status"
       />
     </div>
@@ -112,14 +111,14 @@ export function CharacterLabelProjector({
     if (!el) return;
     const placement = id && visibleIds.has(id) ? placements.get(id) : undefined;
     if (!placement) {
-      el.style.transform = HIDDEN;
+      placeOverlay(el, null, "alt");
       return;
     }
     currentPosition(placement, terrain, uniforms.uTime.value, point);
     scratch.set(point.x, point.y + lift * placement.scale, point.z).project(camera);
     const x = (scratch.x * 0.5 + 0.5) * size.width;
     const y = (-scratch.y * 0.5 + 0.5) * size.height;
-    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    placeOverlay(el, { x, y }, "alt");
   };
 
   /** Sözü olan kahramanın başının üstüne balonu koyar (seçiliyse plakanın da üstüne). */
@@ -143,7 +142,7 @@ export function CharacterLabelProjector({
         el.dataset.text = "";
         el.textContent = "";
       }
-      el.style.transform = HIDDEN;
+      placeOverlay(el, null, "alt");
       return;
     }
     if (el.dataset.text !== text) {
@@ -154,7 +153,7 @@ export function CharacterLabelProjector({
     scratch.set(point.x, point.y + 6.2 * speaker.scale, point.z).project(camera);
     const x = (scratch.x * 0.5 + 0.5) * size.width;
     const y = (-scratch.y * 0.5 + 0.5) * size.height - (speakerId === selectedId ? 52 : 10);
-    el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    placeOverlay(el, { x, y }, "alt");
   };
 
   useFrame(() => {

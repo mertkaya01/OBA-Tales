@@ -2,7 +2,7 @@
  * Bölge adları — dünyaya iliştirilmiş etiketler. Karartılı (henüz açılmamış) bölgenin adı gösterilmez.
  *
  * Etiketler normal React DOM'unda (tuvalin üstünde) durur; sahnenin içindeki LabelProjector her karede
- * 3D konumlarını ekrana izdüşürüp etiketleri oraya taşır. Ek React kökü açılmaz.
+ * 3D konumlarını ekrana izdüşürüp etiketleri oraya taşır (overlayPlacement.ts). Ek React kökü açılmaz.
  */
 import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, type RefObject } from "react";
@@ -11,6 +11,7 @@ import { REGION_LIST } from "../content/regions";
 import type { Terrain } from "../game/terrain";
 import { formatNumber } from "../lib/text";
 import type { RegionId } from "../types";
+import { placeOverlay } from "./overlayPlacement";
 import { groundY, worldZoomOf } from "./worldScale";
 
 /** Bu dünya yakınlıkları arasında bölge adları solar: yakından bakınca yer etiketleri (Kut Kapısı, obalar) konuşsun. */
@@ -39,7 +40,7 @@ export function RegionLabelLayer({
             refs.current[i] = el;
           }}
           className="kb-bolge-etiketi-3d absolute left-0 top-0"
-          style={{ transform: "translate(-9999px, -9999px)" }}
+          style={{ visibility: "hidden" }}
         >
           {/* Karartılı bölgenin adı yok; "?" işaretini kara parçası başına yer etiketleri koyar. */}
           {revealedRegions.has(region.id) && (
@@ -65,6 +66,7 @@ export function LabelProjector({ refs, terrain }: { refs: LabelRefs; terrain: Te
     [terrain],
   );
   const scratch = useMemo(() => new Vector3(), []);
+  const point = useMemo(() => ({ x: 0, y: 0 }), []);
 
   useFrame(() => {
     const zoom = worldZoomOf((camera as { zoom: number }).zoom, size);
@@ -75,10 +77,9 @@ export function LabelProjector({ refs, terrain }: { refs: LabelRefs; terrain: Te
       if (!el) return;
       scratch.copy(anchor).project(camera);
       const visible = opacity > 0.02 && Math.abs(scratch.x) <= 1.1 && Math.abs(scratch.y) <= 1.1;
-      el.style.opacity = opacity.toFixed(2);
-      const x = (scratch.x * 0.5 + 0.5) * size.width;
-      const y = (-scratch.y * 0.5 + 0.5) * size.height;
-      el.style.transform = visible ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)` : "translate(-9999px, -9999px)";
+      point.x = (scratch.x * 0.5 + 0.5) * size.width;
+      point.y = (-scratch.y * 0.5 + 0.5) * size.height;
+      placeOverlay(el, visible ? point : null, "orta", opacity);
     });
   });
 

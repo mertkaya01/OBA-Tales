@@ -484,6 +484,17 @@
   text-transform: uppercase;
 }
 
+/* Tuvalin üstünde her karede taşınan yazılar kendi katmanında: iPhone Safari'de eski görüntüleri ekranda kalmasın
+   (yakınlaşıp uzaklaşınca takılı kalan, çoğalan "Kutada" yazısı; overlayPlacement.ts). */
+.kb-bolge-etiketi-3d,
+.kb-yer,
+.kb-plaka,
+.kb-isim,
+.kb-balon {
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
 /* Telefonda dünyadaki yazılar sade: yalnızca yer adları kalır; alt satırlar ("adını sen koy", "yeni yoldaşlar
    buradan gelir", "3 kahraman") geniş ekranda. Akın sırasında boss plakasının alt satırı kalır. */
 @media (max-width: 767px) {

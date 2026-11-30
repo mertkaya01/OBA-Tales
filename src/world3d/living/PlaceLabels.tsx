@@ -15,6 +15,7 @@ import type { Terrain } from "../../game/terrain";
 import { HiddenMark } from "../../components/ui/HiddenMark";
 import { cn } from "../../lib/cn";
 import type { Coordinates } from "../../types";
+import { placeOverlay } from "../overlayPlacement";
 import { groundY, worldZoomOf } from "../worldScale";
 
 export interface PlaceLabel {
@@ -33,7 +34,6 @@ export interface PlaceLabel {
 }
 
 type LabelRefs = RefObject<(HTMLDivElement | null)[]>;
-const HIDDEN = "translate(-9999px, -9999px)";
 
 export function PlaceLabelLayer({
   labels,
@@ -56,7 +56,7 @@ export function PlaceLabelLayer({
             refs.current[i] = el;
           }}
           className={cn("kb-yer absolute left-0 top-0", `kb-yer--${label.kind}`)}
-          style={{ transform: HIDDEN }}
+          style={{ visibility: "hidden" }}
         >
           {label.kind === "gizli" ? (
             <HiddenMark size="lg" />
@@ -95,7 +95,7 @@ export function PlaceLabelProjector({ labels, refs, terrain }: { labels: readonl
       const el = refs.current[i];
       if (!el) return;
       if (worldZoom < labels[i].minZoom) {
-        el.style.transform = HIDDEN;
+        placeOverlay(el, null, "alt");
         return;
       }
       scratch.copy(anchor).project(camera);
@@ -105,7 +105,7 @@ export function PlaceLabelProjector({ labels, refs, terrain }: { labels: readonl
       const raw = (scratch.x * 0.5 + 0.5) * size.width;
       const x = half * 2 + 16 < size.width ? Math.min(Math.max(raw, half + 8), size.width - half - 8) : raw;
       const y = (-scratch.y * 0.5 + 0.5) * size.height;
-      el.style.transform = visible ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)` : HIDDEN;
+      placeOverlay(el, visible ? { x, y } : null, "alt");
     });
   });
 

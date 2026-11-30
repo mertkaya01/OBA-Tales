@@ -12,6 +12,7 @@ import { ISLAND_IDS } from '../content/islands';
 import { ARRIVAL_ORDER, WELCOME_MODES, arrivalsInOrder } from '../content/story';
 import {
   ARCHETYPES,
+  ATTRIBUTE_IDS,
   BADGE_IDS,
   CLASS_ARCHETYPE,
   CLASS_IDS,
@@ -89,8 +90,17 @@ export const characterSchema = z
       raidsJoined: nonNegativeInt,
     }),
     updatedAt: isoDateTime,
+    // Elle verilen nitelikler: takipçide yönetim panelinden (1–99, aşağıda denetlenir), özel kahramanda kadrodan (tavanı aşar).
+    attributes: z
+      .object(Object.fromEntries(ATTRIBUTE_IDS.map((id) => [id, z.number().int().min(1)])) as Record<(typeof ATTRIBUTE_IDS)[number], z.ZodNumber>)
+      .optional(),
   })
   .superRefine((c, ctx) => {
+    if (c.roleType === 'follower' && c.attributes) {
+      for (const id of ATTRIBUTE_IDS) {
+        if (c.attributes[id] > 99) ctx.addIssue({ code: 'custom', path: ['attributes', id], message: 'Takipçinin nitelikleri en çok 99 olabilir' });
+      }
+    }
     if (!c.linkedPlatforms.includes(c.platform)) {
       ctx.addIssue({
         code: 'custom',

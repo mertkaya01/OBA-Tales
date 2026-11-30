@@ -3,7 +3,8 @@
  *
  * Takipçilerin ve kadronun nitelikleri sınıftan, nadirlikten ve kimlikten türetilir: herkes her açılışta aynı
  * değerleri görür, iki yoldaş neredeyse hiç aynı olmaz. Tavan 99'dur. Özel kahramanların nitelikleri elle
- * verilir (src/content/cast.ts → attributes); tavanı aşarlar ve yalnızca onlara ait bir nitelikleri vardır.
+ * verilir (src/content/cast.ts → attributes); tavanı aşarlar ve yalnızca onlara ait bir nitelikleri vardır. Takipçinin
+ * nitelikleri yönetim panelinden elle de verilebilir (Character.attributes, 1–99); yoksa hesaplanır.
  */
 import { hashString } from "./random";
 import { rarityRank } from "./rules";
@@ -40,12 +41,18 @@ export interface AttributeSheet {
 }
 
 const hasHeroAttributes = (c: Character): c is CastMember & { attributes: HeroAttributes } =>
-  "attributes" in c && (c as CastMember).attributes !== undefined;
+  c.attributes !== undefined && "special" in c.attributes;
 
 export function attributesOf(c: Character): AttributeSheet {
   if (hasHeroAttributes(c)) {
     const { special, ...values } = c.attributes;
     return { values, special, heroic: true };
+  }
+  // Yönetim panelinden elle verilmişse (takipçi): tavanın içinde, olduğu gibi.
+  if (c.attributes) {
+    const given = c.attributes;
+    const values = Object.fromEntries(ATTRIBUTE_IDS.map((id) => [id, Math.max(1, Math.min(ATTRIBUTE_CAP, Math.round(given[id])))])) as CharacterAttributes;
+    return { values, special: null, heroic: false };
   }
   const base = CLASS_BASE[c.class.id];
   const bonus = rarityRank(c.rarity) * RARITY_STEP + (c.roleType === "follower" ? 0 : CAST_BONUS);

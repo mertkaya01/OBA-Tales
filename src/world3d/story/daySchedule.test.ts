@@ -5,7 +5,8 @@ import { getTerrain } from "../../game/terrainCache";
 import { isWet, sampleTerrain } from "../../game/terrain";
 import { createVisibility, isHiddenAt } from "../../game/visibility";
 import { pointInPolygon } from "../../lib/geometry";
-import { dayPlan, poseAt, segmentAt, SLEEP_AT, WAKE_AT, type Activity } from "./daySchedule";
+import { SKILLS } from "./combat";
+import { dayPlan, DRILLS, poseAt, segmentAt, SLEEP_AT, WAKE_AT, type Activity } from "./daySchedule";
 import { kutadaSites } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
 
@@ -19,6 +20,36 @@ const solo = dayPlan(sites, ["mhellingtr"], DAY);
 const day1 = createVisibility(["kutada"], []);
 
 describe("gün düzeni", () => {
+  it("akşamüstü egetunce ve BinTaş talim meydanında ısınır, yeteneklerini sırayla kuklalara dener", () => {
+    const field = sites.training;
+    expect(field).not.toBeNull();
+    for (const id of ["egetunce", "bintas"] as const) {
+      const tl = full.timelines.get(id)!;
+      const drills = tl.filter((seg) => seg.kind === "stay" && seg.drill);
+      expect(drills.length, id).toBeGreaterThan(4);
+      for (const seg of drills) {
+        if (seg.kind !== "stay" || !seg.drill) continue;
+        expect(DRILLS[id]).toContain(seg.drill);
+        expect(Math.hypot(seg.at.x - field!.stands[id].at.x, seg.at.y - field!.stands[id].at.y)).toBeLessThan(0.01);
+        expect(seg.t1 - seg.t0).toBeCloseTo(SKILLS[seg.drill].length);
+        // Bir sonraki deneme, öncekinin efektleri sönmeden başlamaz.
+        const next = tl.find((x) => x.t0 > seg.t0 && x.kind === "stay" && x.drill);
+        if (next) expect(next.t0 - seg.t0).toBeGreaterThanOrEqual(SKILLS[seg.drill].fxEnd);
+      }
+      expect(tl.some((seg) => seg.clip === "isinma"), id).toBe(true);
+      // Ateş başına zamanında döner.
+      expect(poseAt(tl, at(19, 15)).activity).toBe("ates");
+    }
+  });
+
+  it("ateş başında kendi uğraşları: egetunce kılıç bakımı, mhellingtr gece yıldız gözlemi, BinTaş alev dansı", () => {
+    const clips = (id: ArrivalHeroId) => new Set(full.timelines.get(id)!.map((s) => s.clip));
+    expect(clips("egetunce").has("bileme")).toBe(true);
+    expect(clips("mhellingtr").has("gozlem")).toBe(true);
+    expect(clips("bintas").has("alev-dansi")).toBe(true);
+    for (const seg of full.timelines.get("mhellingtr")!) if (seg.clip === "gozlem") expect(seg.t0 >= at(21) || seg.t0 < at(4)).toBe(true);
+  });
+
   it("gelen her kahramanın bir günü var; gelmeyenin yok", () => {
     expect([...full.timelines.keys()].sort()).toEqual([...ALL].sort());
     expect([...solo.timelines.keys()]).toEqual(["mhellingtr"]);

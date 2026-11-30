@@ -18,9 +18,11 @@ import { useGameData } from "../data/useGameData";
 import { getPaintedTerrain } from "../game/terrainCache";
 import { PAINT_TEXEL } from "../game/terrainPaint";
 import { visibleBounds } from "../game/visibility";
+import { ATTRIBUTE_INFO, attributesOf } from "../lib/attributes";
 import { cn } from "../lib/cn";
 import { formatNumber } from "../lib/text";
-import { BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type BadgeId, type Character, type Coordinates, type Platform, type Rarity, type SocialLinks } from "../types";
+import { JOB_LABEL, nextJob, yoldasJob } from "../lib/yoldasJobs";
+import { ATTRIBUTE_IDS, BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type AttributeId, type BadgeId, type Character, type Coordinates, type Platform, type Rarity, type SocialLinks } from "../types";
 import { api } from "./adminApi";
 
 interface FollowerSummary {
@@ -200,6 +202,8 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
   const [original, setOriginal] = useState<Character | null>(null);
   const [form, setForm] = useState<{ displayName: string; title: string; platform: Platform; linked: Platform[]; rarity: Rarity; points: string; badges: BadgeId[] } | null>(null);
   const [home, setHome] = useState<Home | null>(null);
+  // Nitelikler: elle verilmişse kutular açık; değilse sınıftan ve nadirlikten hesaplanan değer gösterilir.
+  const [attrs, setAttrs] = useState<{ manual: boolean; values: Record<AttributeId, string> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -211,13 +215,15 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
         setOriginal(c);
         setForm({ displayName: c.displayName, title: c.title, platform: c.platform, linked: c.linkedPlatforms, rarity: c.rarity, points: String(c.points), badges: c.badges });
         setHome(null);
+        const shown = attributesOf(c).values;
+        setAttrs({ manual: !!c.attributes, values: Object.fromEntries(ATTRIBUTE_IDS.map((a) => [a, String(shown[a])])) as Record<AttributeId, string> });
         setConfirmDelete(false);
       })
       .catch((e: Error) => setError(e.message));
   }, [id]);
   useEffect(load, [load]);
 
-  if (!form || !original) return <p className="text-sm text-buz-300">{error ?? "Yükleniyor…"}</p>;
+  if (!form || !original || !attrs) return <p className="text-sm text-buz-300">{error ?? "Yükleniyor…"}</p>;
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm({ ...form, [k]: v });
 
   const save = async () => {
@@ -231,6 +237,10 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
     if (form.rarity !== original.rarity) patch.rarity = form.rarity;
     if (form.points !== String(original.points)) patch.points = Number(form.points);
     if (form.badges.join() !== original.badges.join()) patch.badges = form.badges;
+    if (attrs.manual) {
+      const values = Object.fromEntries(ATTRIBUTE_IDS.map((a) => [a, Number(attrs.values[a])]));
+      if (!original.attributes || ATTRIBUTE_IDS.some((a) => original.attributes?.[a] !== values[a])) patch.attributes = values;
+    } else if (original.attributes) patch.attributes = null;
     if (home) {
       if (home.kind === "nokta" && !Number.isFinite(home.x)) return setError("Küçük haritada bir yere tıkla.");
       patch.home = home;
@@ -317,6 +327,34 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
           <input className={input} type="number" min={0} step={1} value={form.points} onChange={(e) => set("points", e.target.value)} />
         </Field>
       </div>
+
+      <Field title="Nitelikler" hint="Kapalıyken sınıftan ve nadirlikten hesaplanır. Açınca her biri 1–99; işine yansır (Güç ağacı çabuk devirir, Çeviklik hızlı yürür, Dayanıklılık az dinlenir).">
+        <label className="mb-2 flex items-center gap-2 text-sm text-buz-200">
+          <input type="checkbox" checked={attrs.manual} onChange={(e) => setAttrs({ ...attrs, manual: e.target.checked })} />
+          Elle ver
+        </label>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {ATTRIBUTE_IDS.map((a) => (
+            <label key={a} className="text-xs text-buz-300">
+              {ATTRIBUTE_INFO[a].label}
+              <input
+                className={input}
+                type="number"
+                min={1}
+                max={99}
+                step={1}
+                disabled={!attrs.manual}
+                value={attrs.values[a]}
+                onChange={(e) => setAttrs({ ...attrs, values: { ...attrs.values, [a]: e.target.value } })}
+              />
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-buz-400">
+          Obadaki işi: {JOB_LABEL[yoldasJob({ class: original.class, rarity: form.rarity })]}
+          {nextJob({ class: original.class, rarity: form.rarity }) && ` · bir kademe yükselince: ${JOB_LABEL[nextJob({ class: original.class, rarity: form.rarity })!]}`}
+        </p>
+      </Field>
 
       <Field title="Rozetler">
         <div className="flex flex-wrap gap-2">

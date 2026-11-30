@@ -7,6 +7,7 @@
  *   · Balta eldeyken kahramanın kendi silahı (egetunce'nin kılıcı, mhellingtr'nin yayı) görünmez.
  */
 import {
+  Box3,
   BoxGeometry,
   BufferGeometry,
   CylinderGeometry,
@@ -20,8 +21,10 @@ import {
   Vector3,
   type Material,
   type Object3D,
+  type SkinnedMesh,
 } from "three";
 import type { ArrivalHeroId } from "../../content/story";
+import { backBowMatrix, FINGER_REACH, GRIP_REACH, stringEnds, type BowPoints } from "./bowDraw";
 import type { Carry } from "./daySchedule";
 
 export interface HeroPropSet {
@@ -31,7 +34,17 @@ export interface HeroPropSet {
   weapon: Object3D[];
   /** Odun taşırken gizlenen parçalar (mhellingtr'nin yayı omzuna takılmasın). */
   hideWhileCarrying: Object3D[];
+  /** Okçu: sırttaki yay (okçuluk kliplerinin dışında görünür), yayın düz kirişi ve elde ok için noktalar. */
+  bow: HeroBow | null;
   dispose: () => void;
+}
+
+/** Yay ve çeken elin noktaları, kemiklerin kendi uzayında (her karede dünyaya çevrilir). */
+export interface HeroBow extends BowPoints {
+  handL: Object3D;
+  handR: Object3D;
+  back: Object3D[];
+  string: Object3D[];
 }
 
 /** İskelet türüne göre eşyaların duruş pozundaki yeri (model birimi; ayak tabanı y = 0, yüz +z). */
@@ -70,6 +83,67 @@ function build(geometries: BufferGeometry[], materials: Material[], parts: [Buff
     if (!materials.includes(material)) materials.push(material);
   }
   return group;
+}
+
+/**
+ * Okçu kahramanın yayı: sırta çapraz asılı kopyası (göğüs kemiğine bağlı, düz ağ) ve elde ok için noktalar.
+ * Duruş pozunda kurulur: silah ağlarının köşeleri model uzayına (bağlama matrisiyle) çevrilir.
+ */
+function heroBow(root: Object3D, chest: Object3D | null, weapon: Object3D[], geometries: BufferGeometry[]): HeroBow | null {
+  const handL = boneOf(root, "hand.L");
+  const handR = boneOf(root, "hand.R");
+  if (!handL || !handR || !chest || weapon.length === 0) return null;
+  const meshes = weapon.filter((o): o is SkinnedMesh => (o as SkinnedMesh).isSkinnedMesh === true);
+  const box = new Box3();
+  const v = new Vector3();
+  for (const mesh of meshes) {
+    const pos = mesh.geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix));
+  }
+  if (box.isEmpty()) return null;
+  const toBack = backBowMatrix(box.getCenter(new Vector3()));
+  const back: Object3D[] = [];
+  for (const mesh of meshes) {
+    const geometry = mesh.geometry.clone();
+    geometry.deleteAttribute("skinIndex");
+    geometry.deleteAttribute("skinWeight");
+    geometry.applyMatrix4(mesh.bindMatrix).applyMatrix4(toBack);
+    geometries.push(geometry);
+    const copy = new Mesh(geometry, mesh.material);
+    copy.castShadow = mesh.castShadow;
+    attach(chest, copy, new Vector3(), new Quaternion());
+    copy.visible = false;
+    back.push(copy);
+  }
+  // Kirişin uçları (model uzayında en üst ve en alt köşe), yay elinin kavrayışı, çeken elin parmakları.
+  const string = meshes.filter((m) => typeof m.userData.oba === "string" && m.userData.oba.startsWith("silah-kiris"));
+  const positions: number[] = [];
+  const toModel = new Matrix4();
+  for (const mesh of string) {
+    const pos = mesh.geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) positions.push(...v.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix).toArray());
+  }
+  const along = (bone: Object3D, reach: number) => {
+    const dir = new Vector3().setFromMatrixColumn(bone.matrixWorld, 1).normalize();
+    if (dir.y > -0.5) dir.set(0, -1, 0);
+    return { point: new Vector3().setFromMatrixPosition(bone.matrixWorld).addScaledVector(dir, reach), dir };
+  };
+  const grip = along(handL, GRIP_REACH).point;
+  const fingers = along(handR, FINGER_REACH);
+  const ends = stringEnds(positions, toModel) ?? { top: grip.clone().add(new Vector3(0, 1.2, 0)), bottom: grip.clone().add(new Vector3(0, -1.2, 0)) };
+  const invL = handL.matrixWorld.clone().invert();
+  const invR = handR.matrixWorld.clone().invert();
+  return {
+    handL,
+    handR,
+    back,
+    string,
+    top: ends.top.applyMatrix4(invL),
+    bottom: ends.bottom.applyMatrix4(invL),
+    grip: grip.applyMatrix4(invL),
+    nock: fingers.point.applyMatrix4(invR),
+    finger: fingers.dir.transformDirection(invR),
+  };
 }
 
 export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSet {
@@ -160,12 +234,15 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
     if ((o as Mesh).isMesh && typeof o.userData.oba === "string" && o.userData.oba.startsWith("silah")) weapon.push(o);
   });
 
+  const bow = hero === "mhellingtr" ? heroBow(root, chest, weapon, geometries) : null;
+
   for (const o of [axe, woodBundle, jug, basket, catchSlot]) if (o) o.visible = false;
   return {
     axe,
     carry: { odun: woodBundle, testi: jug, sepet: basket, av: catchSlot },
     weapon,
     hideWhileCarrying: hero === "mhellingtr" ? weapon : [],
+    bow,
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

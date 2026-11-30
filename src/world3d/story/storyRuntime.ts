@@ -43,7 +43,7 @@ let performanceCount = 0;
 
 /** Yeni bir gösteri kaydı (yeri ve yönü kahramanın ilk karesinde belirlenir). */
 export function newPerformance(hero: ArrivalHeroId, skill: SkillId, start: number): Performance {
-  return { id: ++performanceCount, hero, skill, start, anchor: null, hands: { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } }, run: null, blink: null, blinkBack: false, lead: 0, back: CATCH_UP };
+  return { id: ++performanceCount, hero, skill, start, anchor: null, hands: { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } }, run: null, blink: null, blinkBack: false, drill: null, lead: 0, back: CATCH_UP };
 }
 
 /**

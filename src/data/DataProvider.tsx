@@ -15,13 +15,15 @@ interface DataProviderProps {
   children: ReactNode;
   /** Varsayılan roster yerine başka bir dosya (ör. ?stres ile performans verisi). */
   rosterUrl?: string;
+  /** Geliştirmede eklenecek deneme yoldaşı sayısı (?yoldas=N). */
+  devFollowers?: number;
   /** Yüklenirken gösterilecek içerik. */
   loading?: ReactNode;
   /** Hata ekranı. */
   renderError?: (error: Error, retry: () => void) => ReactNode;
 }
 
-export function DataProvider({ children, rosterUrl, loading, renderError }: DataProviderProps) {
+export function DataProvider({ children, rosterUrl, devFollowers = 0, loading, renderError }: DataProviderProps) {
   const [state, setState] = useState<GameDataState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -30,7 +32,7 @@ export function DataProvider({ children, rosterUrl, loading, renderError }: Data
     // Veriler gelince arazi de arka planda hazırlanır; ikisi bitince harita açılır. Açılan görünümün boyası
     // (3D dünya ya da 2D harita) arazinin yanında gelir, öbürü ardından arka planda boyanır.
     const first = useAppStore.getState().view === "dunya" && detectWebGL() ? "dunya" : "harita";
-    loadGameData({ rosterUrl })
+    loadGameData({ rosterUrl, devFollowers })
       .then((data) => prepareTerrain(data.world.seed, first).then(() => data))
       .then(
       (data) => {
@@ -43,7 +45,7 @@ export function DataProvider({ children, rosterUrl, loading, renderError }: Data
     return () => {
       active = false;
     };
-  }, [rosterUrl, attempt]);
+  }, [rosterUrl, devFollowers, attempt]);
 
   const reload = useCallback(() => {
     clearDataCache();

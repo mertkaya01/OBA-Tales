@@ -43,13 +43,14 @@ import type { CharacterPlacement } from "../living/placement";
 import { groundY } from "../worldScale";
 import { ANIMALS, type AnimalKind } from "./animals";
 import { frozenCatch, type AnimalModel } from "./animalModel";
+import { BOW_IN_HAND, BowFx, bowPhase } from "./bowDraw";
 import { BLINK, BLINK_FROM, blinkLead, CATCH_UP, chooseStage, performanceFrame, SKILLS, trainingStand, type PerformanceFrame } from "./combat";
 import { poseAt, type DayPlan, type HeroProps, type SchedulePose } from "./daySchedule";
 import { dressHero, KEY_OFFSET, ONE_SHOT_CLIPS, type HeroClip, type HeroModel } from "./heroModel";
 import { attachHeroProps, type HeroPropSet } from "./heroProps";
 import type { KutadaSites } from "./kutadaSites";
 import { reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
-import type { StoryRuntime } from "./storyRuntime";
+import { newPerformance, type StoryRuntime } from "./storyRuntime";
 import { RUN_CLIP_SPEED } from "./heroMotion";
 import { SwordTrail } from "./swordTrail";
 import { findWalk, isWalkable } from "./walkGrid";
@@ -78,6 +79,9 @@ const RUN_SPEED = RUN_CLIP_SPEED * CHARACTER_SIZE * 0.95;
 const sprint = (distance: number) => Math.min(RUN_SPEED * 2, Math.max(RUN_SPEED, distance / 5));
 const SWORD_BASE = new Vector3();
 const SWORD_TIP = new Vector3();
+
+/** Oturarak oynanan klipler: seslenince kalkmadan döner. */
+const SEATED: ReadonlySet<HeroClip> = new Set(["otur", "sohbet", "bileme", "gozlem"]);
 
 /** Gösteride elde eşya yok: kahramanın kendi silahı görünür. */
 const BARE: HeroProps = { axe: false, carry: null };
@@ -210,6 +214,10 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
   const aura = useRef<Mesh>(null);
   const rig = useMemo(() => buildRig(model, character, hero), [model, character, hero]);
   useEffect(() => rig.dispose, [rig]);
+  // Okçu kahramanın elindeki ok ve gerilen kiriş (dünya uzayında).
+  const fx = useMemo(() => new BowFx(2), []);
+  useEffect(() => () => fx.dispose(), [fx]);
+  const fxPoints = useMemo(() => ({ nock: new Vector3(), a: new Vector3(), dir: new Vector3() }), []);
 
   const auraMaterial = useMemo(
     () =>
@@ -252,6 +260,19 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     if (!timeline) return;
     const pose = (live.current = poseAt(timeline, story.seconds, live.current ?? undefined));
 
+    // Talim saati (gün düzeni): şeridinde sıradaki yeteneği dener. Gösteri günün saatine bağlı kurulur, herkes aynı anı
+    // görür; çekmeceden ya da stüdyodan gelen bir gösteri sürerken ona dokunulmaz.
+    const current = story.performances.get(hero);
+    if (pose.drill && sites.training && (!current || current.drill !== null)) {
+      const start = t - (story.seconds - pose.drillStart);
+      if (current && current.drill === pose.drillStart) current.start = start;
+      else {
+        const drill = newPerformance(hero, pose.drill, start);
+        drill.drill = pose.drillStart;
+        story.performances.set(hero, drill);
+      }
+    }
+
     // Gösteri sürerken seslenme beklemez (gösteri tepkiyi keser).
     const perf = story.performances.get(hero);
     if (perf) story.calls.delete(hero);
@@ -265,7 +286,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       s.reaction = {
         start: t,
         asleep,
-        sitting: !asleep && (pose.clip === "otur" || pose.clip === "sohbet"),
+        sitting: !asleep && SEATED.has(pose.clip),
         anchor: s.placed ? { x: s.x, z: s.z, yaw: s.yaw } : { x: pose.x, z: pose.z, yaw: pose.yaw },
         door: home.door,
         front: home.front,
@@ -490,7 +511,30 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       if (prop) prop.visible = props.carry === key;
     }
     const hideWeapon = props.axe || ((props.carry === "odun" || props.carry === "av") && hideWhileCarrying.length > 0);
-    for (const w of weapon) w.visible = !hideWeapon;
+    const bow = rig.props.bow;
+    // Okçu: yay yalnızca okçuluk kliplerinde elde, öbür vakit sırtta (omzunda yük varken sırtta da görünmez).
+    const inHand = !hideWeapon && (!bow || BOW_IN_HAND.has(clip));
+    for (const w of weapon) w.visible = inHand;
+    fx.begin();
+    if (bow) {
+      const shouldered = props.carry === "odun" || props.carry === "av";
+      for (const b of bow.back) b.visible = !inHand && !shouldered && !hidden;
+      const phase = inHand ? bowPhase(clip, s.clipTime, oneShot ? null : (rig.lengths.get(clip) ?? null)) : { arrow: false, drawn: false };
+      for (const w of bow.string) w.visible = inHand && !phase.drawn;
+      if (phase.arrow && !hidden) {
+        bow.handL.updateWorldMatrix(true, false);
+        bow.handR.updateWorldMatrix(true, false);
+        const scale = placement.scale;
+        const nock = fxPoints.nock.copy(bow.nock).applyMatrix4(bow.handR.matrixWorld);
+        if (phase.drawn) {
+          fx.string(fxPoints.a.copy(bow.top).applyMatrix4(bow.handL.matrixWorld), nock, scale);
+          fx.string(fxPoints.a.copy(bow.bottom).applyMatrix4(bow.handL.matrixWorld), nock, scale);
+          const dir = fxPoints.dir.copy(bow.grip).applyMatrix4(bow.handL.matrixWorld).sub(nock).normalize();
+          fx.arrow(fxPoints.a.copy(nock).addScaledVector(dir, -0.06 * scale), dir, scale);
+        } else fx.arrow(nock, fxPoints.dir.copy(bow.finger).transformDirection(bow.handR.matrixWorld), scale);
+      }
+    }
+    fx.end();
     // Sırtlanan av: günün avının donmuş bir kopyası omuzlarda (bacakları iki yana sarkar).
     const slot = carry.av;
     const kill = props.carry === "av" ? world.plan().kill : null;
@@ -560,6 +604,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     <>
       {rig.trail && <mesh geometry={rig.trail.ribbon.geometry} material={rig.trail.material} frustumCulled={false} raycast={() => null} />}
       {rig.trail && <mesh geometry={rig.trail.ribbon.geometry} material={rig.trail.glow} frustumCulled={false} raycast={() => null} />}
+      {rig.props.bow && <primitive object={fx.group} />}
     <group ref={outer}>
       <group scale={placement.scale}>
         <group ref={body}>

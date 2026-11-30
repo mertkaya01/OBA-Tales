@@ -6,8 +6,10 @@
  *   · Tavşanların her birinin çayırda kendi köşesi var: zıplayarak gezer, kemirir, kulak kabartır.
  *   · Kuşlar sürüyle konar (çayıra ya da meyve çalılarına), gagalar, birlikte kalkıp başka yere uçar; akşam uzaklara
  *     gider, sabah geri gelir.
- *   · Av olayları zamana yazılır: ıskalanan ok hayvanı kaçırır; isabet eden ok onu yere yığar, avcı sırtlayınca
- *     çayırdan kalkar. Ertesi gün yeniden doğar.
+ *   · Av olayları zamana yazılır (huntScenes.ts): avcı yaklaşınca geyik başını kaldırıp ürker, tavşan dikilir;
+ *     ıskalanan ok hayvanı kaçırır (tavşan zikzak çizer, kuşlar birden havalanır); isabet eden okla geyik birkaç
+ *     sıçrayış koşup sendeleyerek yığılır, tavşan takla atar, kuş takla atarak düşer; avcı sırtlayınca çayırdan
+ *     kalkar. Ertesi gün yeniden doğar.
  *
  * Gün kısa bölümlerden oluşur (geyikte 10, tavşanda 5 dakika; kuşta her konak bir bölüm). Her bölüm sabit bir
  * başlangıç ve bitiş noktası arasında kendi tohumuyla kurulur: o anın duruşu için yalnızca o bölüm hesaplanır,
@@ -40,9 +42,9 @@ export const ANIMALS: Readonly<Record<AnimalKind, AnimalSpec>> = {
   geyik: {
     count: 4,
     scale: 1.15,
-    lengths: { dur: 3.2, otla: 2.4, yuru: 1.2, kos: 0.55, yigil: 2.2 },
-    // Yürüyüş: bacak ≈ 2,8, ±20°, adım 0,6 sn → 3,2; dörtnala ≈ 13.
-    strides: { yuru: 3.2, kos: 13 },
+    lengths: { dur: 3.2, otla: 2.4, yuru: 1.2, kos: 0.55, irkil: 2.4, sicra: 0.7, yigil: 2.4 },
+    // Yürüyüş: bacak ≈ 2,8, ±20°, adım 0,6 sn → 3,2; dörtnala ≈ 13; sıçrayışla ≈ 9.
+    strides: { yuru: 3.2, kos: 13, sicra: 9 },
     move: "yuru",
     flee: "kos",
     idle: "dur",
@@ -51,7 +53,7 @@ export const ANIMALS: Readonly<Record<AnimalKind, AnimalSpec>> = {
   tavsan: {
     count: 5,
     scale: 1.25,
-    lengths: { bekle: 2.0, kemir: 1.6, zipla: 0.5, kac: 0.32, yigil: 1.8 },
+    lengths: { bekle: 2.0, kemir: 1.6, zipla: 0.5, kac: 0.32, dik: 2.0, yigil: 1.8 },
     strides: { zipla: 2.0, kac: 5.0 },
     move: "zipla",
     flee: "kac",
@@ -61,7 +63,7 @@ export const ANIMALS: Readonly<Record<AnimalKind, AnimalSpec>> = {
   kus: {
     count: 7,
     scale: 1.6,
-    lengths: { dur: 1.8, gagala: 0.7, kanat: 0.3, suzul: 1.8, yigil: 1.4 },
+    lengths: { dur: 1.8, gagala: 0.7, kanat: 0.3, suzul: 1.8, havalan: 0.5, dus: 0.8, yigil: 1.4 },
     strides: {},
     move: "kanat",
     flee: "kanat",
@@ -108,7 +110,23 @@ export interface AnimalHidden extends Base {
 }
 export type AnimalSegment = AnimalStay | AnimalMove | AnimalHidden;
 
-export type AnimalEvent = { type: "flee"; at: number; from: Coordinates } | { type: "kill"; at: number; pickup: number };
+export type AnimalEvent =
+  /** Kaçış (zigzag: tavşan sağa sola kırarak kaçar). */
+  | { type: "flee"; at: number; from: Coordinates; zigzag?: boolean }
+  /** Sezip ürkme: geyik başını kaldırır, tavşan dikilir (yerinde durur). */
+  | { type: "alert"; at: number; until: number }
+  /** İsabet: run varsa vurulduğu yerden oraya koşup yığılır; fall varsa havadan oraya düşer. */
+  | {
+      type: "kill";
+      at: number;
+      pickup: number;
+      run?: { to: Coordinates; until: number };
+      fall?: { from: Coordinates; height: number; to: Coordinates; until: number };
+      /** Akşamüstü yerine yenisi ormandan çayıra gelir (geyik ve tavşan; kuşlar ertesi sabah sürüyle döner). */
+      returns?: number;
+    };
+type FleeEvent = Extract<AnimalEvent, { type: "flee" }>;
+type KillEvent = Extract<AnimalEvent, { type: "kill" }>;
 
 export interface AnimalPose {
   x: number;
@@ -196,7 +214,7 @@ class EpisodeBuilder {
   readonly sites: KutadaSites;
   readonly end: number;
   private readonly rng: Rng;
-  private readonly flees: { at: number; from: Coordinates }[];
+  private readonly flees: FleeEvent[];
   private next = 0;
 
   constructor(spec: AnimalSpec, sites: KutadaSites, t0: number, end: number, start: Coordinates, yaw: number, events: readonly AnimalEvent[], rng: Rng) {
@@ -208,7 +226,7 @@ class EpisodeBuilder {
     this.home = start;
     this.yaw = yaw;
     this.rng = rng;
-    this.flees = events.filter((e): e is { type: "flee"; at: number; from: Coordinates } => e.type === "flee" && e.at >= t0 && e.at < end).sort((a, b) => a.at - b.at);
+    this.flees = events.filter((e): e is FleeEvent => e.type === "flee" && e.at >= t0 && e.at < end).sort((a, b) => a.at - b.at);
   }
 
   private pending(until: number) {
@@ -267,7 +285,7 @@ class EpisodeBuilder {
     }
   }
 
-  private flee(event: { at: number; from: Coordinates }): void {
+  private flee(event: FleeEvent): void {
     this.next++;
     const { center } = this.sites.meadow;
     let dx = this.pos.x - event.from.x;
@@ -277,13 +295,31 @@ class EpisodeBuilder {
     dz /= len;
     let to = { x: this.pos.x + dx * this.spec.fleeDistance, y: this.pos.y + dz * this.spec.fleeDistance };
     const bird = this.spec === ANIMALS.kus;
-    const limit = bird ? INNER * 2.2 : INNER + 6;
-    const d = Math.hypot(to.x - center.x, to.y - center.y);
-    if (d > limit) to = { x: center.x + ((to.x - center.x) / d) * limit, y: center.y + ((to.y - center.y) / d) * limit };
+    // Dört ayaklılar çayırdan çıkmaz; kuşlar avcıdan uzağa uçar (çalılara konmuşken de), sonra konağına döner.
+    if (!bird) {
+      const limit = INNER + 6;
+      const d = Math.hypot(to.x - center.x, to.y - center.y);
+      if (d > limit) to = { x: center.x + ((to.x - center.x) / d) * limit, y: center.y + ((to.y - center.y) / d) * limit };
+    }
     if (bird) {
-      this.move(to, "kanat", 0, 5, 9);
+      // Birden havalanır (ilk metreler dik ve telaşlı), sonra kanat çırparak uzaklaşır.
+      const burst = { x: this.pos.x + dx * 2.2, y: this.pos.y + dz * 2.2 };
+      this.move(burst, "havalan", 2.6, 0, 5);
+      this.move(to, "kanat", 0, 4, 9);
       this.stay(between(this.rng, 4, 8), "dur", yawTo(to, event.from));
       this.move(this.home, "kanat", 0, 3, 7);
+    } else if (event.zigzag) {
+      // Tavşan sağa sola kırarak kaçar.
+      const legs = 4;
+      const base = Math.atan2(dz, dx);
+      for (let k = 1; k <= legs; k++) {
+        const a = base + (k % 2 ? 0.75 : -0.75);
+        let q = { x: this.pos.x + Math.cos(a) * (this.spec.fleeDistance / legs), y: this.pos.y + Math.sin(a) * (this.spec.fleeDistance / legs) };
+        if (Math.hypot(q.x - center.x, q.y - center.y) > INNER + 6 || !isWalkable(this.sites.grid, q)) q = { x: this.pos.x + dx * 3, y: this.pos.y + dz * 3 };
+        if (!isWalkable(this.sites.grid, q)) break;
+        this.move(q, this.spec.flee);
+      }
+      this.stay(between(this.rng, 4, 8), this.spec.idle, yawTo(this.pos, event.from));
     } else {
       if (!isWalkable(this.sites.grid, to)) to = meadowPoint(this.sites, this.rng, center, INNER);
       this.move(to, this.spec.flee);
@@ -507,23 +543,112 @@ function episodeSegments(sites: KutadaSites, day: number, kind: AnimalKind, inde
 }
 
 /** Hayvanın verilen andaki duruşu. events: günün av olayları (yalnızca avlanan hayvan için). */
+/** Vurulunca koşma (geyik sıçrayarak, tavşan takla atarak) ve düşme (kuş takla atarak) klibi. */
+const RUN_CLIP: Readonly<Record<AnimalKind, string>> = { geyik: "sicra", tavsan: "kac", kus: "dus" };
+/** Sezince oynayan klip (kuş sezince zaten havalanır). */
+const ALERT_CLIP: Readonly<Record<AnimalKind, string | null>> = { geyik: "irkil", tavsan: "dik", kus: null };
+
+/** Avlanan geyik ve tavşanın yerine yenisinin çayıra geldiği an (av vaktinden sonra, birbirinin ardından). */
+export const returnTime = (kind: AnimalKind, index: number) => at(18, 40) + index * 50 + (kind === "tavsan" ? 25 : 0);
+/** Yenisi ormandan çayıra bu kadar saniyede yürüyerek gelir. */
+const ENTER_SECONDS = 24;
+
+/** Av olaylarındaki isabete dönüş anını yazar (kuş hariç). */
+export function markReturn(events: AnimalEvent[], kind: AnimalKind, index: number): void {
+  if (kind === "kus") return;
+  for (const e of events) if (e.type === "kill" && e.returns === undefined) e.returns = Math.max(returnTime(kind, index), e.pickup + 600);
+}
+
 export function animalPose(sites: KutadaSites, day: number, kind: AnimalKind, index: number, seconds: number, events: readonly AnimalEvent[] = [], cache?: EpisodeCache, out?: AnimalPose): AnimalPose {
   const pose = out ?? { x: 0, h: 0, z: 0, yaw: 0, clip: "dur", clipTime: 0, hidden: false, dead: false, moving: false };
-  const kill = events.find((e): e is { type: "kill"; at: number; pickup: number } => e.type === "kill");
+  const kill = events.find((e): e is KillEvent => e.type === "kill");
+  if (kill && kill.returns !== undefined && seconds >= kill.returns) {
+    // Yenisi: ormandan (çayırın dışından) yürüyerek gelir, sonra günün geri kalanını sürüsüyle yaşar.
+    const arrive = kill.returns + ENTER_SECONDS;
+    const later = events.filter((e) => e.type === "flee" && e.at >= arrive);
+    poseFromSegment(segmentIn(episodeSegments(sites, day, kind, index, Math.max(seconds, arrive), later, cache), Math.max(seconds, arrive)), Math.max(seconds, arrive), pose);
+    if (seconds < arrive) {
+      const { center } = sites.meadow;
+      const dx = pose.x - center.x;
+      const dz = pose.z - center.y;
+      const len = Math.hypot(dx, dz) || 1;
+      const from = { x: center.x + (dx / len) * (INNER + 16), y: center.y + (dz / len) * (INNER + 16) };
+      const u = (seconds - kill.returns) / ENTER_SECONDS;
+      const total = Math.hypot(pose.x - from.x, pose.z - from.y);
+      const spec = ANIMALS[kind];
+      pose.yaw = yawTo(from, { x: pose.x, y: pose.z });
+      pose.x = from.x + (pose.x - from.x) * u;
+      pose.z = from.y + (pose.z - from.y) * u;
+      pose.h = 0;
+      pose.moving = true;
+      pose.hidden = false;
+      pose.dead = false;
+      pose.clip = spec.move;
+      pose.clipTime = (u * total) / Math.max(0.1, (spec.strides[spec.move] ?? 1) * spec.scale);
+    }
+    return pose;
+  }
   if (kill && seconds >= kill.at) {
-    // Okun saplandığı yerde yığılır; sırtlanınca çayırdan kalkar.
     const before = Math.max(0, kill.at - 1e-3);
     poseFromSegment(segmentIn(episodeSegments(sites, day, kind, index, before, events, cache), before), before, pose);
+    pose.hidden = seconds >= kill.pickup;
+    const run = kill.run;
+    const fall = kill.fall;
+    if (run && seconds < run.until) {
+      // Vurulduğu yerden birkaç sıçrayış (tavşanda bir takla) koşar.
+      const u = (seconds - kill.at) / Math.max(1e-3, run.until - kill.at);
+      const from = { x: pose.x, y: pose.z };
+      pose.yaw = yawTo(from, run.to);
+      pose.x = from.x + (run.to.x - from.x) * u;
+      pose.z = from.y + (run.to.y - from.y) * u;
+      pose.h = 0;
+      pose.moving = true;
+      pose.dead = false;
+      pose.clip = RUN_CLIP[kind];
+      pose.clipTime = seconds - kill.at;
+      return pose;
+    }
+    if (fall && seconds < fall.until) {
+      // Havadan takla atarak düşer (yerçekimiyle hızlanır).
+      const u = (seconds - kill.at) / Math.max(1e-3, fall.until - kill.at);
+      pose.x = fall.from.x + (fall.to.x - fall.from.x) * u;
+      pose.z = fall.from.y + (fall.to.y - fall.from.y) * u;
+      pose.h = fall.height * (1 - u * u);
+      pose.moving = true;
+      pose.dead = false;
+      pose.clip = RUN_CLIP[kind];
+      pose.clipTime = seconds - kill.at;
+      return pose;
+    }
+    // Yığıldığı yerde yatar; sırtlanınca çayırdan kalkar.
+    const rest = run?.to ?? fall?.to;
+    const since = run ? run.until : fall ? fall.until : kill.at;
+    if (rest) {
+      if (run) pose.yaw = yawTo({ x: pose.x, y: pose.z }, rest);
+      pose.x = rest.x;
+      pose.z = rest.y;
+    }
     pose.h = 0;
     pose.moving = false;
     pose.dead = seconds < kill.pickup;
-    pose.hidden = seconds >= kill.pickup;
     pose.clip = ANIMAL_ONE_SHOT;
-    pose.clipTime = seconds - kill.at;
+    pose.clipTime = seconds - since;
     return pose;
   }
   const segments = episodeSegments(sites, day, kind, index, seconds, events, cache);
-  return poseFromSegment(segmentIn(segments, seconds), seconds, pose);
+  poseFromSegment(segmentIn(segments, seconds), seconds, pose);
+  // Sezip ürkme: yerinde duruyorsa başını kaldırır (geyik) ya da dikilir (tavşan).
+  const clip = ALERT_CLIP[kind];
+  if (clip && !pose.moving && !pose.hidden) {
+    for (const e of events) {
+      if (e.type === "alert" && seconds >= e.at && seconds < e.until) {
+        pose.clip = clip;
+        pose.clipTime = seconds - e.at;
+        break;
+      }
+    }
+  }
+  return pose;
 }
 
 /** Avcının pusu kurabileceği duraklar: hayvanın [from, to] arasında kıpırdamadan yerde durduğu parçalar. */

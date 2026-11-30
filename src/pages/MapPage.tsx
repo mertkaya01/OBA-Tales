@@ -3,7 +3,7 @@
  *
  * Tam ekran harita ve üstündeki arayüz:
  *   sol üst   → Filtreler + görünüm seçici (Dünya / Harita)
- *   orta üst  → sınıf sayaçları (haritadaki Kalkaneri · Okyeli · Ocakcan), altında seçili filtreler
+ *   orta üst  → sınıf sayaçları (haritadaki Kalkaneri · Okyeli · Ocakcan), altında seçili filtreler ve "Şu an obada"
  *   sağ üst   → "Kahramanını bul" araması
  *   sol alt   → lejant          sağ alt → yakınlaştırma
  *   sağ/alt   → karakter detay çekmecesi
@@ -16,6 +16,7 @@ import { ActiveFilterBar } from "../components/filters/ActiveFilterBar";
 import { ClassCounts } from "../components/hud/ClassCounts";
 import { FilterPanel } from "../components/filters/FilterPanel";
 import { HeroSearch } from "../components/hud/HeroSearch";
+import { LiveActivity } from "../components/hud/LiveActivity";
 import { MapLegend } from "../components/hud/MapLegend";
 import { ViewSwitcher } from "../components/hud/ViewSwitcher";
 import { LoadingScreen } from "../components/ui/LoadingScreen";
@@ -78,6 +79,7 @@ export default function MapPage() {
           <div className="order-3 flex flex-col items-center gap-2 md:order-2">
             <ClassCounts characters={all} className="pointer-events-auto" />
             <ActiveFilterBar resultCount={filtered.length} totalCount={all.length} className="pointer-events-auto" />
+            {effectiveView === "dunya" && <LiveActivity className="pointer-events-auto" />}
           </div>
 
           <div className={cn("order-1 flex md:order-3 md:justify-end", drawerOpen && "md:mr-[400px]")}>

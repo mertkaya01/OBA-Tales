@@ -47,7 +47,12 @@ const hexToRgb = (hex: string) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i 
 
 function exportCharacter(name: string, character: Character, filter?: (id: string) => boolean): void {
   const look = resolveLook(character);
-  const parts = PARTS.filter((p) => p.applies(character, look, { inRaid: false }) && (!filter || filter(p.id)));
+  exportParts(name, character, PARTS.filter((p) => p.applies(character, look, { inRaid: false }) && (!filter || filter(p.id))));
+}
+
+/** Verilen parçaları OBJ + MTL olarak yazar (renkler character'in görünüşünden). */
+function exportParts(name: string, character: Character, parts: readonly (typeof PARTS)[number][]): void {
+  const look = resolveLook(character);
   for (const { dir, scale, note } of SCALES) {
     mkdirSync(dir, { recursive: true });
     const obj: string[] = [
@@ -88,6 +93,16 @@ exportCharacter("okyeli", sample("tiktok", "nadir", { beard: "biyik" }));
 exportCharacter("ocakcan", sample("youtube", "nadir", { hat: "kalpak", kopuz: true, beard: null }));
 exportCharacter("efsanevi-ocakcan", sample("youtube", "efsanevi", { hat: null, beard: "kisa", wizard: true }, "follower")); // büyücü-şifacı modeli
 for (const member of CAST) exportCharacter(`kadro-${member.id}`, member);
+
+// ── Yoldaşlar: sınıf başına bütün kademelerin parçaları tek dosyada (npm run blender:yoldaslar iskelet ve klip ekler) ──
+// Oyun her takipçide kademesinin parçalarını açar (parça kimliğinin sonundaki kademe adları; adı kademesiz olan her
+// kademede). Renk örnek kademeden gelir, oyunda her takipçinin kendi rengi yazılır.
+const FAR = /-uzak-/;
+for (const [body, platform] of [["kalkaneri", "instagram"], ["okyeli", "tiktok"], ["ocakcan", "youtube"]] as const) {
+  const owner = sample(platform, "efsanevi", { wizard: false }, "follower");
+  exportParts(`yoldas-${body}`, owner, PARTS.filter((p) => p.id.startsWith(`${body}-`) && !FAR.test(p.id)));
+}
+exportParts("yoldas-buyucu", sample("youtube", "efsanevi", { wizard: true }, "follower"), PARTS.filter((p) => p.id.startsWith("buyucu-")));
 
 // ── Blender kiti: bütün parçalar tek dosyada (npm run blender:kit bunu .blend dosyasına çevirir) ──
 const GROUPS: Record<string, string[]> = {

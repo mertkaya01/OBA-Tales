@@ -2,7 +2,9 @@
  * KUTADA'NIN SESLERİ — adada olup biteni duyurur (Web Audio, kodla üretilir; ses dosyası yok).
  *
  *   sürekli  ocak (uğultu ve çıtırtı), rüzgâr, gece cırcır böcekleri
- *   olay     balta "tok"u, kuş cıvıltısı, yayın tıngırtısı, okun saplanması
+ *   olay     balta "tok"u, kuş cıvıltısı, yayın gıcırtısı ve tıngırtısı, okun saplanması; avda geyiğin soluğu ve
+ *            toynakları, havalanan kuşların kanatları, tavşanın ayak vuruşu; kampta kazanın fokurtusu, akşam kopuz,
+ *            gece horlama; av vakti başlarken av borusu
  *
  * Seviye ve sağ-sol dengesi sahneden gelir (KutadaSoundDirector): ses, kameranın baktığı yere yakınsa duyulur,
  * ekranın solundaysa soldan gelir. Tarayıcılar sesi ancak bir tıklamadan sonra başlatır: hep bir düğmeyle açılır.
@@ -187,6 +189,160 @@ export class KutadaSound {
     const low = this.filter("lowpass", 500, 0.8);
     hit.connect(low);
     low.connect(this.env(t, 0.9, 0.001, 0.09, out));
+  }
+
+  /** Yay gerilir: ahşabın ve kirişin kısa gıcırtısı. */
+  draw(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.5, pan);
+    const creak = this.ctx.createOscillator();
+    creak.type = "sawtooth";
+    creak.frequency.setValueAtTime(95, t);
+    creak.frequency.linearRampToValueAtTime(140, t + 0.5);
+    const band = this.filter("bandpass", 900, 6);
+    creak.connect(band);
+    band.connect(this.env(t, 0.25, 0.15, 0.45, out));
+    creak.start(t);
+    creak.stop(t + 0.7);
+  }
+
+  /** Geyik ürker: burnundan sert bir soluk. */
+  snort(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.8, pan);
+    for (const [at, length] of [[0, 0.16], [0.22, 0.12]] as const) {
+      const breath = this.burst(t + at, length);
+      const band = this.filter("bandpass", 650, 1.2);
+      breath.connect(band);
+      band.connect(this.env(t + at, 0.7, 0.01, length, out));
+    }
+  }
+
+  /** Dörtnala kaçış: yere vuran toynakların dağınık tıkırtısı. */
+  hooves(level: number, pan: number, count = 8): void {
+    if (level < 0.01) return;
+    const out = this.voice(level * 0.7, pan);
+    let t = this.ctx.currentTime + 0.01;
+    for (let k = 0; k < count; k++) {
+      const hit = this.burst(t, 0.04);
+      const low = this.filter("lowpass", 700 + Math.random() * 300, 1);
+      hit.connect(low);
+      low.connect(this.env(t, 0.6 * (1 - k / (count + 2)), 0.001, 0.05, out));
+      t += k % 2 ? 0.17 : 0.07;
+    }
+  }
+
+  /** Kuşlar birden havalanır: kanat pırpırı ve telaşlı cıvıltılar. */
+  flap(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const out = this.voice(level * 0.6, pan);
+    let t = this.ctx.currentTime + 0.005;
+    for (let k = 0; k < 10; k++) {
+      const wing = this.burst(t, 0.035);
+      const band = this.filter("bandpass", 1300 + Math.random() * 900, 0.9);
+      wing.connect(band);
+      band.connect(this.env(t, 0.5, 0.003, 0.04, out));
+      t += 0.045 + Math.random() * 0.03;
+    }
+    this.chirp(level * 1.4, pan);
+    window.setTimeout(() => this.chirp(level, pan), 180);
+  }
+
+  /** Tavşan sezince arka ayağını yere vurur. */
+  thump(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.6, pan);
+    const osc = this.ctx.createOscillator();
+    osc.frequency.setValueAtTime(110, t);
+    osc.frequency.exponentialRampToValueAtTime(55, t + 0.08);
+    osc.connect(this.env(t, 0.8, 0.002, 0.09, out));
+    osc.start(t);
+    osc.stop(t + 0.12);
+  }
+
+  /** Kazan fokurdar: alçak, yuvarlak bir kabarcık. */
+  bubble(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.35, pan);
+    const osc = this.ctx.createOscillator();
+    osc.type = "sine";
+    const f = 220 + Math.random() * 160;
+    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.exponentialRampToValueAtTime(f * 1.9, t + 0.06);
+    osc.connect(this.env(t, 0.5, 0.004, 0.07, out));
+    osc.start(t);
+    osc.stop(t + 0.1);
+  }
+
+  /** Kopuz teli: kısa, tınılı bir nota (frekans ezgiden gelir). */
+  pluck(level: number, pan: number, frequency: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.45, pan);
+    for (const [mult, gain] of [[1, 0.6], [2, 0.25], [3, 0.1]] as const) {
+      const osc = this.ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(frequency * mult, t);
+      osc.connect(this.env(t, gain, 0.004, 0.9 / mult, out));
+      osc.start(t);
+      osc.stop(t + 1);
+    }
+  }
+
+  /** Uyuyan biri hafifçe horlar: alçak, titrek bir soluk. */
+  snore(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.3, pan);
+    const breath = this.burst(t, 0.9);
+    const low = this.filter("lowpass", 260, 3);
+    const flutter = this.ctx.createOscillator();
+    flutter.frequency.value = 28;
+    const depth = this.gainNode(120, low.frequency);
+    flutter.connect(depth);
+    flutter.start(t);
+    flutter.stop(t + 1);
+    breath.connect(low);
+    low.connect(this.env(t, 0.5, 0.35, 0.55, out));
+  }
+
+  /** Av borusu: boynuzdan iki uzun, bir kısa ses (av vakti başlar). Alçak, buğulu; perde nefesle hafif kayar. */
+  horn(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const start = this.ctx.currentTime + 0.01;
+    const out = this.voice(level * 0.5, pan);
+    const notes: readonly [number, number, number][] = [
+      [0, 1.1, 196],
+      [1.25, 1.1, 196],
+      [2.5, 0.55, 247],
+      [3.1, 1.6, 196],
+    ];
+    for (const [at, length, freq] of notes) {
+      const t = start + at;
+      const body = this.ctx.createOscillator();
+      body.type = "sawtooth";
+      body.frequency.setValueAtTime(freq * 0.97, t);
+      body.frequency.linearRampToValueAtTime(freq, t + 0.12);
+      body.frequency.linearRampToValueAtTime(freq * 0.985, t + length);
+      const tone = this.filter("lowpass", 900, 1.2);
+      tone.frequency.setValueAtTime(500, t);
+      tone.frequency.linearRampToValueAtTime(1300, t + 0.15);
+      tone.frequency.linearRampToValueAtTime(800, t + length);
+      body.connect(tone);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.5, t + 0.1);
+      g.gain.setValueAtTime(0.45, t + length - 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + length + 0.25);
+      tone.connect(g);
+      g.connect(out);
+      body.start(t);
+      body.stop(t + length + 0.3);
+    }
   }
 
   // ── yardımcılar ──

@@ -1,7 +1,7 @@
 /**
  * İSKELETLİ KAHRAMANLAR — `public/models/kahraman-<kimlik>.glb` (Blender: `npm run blender:kahramanlar`).
  *
- *   · Her dosyada tek bir iskeletli ağ ve 21 klip var (HERO_CLIPS): gün düzeninin 14 klibi (her kahramanda aynı
+ *   · Her dosyada tek bir iskeletli ağ ve 33 klip var (HERO_CLIPS): gün düzeninin 26 klibi (her kahramanda aynı
  *     uzunlukta) ve 7 dövüş klibi (kahramanın donanımına göre uzunluğu değişir; zamanları combat.ts). Klipler yerinde
  *     oynar; kahramanı dünyada yürüten AnimatedHero.tsx'tir.
  *   · Ağın her alt parçasının malzeme adı oyundaki parça kimliğidir ("okyeli-kafa", "bintas-alev-kuresi"):
@@ -21,10 +21,17 @@ import {
 import { resolveLook } from "../../game/sprites/composeSprite";
 import type { Character } from "../../types";
 import { PARTS } from "../characters/characterKit";
+import { isBowString } from "./bowDraw";
 import { mergeSkinnedParts } from "./mergeSkinned";
 
 /** Gün düzeninin klipleri (scripts/blender/kahraman_iskelet.py → CLIPS): her kahramanda aynı uzunlukta (CLIP_LENGTH). */
-export const SCHEDULE_CLIPS = ["bosta", "yuru", "kos", "balta", "yay", "topla", "tasi", "otur", "sohbet", "selam", "esne", "cadir", "yika", "sinsi"] as const;
+export const SCHEDULE_CLIPS = [
+  "bosta", "yuru", "kos", "balta", "yay", "topla", "tasi", "otur", "sohbet", "selam", "esne", "cadir", "yika", "sinsi",
+  // Boş vakit: talimden önce ısınma, ateş başında kılıç bakımı, gece yıldız gözlemi, ocak başında alev dansı.
+  "isinma", "bileme", "gozlem", "alev-dansi",
+  // Av: iz sürme, pusu, diz çöküp nişan (geyik), göğe nişan (kuş), hızlı atış (tavşan), avın başında saygı, sırtlama, asma.
+  "iz", "pusu", "diz-nisan", "gok-nisan", "cabuk-atis", "saygi", "sirtla", "as",
+] as const;
 /** Dövüş klipleri: hazır duruş, geri sıçrama, zafer, iki vuruş, imza ve savunma yeteneği (combat.ts). */
 export const COMBAT_CLIPS = ["hazir", "kacis", "zafer", "saldiri1", "saldiri2", "yetenek", "koruma"] as const;
 export const HERO_CLIPS = [...SCHEDULE_CLIPS, ...COMBAT_CLIPS] as const;
@@ -33,7 +40,7 @@ export type CombatClip = (typeof COMBAT_CLIPS)[number];
 export type HeroClip = ScheduleClip | CombatClip;
 
 /** Bir kez bitip son karesinde kalan klipler; diğerleri döngüdür. */
-export const ONE_SHOT_CLIPS: ReadonlySet<HeroClip> = new Set(["esne", "kacis", "zafer", "saldiri1", "saldiri2", "yetenek", "koruma"]);
+export const ONE_SHOT_CLIPS: ReadonlySet<HeroClip> = new Set(["esne", "kacis", "zafer", "saldiri1", "saldiri2", "yetenek", "koruma", "sirtla", "as"]);
 
 /**
  * Blender anahtarları 1. kareden başlar: dosyadaki zaman klibin kendi zamanından bir kare (1/30 sn) ileridedir.
@@ -142,7 +149,8 @@ export function dressHero(root: Object3D, character: Character): Material[] {
     (name, source) => {
       const spec = PART_BY_ID.get(name);
       const weapon = WEAPON_PARTS.some((p) => name.startsWith(p));
-      const group = `${weapon ? "silah" : "govde"}${spec?.glow ? "-parilti" : ""}`;
+      // Yayın kirişi ayrı: çekilince gizlenir, yerine gerilen kiriş çizilir (bowDraw.ts).
+      const group = `${weapon ? (isBowString(name) ? "silah-kiris" : "silah") : "govde"}${spec?.glow ? "-parilti" : ""}`;
       return { group, color: spec ? new Color(spec.color(look, character)) : source.color.clone() };
     },
     (group) => {

@@ -155,7 +155,7 @@ SPECIES["geyik"] = {
             ("arka-toynak.L", HOOF, ("kutu", (0.42, 0.12, -1.24), (0.24, 0.24, 0.3)), "hl_lo.L"),
         ]
     ),
-    "shots": [("dur", 0.6), ("otla", 1.2), ("yuru", 0.3), ("yuru", 0.9), ("kos", 0.15), ("kos", 0.42), ("yigil", 2.0)],
+    "shots": [("dur", 0.6), ("otla", 1.2), ("yuru", 0.3), ("kos", 0.15), ("irkil", 0.5), ("sicra", 0.18), ("yigil", 0.2), ("yigil", 0.6), ("yigil", 2.2)],
 }
 
 # ── Tavşan ─────────────────────────────────────────────────────────
@@ -202,7 +202,7 @@ SPECIES["tavsan"] = {
             ("arka-ayak.L", RABBIT_DARK, ("kutu", (0.22, 0.06, -0.2), (0.15, 0.12, 0.5)), "hfoot.L"),
         ]
     ),
-    "shots": [("bekle", 0.5), ("kemir", 0.4), ("zipla", 0.12), ("zipla", 0.3), ("kac", 0.08), ("kac", 0.2), ("yigil", 1.6)],
+    "shots": [("bekle", 0.5), ("kemir", 0.4), ("zipla", 0.12), ("kac", 0.08), ("kac", 0.2), ("dik", 0.5), ("yigil", 1.6)],
 }
 
 # ── Kuş ────────────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ SPECIES["kus"] = {
             ("ayak.L", "#c99a45", ("kutu", (0.07, 0.01, 0.07), (0.08, 0.02, 0.12)), "leg.L"),
         ]
     ),
-    "shots": [("dur", 0.5), ("gagala", 0.35), ("kanat", 0.05), ("kanat", 0.15), ("suzul", 0.6), ("suzul", 1.2), ("yigil", 1.2)],
+    "shots": [("dur", 0.5), ("gagala", 0.35), ("kanat", 0.05), ("havalan", 0.06), ("suzul", 0.6), ("dus", 0.2), ("dus", 0.5), ("yigil", 1.2)],
 }
 
 
@@ -326,8 +326,46 @@ def deer_clips():
         pose["root_loc"] = (0.35 * max(0.0, S(p)), 0)
         return pose
 
-    # Yığılma: ön dizler çöker, yana devrilir, bacaklar gevşer, baş yere düşer.
+    def irkil(t):
+        # Ürkme: baş dimdik kalkar, kulaklar (başla birlikte) diker, kuyruk kalkar, gövde hafif geri; bir ön ayağı yere vurur.
+        p = TAU * t / 2.4
+        stamp = max(0.0, S(p * 2)) ** 3
+        return {
+            "neck": (-22, 0, 6 * S(p * 0.5)),
+            "head": (-8 + 3 * S(p * 3), 0, 10 * S(p * 0.5 + 0.5)),
+            "chest": (-4, 0, 0),
+            "hips": (2, 0, 0),
+            "tail": (-35, 0, 0),
+            "fl_up.L": (-18 * stamp, 0, 0),
+            "fl_lo.L": (30 * stamp, 0, 0),
+            "root_loc": (0.04, -0.05),
+        }
+
+    def sicra(t):
+        # Sıçrayarak kaçış: dört ayak birden yerden kesilir, havada bacaklar toplanır, baş ve kuyruk dik.
+        c = t / 0.7
+        p = TAU * c
+        air = max(0.0, S(p))
+        return {
+            "root_loc": (1.1 * air, 0.0),
+            "fl_up.L": (10 - 30 * air, 0, 0),
+            "fl_up.R": (12 - 30 * air, 0, 0),
+            "fl_lo.L": (70 * air, 0, 0),
+            "fl_lo.R": (66 * air, 0, 0),
+            "hl_up.L": (25 * air - 10, 0, 0),
+            "hl_up.R": (23 * air - 10, 0, 0),
+            "hl_lo.L": (-60 * air, 0, 0),
+            "hl_lo.R": (-58 * air, 0, 0),
+            "neck": (-16 + 6 * S(p), 0, 0),
+            "chest": (-6 * S(p), 0, 0),
+            "hips": (6 * S(p), 0, 0),
+            "tail": (-40, 0, 0),
+        }
+
+    # Yığılma: ok saplanınca gövde sarsılır, sendeler, ön dizler çöker, yana devrilir, bacaklar gevşer, baş yere düşer.
     stand = {}
+    hit = {"chest": (-10, 0, 0), "neck": (-30, 0, 8), "head": (-10, 0, 0), "hips": (6, 0, 0), "tail": (-30, 0, 0), "root_loc": (0.15, 0)}
+    stumble = {"fl_up.L": (-20, 0, 0), "fl_lo.L": (60, 0, 0), "fl_up.R": (10, 0, 0), "chest": (10, 0, 0), "neck": (5, 0, -10), "root_loc": (-0.2, 0)}
     kneel = {"fl_up.L": (-50, 0, 0), "fl_lo.L": (110, 0, 0), "fl_up.R": (-50, 0, 0), "fl_lo.R": (110, 0, 0), "chest": (14, 0, 0), "neck": (20, 0, 0), "root_loc": (-0.55, 0)}
     lying = {
         "root": (0, 86, 0),
@@ -344,8 +382,9 @@ def deer_clips():
         "head": (18, 0, 0),
         "tail": (20, 0, 0),
     }
-    yigil = lambda t: blend_poses([(0, stand), (0.35, kneel), (1.0, lying), (2.2, lying)], t)
-    return {"dur": (3.2, True, dur), "otla": (2.4, True, otla), "yuru": (1.2, True, yuru), "kos": (0.55, True, kos), "yigil": (2.2, False, yigil)}
+    yigil = lambda t: blend_poses([(0, stand), (0.18, hit), (0.5, stumble), (0.9, kneel), (1.5, lying), (2.4, lying)], t)
+    return {"dur": (3.2, True, dur), "otla": (2.4, True, otla), "yuru": (1.2, True, yuru), "kos": (0.55, True, kos), "irkil": (2.4, True, irkil),
+            "sicra": (0.7, True, sicra), "yigil": (2.4, False, yigil)}
 
 
 def rabbit_clips():
@@ -383,6 +422,23 @@ def rabbit_clips():
 
         return pose
 
+    def dik(t):
+        # Dikilme: arka ayaklarının üstünde doğrulur, ön patiler göğsünde, kulaklar dimdik, burnu oynar.
+        p = TAU * t / 2.0
+        return {
+            "body": (-48, 0, 0),
+            "head": (40 + 3 * S(p * 4), 0, 8 * S(p * 0.5)),
+            "ear.L": (-12 + 4 * S(p * 3), 0, 0),
+            "ear.R": (-12 + 4 * S(p * 3 + 1), 0, 0),
+            "fleg.L": (-40, 0, 0),
+            "fleg.R": (-40, 0, 0),
+            "hleg.L": (20, 0, 0),
+            "hleg.R": (20, 0, 0),
+            "hfoot.L": (-20, 0, 0),
+            "hfoot.R": (-20, 0, 0),
+            "root_loc": (0.05, 0),
+        }
+
     lying = {"root": (0, 84, 0), "root_loc": (0.3, 0), "head": (10, 0, -15), "ear.L": (30, 0, 0), "ear.R": (40, 0, 0), "fleg.L": (-20, 0, 0), "hleg.L": (30, 0, 0)}
     yigil = lambda t: blend_poses([(0, {}), (0.25, {"body": (12, 0, 0), "root_loc": (-0.08, 0)}), (0.7, lying), (1.8, lying)], t)
     return {
@@ -390,6 +446,7 @@ def rabbit_clips():
         "kemir": (1.6, True, kemir),
         "zipla": (0.5, True, hop(0.5, 0.35, 40)),
         "kac": (0.32, True, hop(0.32, 0.45, 60)),
+        "dik": (2.0, True, dik),
         "yigil": (1.8, False, yigil),
     }
 
@@ -439,9 +496,38 @@ def bird_clips():
             "tail": (-8, 0, 0),
         }
 
+    def havalan(t):
+        # Birden havalanma: gövde dikleşir, kanatlar geniş ve hızlı çırpar, ayaklar sarkar.
+        p = TAU * t / 0.25
+        flap = S(p)
+        return {
+            "wing.L": (0, 10 - 75 * flap, 0),
+            "wing.R": (0, 10 - 75 * flap, 0),
+            "body": (-30, 0, 0),
+            "head": (20, 0, 0),
+            "tail": (10, 0, 0),
+            "leg.L": (30, 0, 0),
+            "leg.R": (30, 0, 0),
+            "root_loc": (0.08 * S(p + 1.5), 0),
+        }
+
+    def dus(t):
+        # Düşüş: ok değince kanatlar gevşer, kuş takla atarak düşer.
+        a = 360.0 * t / 0.8
+        return {
+            "root": (a, 20, 0),
+            "wing.L": (40, 30, 20),
+            "wing.R": (55, 20, 30),
+            "head": (30, 0, 0),
+            "tail": (20, 0, 0),
+            "leg.L": (40, 0, 0),
+            "leg.R": (35, 0, 0),
+        }
+
     lying = {"root": (0, 82, 0), "root_loc": (0.12, 0), "wing.L": (70, 34, 70), "wing.R": (80, 14, 88), "head": (20, 0, -20), "leg.L": (40, 0, 0), "leg.R": (30, 0, 0)}
     yigil = lambda t: blend_poses([(0, dict(FOLD)), (0.5, lying), (1.4, lying)], t)
-    return {"dur": (1.8, True, dur), "gagala": (0.7, True, gagala), "kanat": (0.3, True, kanat), "suzul": (1.8, True, suzul), "yigil": (1.4, False, yigil)}
+    return {"dur": (1.8, True, dur), "gagala": (0.7, True, gagala), "kanat": (0.3, True, kanat), "suzul": (1.8, True, suzul), "havalan": (0.5, True, havalan),
+            "dus": (0.8, True, dus), "yigil": (1.4, False, yigil)}
 
 
 CLIPS = {"geyik": deer_clips, "tavsan": rabbit_clips, "kus": bird_clips}

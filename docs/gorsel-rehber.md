@@ -188,7 +188,13 @@ Efsanevinin üstünde iki kademe var. Takipçiler bunlara ulaşamaz, yalnızca �
   - Efektler `src/world3d/story/SkillFx.tsx`: Gün Kılıcı'nın ışık yolu (üstündeki kuklaları yakar), Lavanta
     Kalkanı'nın kalkan biçimli duvarı (buz taşının mermilerini geri sektirir), darbe halkası, gökten inen ışık,
     yıldız oku, takımyıldız (yerde hedef halkalarıyla), yıldızlı kubbe, alev kanatları, kor halkası, kutup yıldızı.
-  - egetunce'nin kılıcı savrulurken arkasında beyazdan lavantaya dönen bir iz kalır (`swordTrail.ts`).
+  - egetunce'nin kılıcı savrulurken arkasında beyazdan lavantaya dönen bir iz kalır (`swordTrail.ts`). Gün Kılıcı'nda
+    başının üstünde dönen bir güneş çarkı doğar; mhellingtr gerdiği okun önünde yıldız mührü açar.
+  - Boş vakitte: akşamüstü egetunce ile BinTaş, avdan sonra mhellingtr talim meydanında ısınıp yeteneklerini sırayla
+    kuklalara dener (`daySchedule.ts` → `train`, `DRILLS`); herkes aynı anı görür. Ateş başında egetunce kılıcının
+    bakımını yapar, mhellingtr gece yıldızları gösterir, BinTaş ocağın başında alev dansı eder.
+  - Gündüz de çok parlak efektler birkaç dünya pikseli hale bırakır (`PixelPipeline.tsx` → `DAY_GLOW`; eşik yüksek,
+    güneşli kar ya da beyaz çadır parlamaz).
   - Renkler kahramanın kendi rampasından (`fxCatalog.ts` → `RAMPS`: gunes, lavanta, yildiz, alev); gündüz de
     seçilsin diye yol, alev ve kılıç izinde düz renkli bir kat var.
   - Vuruşlarda ekran birkaç piksel sarsılır (`screenShake.ts`); hareket azaltma açıkken sarsılmaz.

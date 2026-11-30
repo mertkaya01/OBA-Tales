@@ -3,6 +3,8 @@
  *
  *   · Her karede hikâye saatini yazar (İstanbul saati; ?saat= ve hızlı zamana uyar).
  *   · İskeletli kahramanları gün düzeniyle yürütür (AnimatedHero.tsx).
+ *   · Kutada'da yaşayan takipçileri (yoldaşları) işleriyle yürütür ve kamplarını çizer (YoldasCrowd.tsx,
+ *     YoldasCamp.tsx; gün düzeni yoldasLife.ts).
  *   · Dünyadaki izleri çizer: kesilen ağaçlar, büyüyen istif, toplanan çalılar, oturaklar, uyku "Zzz"leri
  *     (KutadaWork.tsx).
  *   · Bir kahraman seçilince (aramadan ya da tıklayarak) ona seslenir: kameraya dönüp el sallar.
@@ -28,6 +30,11 @@ import { kutadaSites } from "./kutadaSites";
 import { storyTime } from "./storyClock";
 import { ARRIVAL_ORDER, type ArrivalHeroId } from "../../content/story";
 import { callHero } from "./storyRuntime";
+import { LiveActivityReporter } from "./LiveActivityReporter";
+import { YoldasCamp } from "./YoldasCamp";
+import { YoldasCrowd, type YoldasWorld } from "./YoldasCrowd";
+import { createYoldasPlan, yoldasMembers, yoldasTimeline, type YoldasMember, type YoldasPlan } from "./yoldasLife";
+import type { YoldasBody, YoldasModel } from "./yoldasModel";
 
 // Geliştirmede ?av=geyik ile günün avını seçip denemek için (yayında yok sayılır).
 if (import.meta.env.DEV && typeof window !== "undefined") setHuntPreview(parseHuntPreview(window.location.search));
@@ -37,12 +44,15 @@ interface StoryLayerProps {
   /** Modeli yüklenmiş, haritada görünen kahramanlar. */
   characters: readonly Character[];
   models: ReadonlyMap<string, HeroModel>;
+  /** Kutada'da gün düzeniyle yaşayan takipçiler (modelleri yüklenmiş). */
+  yoldaslar: readonly Character[];
+  yoldasModels: ReadonlyMap<YoldasBody, YoldasModel>;
   animate: boolean;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
 }
 
-export function StoryLayer({ scene, characters, models, animate, onSelect, onHover }: StoryLayerProps) {
+export function StoryLayer({ scene, characters, models, yoldaslar, yoldasModels, animate, onSelect, onHover }: StoryLayerProps) {
   const { story, motionUniforms, terrain, seed } = scene;
   const characterById = scene.data.characterById;
   const heroes = useMemo(() => ARRIVAL_ORDER.filter((id) => characterById.has(id)), [characterById]);
@@ -90,6 +100,52 @@ export function StoryLayer({ scene, characters, models, animate, onSelect, onHov
     [terrain, sites, story, motionUniforms, heroKey],
   );
 
+  // Yoldaşların günü: üyeler (iş, yatak, tempo) ve gün başına plan; dün yalnızca kesicilerin çizelgesiyle (koru
+  // fidanları ve istif için).
+  const members = useMemo(() => (sites.yoldas ? yoldasMembers(sites.yoldas, yoldaslar) : new Map<string, YoldasMember>()), [sites, yoldaslar]);
+  const yoldasPlans = useRef<{ today: { day: number; plan: YoldasPlan } | null; yesterday: { day: number; plan: YoldasPlan } | null }>({ today: null, yesterday: null });
+  useEffect(() => {
+    yoldasPlans.current = { today: null, yesterday: null };
+  }, [members]);
+  const yoldasWorld = useMemo<YoldasWorld>(
+    () => ({
+      plan: () => {
+        if (members.size === 0) return null;
+        const cached = yoldasPlans.current.today;
+        if (cached?.day === story.day) return cached.plan;
+        // Kahramanın günün avına dokunulmaz (avcı yoldaşlar başka hayvanları avlar); onun avından ürküp kaçan sürü
+        // yoldaşların av vaktinde hesaba katılır.
+        const day = world.plan();
+        const plan = createYoldasPlan(members, story.day, day.hunt, day.herdEvents);
+        yoldasPlans.current.today = { day: story.day, plan };
+        return plan;
+      },
+    }),
+    [members, story, world],
+  );
+  const yoldasYesterday = useMemo(
+    () => () => {
+      if (members.size === 0) return null;
+      const cached = yoldasPlans.current.yesterday;
+      if (cached?.day === story.day - 1) return cached.plan;
+      const plan = createYoldasPlan(members, story.day - 1);
+      for (const m of members.values()) if (m.job === "odun-kes" || m.job === "odun-tasi") yoldasTimeline(plan, sites, m.id);
+      yoldasPlans.current.yesterday = { day: story.day - 1, plan };
+      return plan;
+    },
+    [members, story, sites],
+  );
+
+  // Geliştirmede konsoldan: window.__kbStory.plan() günün planı, .seek(saniye) saati o ana atlatır (av anını izlemek için).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as unknown as { __kbStory?: unknown }).__kbStory = {
+      plan: world.plan,
+      yoldas: yoldasWorld.plan,
+      seek: (seconds: number) => useWorldTime.getState().setSettings({ override: (seconds - motionUniforms.uTime.value) / 3600, lapse: null }),
+    };
+  }, [world, yoldasWorld, motionUniforms]);
+
   // Seçilen (aranan ya da tıklanan) kahraman kameraya dönüp el sallar.
   const sceneRef = useRef(scene);
   useEffect(() => {
@@ -107,9 +163,14 @@ export function StoryLayer({ scene, characters, models, animate, onSelect, onHov
   return (
     <>
       {heroes.length > 0 && <AnimatedHeroes characters={characters} models={models} placements={scene.placements} world={world} onSelect={onSelect} onHover={onHover} />}
+      {yoldaslar.length > 0 && (
+        <YoldasCrowd characters={yoldaslar} models={yoldasModels} placements={scene.placements} world={world} yoldas={yoldasWorld} onSelect={onSelect} onHover={onHover} />
+      )}
+      <YoldasCamp world={world} yoldas={yoldasWorld} yesterday={yoldasYesterday} />
+      <LiveActivityReporter world={world} yoldas={yoldasWorld} heroes={heroes} names={characterById} />
       <KutadaWork world={world} heroes={heroes} placements={scene.placements} />
-      <MeadowLife world={world} models={animalModels} />
-      <KutadaSoundDirector world={world} sky={scene.sky} />
+      <MeadowLife world={world} models={animalModels} yoldas={yoldasWorld} />
+      <KutadaSoundDirector world={world} sky={scene.sky} yoldas={yoldasWorld} />
       <TrainingGround world={world} />
       <SkillFx world={world} animate={animate} />
     </>

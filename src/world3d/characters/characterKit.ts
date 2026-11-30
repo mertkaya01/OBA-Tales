@@ -136,8 +136,8 @@ const CAST_KIT: Readonly<Record<string, Partial<KitChoice>>> = {
   kursat: { hat: "kalpak", beard: "kisa", model: "destansi" },
   yalvac: { model: "destansi" },
   isikay: { model: "destansi" },
-  // egetunce destansı Kalkaneri zırhını giyer (göğüs, omuz, kol, kalça ve çizme plakaları), hepsi mor tonlarında.
-  egetunce: { hat: null, beard: "kisa", model: "destansi" },
+  // egetunce efsanevi Kalkaneri zırhını giyer (miğferi yerine kendi şapkası): koyu çelik plakalar, uzun mor pelerin.
+  egetunce: { hat: null, beard: "kisa", model: "efsanevi" },
   mhellingtr: { hat: null, beard: "kisa", model: "destansi" },
   bintas: { hero: "bintas", hat: null, beard: null, kopuz: false },
 };
@@ -744,7 +744,8 @@ const CAST_SKIP: Readonly<Record<string, ReadonlySet<string>>> = {
   isikay: new Set(["kapuson", "kapuson-kenari", "tuy", "tuy-sapi"]),
   egetunce: new Set([
     "yelek", "yelek-acikligi", "kalkan", "kalkan-cercedeyi", "kalkan-kabara", "kalkan-kayislari", "kalkan-suslemeleri", "kalkan-amblemi",
-    "kilic", "kilic-koruma", "kilic-kabzasi", "kilic-tasi",
+    "kalkan-isigi", "kalkan-gunesi", "kilic", "kilic-koruma", "kilic-kabzasi", "kilic-tasi", "kilic-isigi",
+    "tolga", "tolga-bandi", "tolga-sorgucu", "tolga-yelesi",
   ]),
   mhellingtr: new Set(["tuy", "tuy-sapi"]),
 };
@@ -755,25 +756,28 @@ const CAST_RECOLOR: Readonly<Record<string, Readonly<Record<string, Paint>>>> = 
   alptug: { kalkan: fixed("#c9a14a"), "kalkan-cercedeyi": fixed("#8a6a2a") },
   yalvac: { "asa-tasi": fixed("#ff8a3d"), kristaller: fixed("#ffb24a"), parcaciklar: fixed("#ff8a3d") },
   isikay: { yay: fixed("#d6f1ff"), "yay-kirisi": (l) => l.colors.L },
-  // Mor zırh: koyu mor kumaş, orta mor plakalar, lavanta süsler; kemerde Gün Kılıcı'nın altını.
+  // Gece şövalyesi: koyu çelik plakalar, kömür rengi kumaş ve deri; mor yalnızca pelerinde ve şapkada, süslerde
+  // soluk gümüş, kemerde Gün Kılıcı'nın altını.
   egetunce: {
     bacaklar: (l) => l.colors.p,
     cizmeler: (l) => l.colors.b,
-    "cizme-tabani": fixed("#1d1430"),
-    "cizme-plakalari": fixed("#a084e0"),
-    "gogus-zirhi": fixed("#5a3a9a"),
-    "gogus-plakalari": fixed("#7d56c6"),
-    "gogus-suslemesi": fixed("#dccbff"),
-    "omuz-plakalari": fixed("#7d56c6"),
-    "kol-zirhlari": fixed("#5a3a9a"),
-    "bileklik-plakalari": fixed("#a084e0"),
-    bileklikler: fixed("#3a2668"),
-    "kalca-plakalari": fixed("#48307e"),
-    kemer: fixed("#2a1c46"),
+    "cizme-tabani": fixed("#141218"),
+    "cizme-plakalari": fixed("#6a7282"),
+    "gogus-zirhi": fixed("#353b48"),
+    "gogus-plakalari": fixed("#4d5463"),
+    "gogus-suslemesi": fixed("#b9bfcc"),
+    "omuz-plakalari": fixed("#4d5463"),
+    "kol-zirhlari": fixed("#353b48"),
+    "bileklik-plakalari": fixed("#6a7282"),
+    bileklikler: fixed("#2a2420"),
+    "kalca-plakalari": fixed("#2c313c"),
+    kemer: fixed("#241c18"),
     "kemer-tokasi": (l) => l.colors.g,
     "kemer-suslemesi": (l) => l.colors.g,
-    yaka: fixed("#c6b0f7"),
-    "yaka-kurk": fixed("#e8def8"),
+    yaka: fixed("#8a8f9c"),
+    "yaka-kurk": fixed("#5c5862"),
+    pelerin: fixed("#3b1f66"),
+    "pelerin-kenari": fixed("#a48ad8"),
   },
   mhellingtr: {
     kapuson: (l) => l.colors.m,
@@ -832,7 +836,7 @@ const H_BRACELETS = pair(0.24, 0.08, 0.24, 0.98, 1.98, 0.02);
 const H_CIRCLET = place(new TorusGeometry(0.42, 0.03, 4, 14), { rx: Math.PI / 2, at: [0, 3.82, -0.01] });
 const H_CRESCENT = place(new TorusGeometry(0.12, 0.025, 4, 8, Math.PI * 1.2), { rz: -Math.PI * 0.1, at: [0, 3.95, 0.41] });
 
-// egetunce: mor kova şapka (iki iri göz), sarı uzun saç, sakal, mor zırh, sağ elde dışa eğik iri Gün Kılıcı, sol elde
+// egetunce: mor kova şapka (iki iri göz), sarı uzun saç, sakal, koyu çelik zırh ve mor pelerin, sağ elde iri Gün Kılıcı, sol elde
 // lavanta. Kılıcın kabzası elin içinden geçer; dövüş kliplerinde bilek kılıcı vuruşun yönüne çevirir (Blender betiği).
 const E_HAT = merge(cylinder(0.5, 0.56, 0.5, 10, { at: [0, 4.21, -0.01] }), cylinder(0.4, 0.49, 0.1, 10, { at: [0, 4.495, -0.01] }));
 const E_HAT_BRIM = cylinder(0.58, 0.8, 0.12, 12, { at: [0, 3.93, -0.01] });

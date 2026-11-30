@@ -242,6 +242,10 @@ function FxNode(props: FxProps<FxEvent>) {
       return <Dust {...props} e={e} />;
     case "iz":
       return <Streaks {...props} e={e} />;
+    case "muhur":
+      return <Sigil {...props} e={e} />;
+    case "gunes-carki":
+      return <SunWheel {...props} e={e} />;
   }
 }
 
@@ -1890,5 +1894,155 @@ function KutBlink({ perf, anchor, world }: { perf: Performance; anchor: Anchor; 
         </group>
       ))}
     </>
+  );
+}
+
+// ── Yıldız mührü (mhellingtr: okun geçtiği çember) ────────────────
+
+/** Mührün biçimi (birim, XY düzleminde): iki halka, sekiz köşeli yıldız, halkalar arasında rün çentikleri. */
+function sigilGeometry(): BufferGeometry {
+  const parts: BufferGeometry[] = [new RingGeometry(0.9, 1, 40), new RingGeometry(0.56, 0.62, 32)];
+  // İki kare üst üste (45° dönük): sekiz köşeli yıldızın kenarları.
+  for (let sq = 0; sq < 2; sq++) {
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + (sq * Math.PI) / 4;
+      const side = new BoxGeometry(1.06, 0.05, 0.02);
+      side.rotateZ(a + Math.PI / 2);
+      side.translate(Math.cos(a) * 0.53 * 0.7071 * 2 * 0.5, Math.sin(a) * 0.53 * 0.7071 * 2 * 0.5, 0);
+      parts.push(side);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const tick = new BoxGeometry(0.04, i % 2 ? 0.14 : 0.22, 0.02);
+    tick.rotateZ(a - Math.PI / 2);
+    tick.translate(Math.cos(a) * 0.76, Math.sin(a) * 0.76, 0);
+    parts.push(tick);
+  }
+  parts.push(new OctahedronGeometry(0.12, 0).scale(1, 1, 0.3));
+  return merge(...parts);
+}
+
+function Sigil({ e, perf, anchor, world }: FxProps<Of<"muhur">>) {
+  const groupRef = useRef<Group>(null);
+  const discRef = useRef<Mesh>(null);
+  const flashRef = useRef<Mesh>(null);
+  const camera = useThree((st) => st.camera);
+  const a = useAssets(() => ({
+    geo: sigilGeometry(),
+    mat: glow(ramp("yildiz", 6), 0, { side: DoubleSide }),
+    haloGeo: new RingGeometry(0, 1, 32),
+    halo: glow(ramp("yildiz", 3), 0, { side: DoubleSide }),
+    flash: glow("#ffffff", 0, { side: DoubleSide }),
+  }));
+  const hand = useMemo(() => new Vector3(), []);
+  const q = useMemo(() => new Quaternion(), []);
+  const n = useMemo(() => new Vector3(), []);
+  const spin = useMemo(() => new Quaternion(), []);
+  const Z = useMemo(() => new Vector3(0, 0, 1), []);
+  const { f } = useMemo(() => axes(anchor), [anchor]);
+
+  useFrame(() => {
+    const g = groupRef.current;
+    if (!g) return;
+    const u = localTime(world, perf, e.at);
+    const life = Math.max(e.end, e.flare) - e.at;
+    g.visible = u >= 0 && u < life + 0.4;
+    if (!g.visible) return;
+    const t = world.uniforms.uTime.value;
+    handOf(perf, anchor, e.hand, hand);
+    // Yüzü atışın yönüne ama kameraya yarı dönük (göğe atışta yukarı).
+    if (e.sky) n.copy(f).multiplyScalar(0.35).add(UP).normalize();
+    else n.set(camera.position.x - hand.x, 0, camera.position.z - hand.z).normalize().multiplyScalar(1.1).add(f).normalize();
+    const center = e.sky ? hand.clone().addScaledVector(UP, 1.6).addScaledVector(f, 0.6) : hand.clone().addScaledVector(f, 1.8);
+    g.position.copy(center);
+    q.setFromUnitVectors(Z, n);
+    spin.setFromAxisAngle(Z, t * 1.8);
+    g.quaternion.copy(q).multiply(spin);
+    const d = u - (e.flare - e.at);
+    const open = backOut(u / 0.28);
+    const burst = d >= 0 ? easeOut(d / 0.25) : 0;
+    const fade = d >= 0 ? 1 - smooth(d / 0.35) : 1;
+    g.scale.setScalar(Math.max(0.001, e.size * open * (1 + 0.5 * burst) * (1 + 0.04 * Math.sin(t * 9))));
+    a.mat.opacity = 0.95 * fade * clamp01(u / 0.12);
+    a.halo.opacity = 0.18 * fade;
+    if (flashRef.current) {
+      flashRef.current.visible = d >= 0 && d < 0.3;
+      a.flash.opacity = 0.8 * (1 - d / 0.3);
+      flashRef.current.scale.setScalar(0.4 + burst * 0.8);
+    }
+    if (discRef.current) discRef.current.scale.setScalar(1.02);
+  });
+
+  return (
+    <group ref={groupRef} visible={false}>
+      <mesh ref={discRef} geometry={a.haloGeo} material={a.halo} />
+      <mesh geometry={a.geo} material={a.mat} />
+      <mesh ref={flashRef} geometry={a.haloGeo} material={a.flash} />
+    </group>
+  );
+}
+
+// ── Güneş çarkı (Gün Kılıcı) ───────────────────────────────────────
+
+const SUN_RAYS = 16;
+
+function SunWheel({ e, perf, anchor, world }: FxProps<Of<"gunes-carki">>) {
+  const groupRef = useRef<Group>(null);
+  const raysRef = useRef<InstancedMesh>(null);
+  const camera = useThree((st) => st.camera);
+  const a = useAssets(() => ({
+    discGeo: new RingGeometry(0, 1, 28),
+    disc: glow(ramp("gunes", 6), 0, { side: DoubleSide }),
+    ringGeo: new RingGeometry(1.25, 1.4, 40),
+    ring: glow(ramp("gunes", 5), 0, { side: DoubleSide }),
+    rayGeo: new BoxGeometry(0.34, 1, 0.02).translate(0, 0.5, 0),
+    ray: glow(ramp("gunes", 5), 0.9, { side: DoubleSide }),
+  }));
+  const { f } = useMemo(() => axes(anchor), [anchor]);
+  const q = useMemo(() => new Quaternion(), []);
+  const r = useMemo(() => new Quaternion(), []);
+  const Z = useMemo(() => new Vector3(0, 0, 1), []);
+  const dur = e.end - e.at;
+
+  useFrame(() => {
+    const g = groupRef.current;
+    const rays = raysRef.current;
+    if (!g || !rays) return;
+    const u = localTime(world, perf, e.at);
+    g.visible = u >= 0 && u < dur + 0.3;
+    if (!g.visible) return;
+    const t = world.uniforms.uTime.value;
+    // Kahramanın arkasında, başının üstünde; yüzü kameraya dönük.
+    // Başın üstünde: kahraman çarkın altında seçilir kalsın.
+    g.position.set(anchor.x - f.x * 1.4, anchor.y + 10, anchor.z - f.z * 1.4);
+    const n = new Vector3(camera.position.x - g.position.x, 0, camera.position.z - g.position.z).normalize();
+    q.setFromUnitVectors(Z, n);
+    g.quaternion.copy(q);
+    const rise = backOut(u / 0.5);
+    // Kılıç inerken çark daralıp söner (ışığı kılıca akar).
+    const sink = u > dur - 0.2 ? smooth((u - dur + 0.2) / 0.5) : 0;
+    const size = e.size * 2.8 * rise * (1 - 0.8 * sink);
+    g.scale.setScalar(Math.max(0.001, size));
+    const pulse = 0.85 + 0.15 * Math.sin(t * 6);
+    a.disc.opacity = 0.32 * pulse * (1 - sink);
+    a.ring.opacity = 0.8 * (1 - sink);
+    for (let k = 0; k < SUN_RAYS; k++) {
+      const ang = (k / SUN_RAYS) * Math.PI * 2 + t * 0.9;
+      r.setFromAxisAngle(Z, ang);
+      const len = (k % 2 ? 1.0 : 1.6) * (1 + 0.15 * Math.sin(t * 8 + k));
+      P.set(Math.cos(ang + Math.PI / 2) * 1.5, Math.sin(ang + Math.PI / 2) * 1.5, 0);
+      S.set(1, len * (1 - sink), 1);
+      rays.setMatrixAt(k, M.compose(P, r, S));
+    }
+    rays.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group ref={groupRef} visible={false}>
+      <mesh geometry={a.discGeo} material={a.disc} />
+      <mesh geometry={a.ringGeo} material={a.ring} />
+      <instancedMesh ref={raysRef} args={[a.rayGeo, a.ray, SUN_RAYS]} frustumCulled={false} />
+    </group>
   );
 }

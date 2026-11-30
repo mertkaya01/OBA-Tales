@@ -1,7 +1,8 @@
 /**
  * TAKİPÇİ DÜZENLEME — yönetim panelindeki "Takipçiler" kartının kuralları (roster.json üzerinde, dosyaya yazmaz).
  *
- *   · Görünen ad, unvan, nadirlik, rozetler, puan, ana platform, bağlı platformlar ve haritadaki yer değişebilir.
+ *   · Görünen ad, unvan, nadirlik, rozetler, puan, ana platform, bağlı platformlar, haritadaki yer ve nitelikler (Güç,
+ *     Çeviklik, Dayanıklılık, Kut; 1–99, boşsa otomatik) değişebilir.
  *     Kullanıcı adı ve kimlik değişmez (kişinin izi): yanlışsa silip yeniden eklenir.
  *   · Sınıf ana platformdan gelir (Instagram → Kalkaneri, TikTok → Okyeli, YouTube → Ocakcan).
  *   · Takipçinin nadirliği en çok Efsanevi'dir; Alp ve Gökeri yalnızca özel kahramanlarındır.
@@ -20,7 +21,7 @@ import { findContaining } from "../../src/lib/geometry";
 import { hashString } from "../../src/lib/random";
 import { followerId, heroForHandle, isValidHandle } from "../../src/lib/roster";
 import { classForPlatform, createStarterCharacter, defaultTitle, multiPlatformBadge, rarityRank } from "../../src/lib/rules";
-import { BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type BadgeId, type Character, type Coordinates, type Platform, type Rarity, type RegionId, type RosterFile } from "../../src/types";
+import { ATTRIBUTE_IDS, BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type BadgeId, type Character, type CharacterAttributes, type Coordinates, type Platform, type Rarity, type RegionId, type RosterFile } from "../../src/types";
 import { toClassInfo } from "../../src/content/classes";
 import { structureObstacles } from "../../src/world3d/layout";
 
@@ -36,6 +37,8 @@ export interface FollowerPatch {
   platform?: Platform;
   linkedPlatforms?: Platform[];
   home?: HomeChoice;
+  /** Elle nitelikler (her biri 1–99); null: sınıftan ve nadirlikten otomatik. */
+  attributes?: CharacterAttributes | null;
 }
 
 export interface EditContext {
@@ -216,6 +219,13 @@ export function patchFollower(roster: RosterFile, id: string, patch: FollowerPat
   if (patch.home) {
     next.coordinates = placeAt(patch.home, next.handle, ctx);
     next.region = regionAt(next.coordinates);
+  }
+  if (patch.attributes === null) delete next.attributes;
+  else if (patch.attributes !== undefined) {
+    const given = patch.attributes;
+    const bad = ATTRIBUTE_IDS.filter((a) => !Number.isInteger(given[a]) || given[a] < 1 || given[a] > 99);
+    if (bad.length) throw new Error(`Nitelikler 1 ile 99 arasında tam sayı olmalı (${bad.join(", ")}).`);
+    next.attributes = Object.fromEntries(ATTRIBUTE_IDS.map((a) => [a, given[a]])) as CharacterAttributes;
   }
   next.updatedAt = (ctx.now ?? new Date()).toISOString();
   const characters = [...roster.characters];

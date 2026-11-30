@@ -105,6 +105,13 @@ export type FxEvent =
   | { kind: "kalkan"; at: number; end: number; ahead: number; hits: readonly { at: number; left: number; up: number }[] }
   /** Buz taşından fırlayan buz mermisi: from'dan duvardaki to'ya uçar, çarpınca geri seker (back saniye) ve kırılır. */
   | { kind: "buz-mermisi"; at: number; dur: number; from: Point3; to: Point3; back: number }
+  /**
+   * Yıldız mührü: yayın önünde açılan çember (iki halka, sekiz köşeli yıldız, rünler); ok bırakılınca (flare) parlayıp
+   * dağılır. sky: göğe bakar (takımyıldız). Kameraya yarı dönük durur ki yandan da okunsun.
+   */
+  | { kind: "muhur"; at: number; end: number; flare: number; hand: Hand; size: number; sky?: boolean }
+  /** Güneş çarkı: kılıç göğe kalkınca kahramanın arkasında doğan, dönen ışınlı güneş; kılıç inerken kılıca akar. */
+  | { kind: "gunes-carki"; at: number; end: number; size: number }
   /** Sırtta açılan alev kanatları ve dışa savrulan sıcak rüzgâr. */
   | { kind: "kanat"; at: number; end: number; size: number }
   /** Avuçlardan saçılıp çevrede halka olan kor taşları. */
@@ -229,6 +236,10 @@ export function fxEndOf(e: FxEvent): number {
     case "kor-halkasi":
     case "kutup":
       return e.end + 0.7;
+    case "muhur":
+      return Math.max(e.end, e.flare) + 0.4;
+    case "gunes-carki":
+      return e.end + 0.3;
     case "toz":
       return e.at + 0.7;
     case "iz":
@@ -355,7 +366,6 @@ const TARGET = 3.7;
 const E = EGETUNCE_LANE;
 const M = MHELLINGTR_LANE;
 const B = BINTAS_LANE;
-const at3 = (p: LanePoint, up: number, standAhead = 0): Point3 => ({ ahead: p.ahead - standAhead, left: p.left, up });
 
 /** Alp Atılımı: şeridin gerisinden başlar, atılıp yakın kuklaya iner. */
 const DASH_FROM = -7;
@@ -392,10 +402,10 @@ const SPECS: readonly SkillSpec[] = [
     line: "Yandan kesik, tepeden iniş, geri sıçrayıp toparlanma.",
     steps: [{ clip: "hazir", dur: 0.35 }, { clip: "saldiri1" }, { clip: "saldiri2" }, { clip: "kacis" }, { clip: "hazir", dur: 0.45 }],
     fx: (at) => [
+      { kind: "darbe", at: at(1, K.yatay), ahead: E.near.ahead - 0.4, power: 0.65, ramp: "gunes" },
       { kind: "darbe", at: at(2, K.tepeden), ahead: E.near.ahead - 0.3, power: 1, ramp: "gunes" },
       { kind: "toz", at: at(3, KC.kon), ahead: -1.1, size: 1 },
     ],
-    impacts: (at) => [impact(at(1, K.yatay), at3(E.near, BODY), "vurus", 0.75)],
     dashes: (at) => [hop(at, 3)],
   },
   {
@@ -406,6 +416,7 @@ const SPECS: readonly SkillSpec[] = [
     line: "Kılıcını göğe kaldırır, gün ışığını toplar, yere indirir: önünde altın bir yol açılır, yolun üstündeki düşman yanar.",
     steps: [{ clip: "hazir", dur: 0.3 }, { clip: "yetenek" }, { clip: "hazir", dur: 0.5 }],
     fx: (at) => [
+      { kind: "gunes-carki", at: at(1, K.gokeKaldir - 0.1), end: at(1, K.inis - 0.02), size: 1 },
       { kind: "toplama", at: at(1, K.gokeKaldir - 0.05), end: at(1, K.inis - 0.04), hand: "R", ramp: "gunes", size: 1.6, column: true, tip: 5.2 },
       { kind: "darbe", at: at(1, K.inis), ahead: 4.4, power: 2.0, ramp: "gunes", pillar: true },
       { kind: "gun-yolu", at: at(1, K.inis), dur: 0.55, from: 4.4, to: E.far.ahead + 3, linger: 1.6, burn: [E.near.ahead, E.far.ahead] },
@@ -472,6 +483,7 @@ const SPECS: readonly SkillSpec[] = [
     line: "Hedefe üç hızlı atış, ardından geri sıçrayış.",
     steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri1" }, { clip: "saldiri1" }, { clip: "saldiri1" }, { clip: "kacis" }, { clip: "hazir", dur: 0.4 }],
     fx: (at) => [
+      ...[1, 2, 3].map((i): FxEvent => ({ kind: "muhur", at: at(i, 0.12), end: at(i, Y.hizli), flare: at(i, Y.hizli), hand: "L", size: 0.85 })),
       ...[1, 2, 3].map(
         (i): FxEvent => ({ kind: "ok", at: at(i, Y.hizli), dur: flight(M.target.ahead, 62), hand: "L", ahead: M.target.ahead, up: TARGET + (i - 2) * 0.45, left: (2 - i) * 0.5, style: "ok" }),
       ),
@@ -488,6 +500,7 @@ const SPECS: readonly SkillSpec[] = [
     steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri2" }, { clip: "hazir", dur: 0.4 }],
     fx: (at) => [
       { kind: "toplama", at: at(1, 0.1), end: at(1, Y.guclu), hand: "R", ramp: "yildiz", size: 0.9, sky: true },
+      { kind: "muhur", at: at(1, 0.5), end: at(1, Y.guclu), flare: at(1, Y.guclu), hand: "L", size: 1.5 },
       { kind: "ok", at: at(1, Y.guclu), dur: flight(M.target.ahead, 58), hand: "L", ahead: M.target.ahead, up: TARGET, style: "yildiz" },
       { kind: "darbe", at: at(1, Y.guclu) + flight(M.target.ahead, 58), ahead: M.target.ahead - 0.8, power: 1.2, ramp: "yildiz" },
     ],
@@ -513,6 +526,7 @@ const SPECS: readonly SkillSpec[] = [
       const release = at(1, Y.goge);
       const up = flight(30, 66);
       return [
+        { kind: "muhur", at: at(1, 0.7), end: release, flare: release, hand: "L", size: 2.1, sky: true },
         { kind: "ok", at: release, dur: up, hand: "L", ahead: 12, up: 28, style: "yildiz" },
         { kind: "takimyildiz", at: release + up, origin: { ahead: 12, up: 28 }, up: 22, targets: STAR_TARGETS },
       ];
@@ -628,6 +642,8 @@ export interface Performance {
   /** Çok uzaktaysa koşmaz, Kut ışığıyla gelir: ışık sütununda kaybolduğu yer (gidişte) ve dönüşte de ışıkla gider. */
   blink: { x: number; z: number } | null;
   blinkBack: boolean;
+  /** Gün düzenindeki talimden geliyorsa o parçanın başladığı an (günün saniyesi); çekmece ya da stüdyodan geldiyse null. */
+  drill: number | null;
   lead: number;
   /** Gösteriden sonra işine dönüş süresi (saniye). */
   back: number;

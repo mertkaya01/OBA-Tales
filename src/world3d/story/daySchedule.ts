@@ -5,7 +5,8 @@
  *   05–07  çadırdan eğilerek çıkar, gerinir, derede yüz yıkar, ateş başında kahvaltı
  *   07–12  odun: egetunce ağaç keser ve yarar, mhellingtr odunu istife taşır; BinTaş dereden su taşır, kazana bakar
  *   12–15  toplama: mhellingtr meyve, egetunce ve BinTaş ot toplar
- *   15–19  av: mhellingtr çayırda iz sürüp nişan alır, egetunce iz arar; BinTaş otları kurutur, ocağa bakar
+ *   15–19  av: mhellingtr çayırda iz sürer, günün avına göre pusu kurar (geyik, tavşan, kuş; huntScenes.ts);
+ *          egetunce iz arar; BinTaş otları kurutur, ocağa bakar
  *   19–01  ateş başında oturur, sohbet eder; BinTaş ara ara ateşe odun atar
  *
  *   · Her kahramanın günü bir kez, sıralı parçalar (yürü, dur, gizli) olarak kurulur; o andaki duruş bu çizelgeden
@@ -20,13 +21,17 @@ import { createRng, seedFrom, type Rng } from "../../lib/random";
 import type { Coordinates } from "../../types";
 import { CHARACTER_SIZE } from "../characters/instanceData";
 import type { HeroClip, ScheduleClip } from "./heroModel";
+import { SKILLS, type SkillId } from "./combat";
 import { RUN_CLIP_SPEED, WALK_CLIP_SPEED } from "./heroMotion";
 import { yawTo, type KutadaSites, type WorkSpot } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
-import { huntTarget, stillWindows, type AnimalEvent, type AnimalKind } from "./animals";
-import { findWalk, isWalkable, walkLength } from "./walkGrid";
+import { huntTarget, markReturn, type AnimalEvent, type AnimalKind } from "./animals";
+import { huntScene, type HuntActor, type Kill, type Shot } from "./huntScenes";
+import { findWalk } from "./walkGrid";
 
-export type Activity = "uyku" | "uyanis" | "sabah" | "odun" | "tasima" | "su" | "toplama" | "av" | "iz" | "kurutma" | "ates" | "yol";
+export { ARROW_SPEED, arrowFlight, type Kill, type Shot } from "./huntScenes";
+
+export type Activity = "uyku" | "uyanis" | "sabah" | "odun" | "tasima" | "su" | "toplama" | "av" | "iz" | "kurutma" | "ates" | "talim" | "yol";
 export type Carry = "odun" | "testi" | "sepet" | "av" | null;
 
 export interface HeroProps {
@@ -46,6 +51,8 @@ interface StaySegment extends SegmentBase {
   kind: "stay";
   at: Coordinates;
   yaw: number;
+  /** Talimde: bu parçada denenen yetenek (gösteriyi AnimatedHero kurar, herkes aynı anı görür). */
+  drill?: SkillId;
 }
 interface HiddenSegment extends SegmentBase {
   kind: "hidden";
@@ -77,6 +84,9 @@ export interface SchedulePose {
   props: HeroProps;
   /** Yürüyor mu (konum değişiyor mu)? */
   moving: boolean;
+  /** Talimde denenen yetenek ve parçanın başladığı an (günün saniyesi). */
+  drill: SkillId | null;
+  drillStart: number;
 }
 
 export interface ChopEvent {
@@ -109,26 +119,10 @@ export interface DayPlan {
   /** Günün avı (hangi hayvan) ve yakalandıysa ne zaman, nerede. */
   hunt: { kind: AnimalKind; index: number };
   kill: Kill | null;
-  /** Günün avının ok olayları (kaçış, yığılma): hayvan bunlarla birlikte okunur (animals.ts → animalPose). */
+  /** Günün avının olayları (ürkme, kaçış, yığılma): hayvan bunlarla birlikte okunur (animals.ts → animalPose). */
   huntEvents: AnimalEvent[];
-}
-
-export interface Shot {
-  at: number;
-  from: Coordinates;
-  to: Coordinates;
-  hit: boolean;
-}
-
-export interface Kill {
-  kind: AnimalKind;
-  index: number;
-  at: Coordinates;
-  yaw: number;
-  /** Okun saplandığı, avcının sırtladığı ve asacağa astığı anlar. */
-  time: number;
-  pickup: number;
-  hang: number;
+  /** Aynı türün öteki hayvanlarına da işleyen olaylar (ürküp kaçan sürü, havalanan kuşlar). */
+  herdEvents: AnimalEvent[];
 }
 
 // ── Hızlar ─────────────────────────────────────────────────────────
@@ -163,6 +157,18 @@ export const CLIP_LENGTH: Readonly<Record<ScheduleClip, number>> = {
   cadir: 1.6,
   yika: 2.6,
   sinsi: 1.6,
+  isinma: 3.2,
+  bileme: 4.0,
+  gozlem: 4.0,
+  "alev-dansi": 3.6,
+  iz: 4.0,
+  pusu: 2.4,
+  "diz-nisan": 3.6,
+  "gok-nisan": 2.8,
+  "cabuk-atis": 1.3,
+  saygi: 3.0,
+  sirtla: 2.4,
+  as: 2.2,
 };
 
 /** Baltanın gövdeye indiği an (balta klibinde). */
@@ -175,20 +181,11 @@ const JUG: HeroProps = { axe: false, carry: "testi" };
 const BASKET: HeroProps = { axe: false, carry: "sepet" };
 const CATCH: HeroProps = { axe: false, carry: "av" };
 
-/** Okun hızı (dünya birimi/sn): uçuş süresi buradan. */
-export const ARROW_SPEED = 38;
-export const arrowFlight = (from: Coordinates, to: Coordinates) => Math.hypot(to.x - from.x, to.y - from.y) / ARROW_SPEED;
 /**
  * Yay klibinde okun bırakıldığı an. Klip okçuluğun evreleriyle: sadaktan ok al (0,32), yaya yerleştir (0,62), kaldır
  * (0,98), çenede sabitle (1,45), nişan (1,83), bırak, bırakınca yay kolu uzalı kalır, çeken el omza savrulur.
  */
 export const BOW_RELEASE = 1.85;
-/** Pusu: hayvana ne kadar yaklaşınca eğilir, nereden atar (dünya birimi). */
-const AMBUSH: Readonly<Record<AnimalKind, { approach: number; aim: number }>> = {
-  geyik: { approach: 26, aim: 16 },
-  tavsan: { approach: 19, aim: 12 },
-  kus: { approach: 15, aim: 11 },
-};
 
 // ── Çizelge kurucu ─────────────────────────────────────────────────
 
@@ -209,6 +206,14 @@ class Builder {
   stay(duration: number, clip: HeroClip, activity: Activity, props: HeroProps = NO_PROPS, yaw = this.yaw): this {
     if (duration <= 0) return this;
     this.segments.push({ kind: "stay", t0: this.t, t1: this.t + duration, clip, activity, props, at: this.pos, yaw });
+    this.t += duration;
+    this.yaw = yaw;
+    return this;
+  }
+
+  /** Talimde bir yetenek: gösterinin klipleri bu parça boyunca oynar (AnimatedHero). */
+  drill(skill: SkillId, duration: number, yaw = this.yaw): this {
+    this.segments.push({ kind: "stay", t0: this.t, t1: this.t + duration, clip: "hazir", activity: "talim", props: NO_PROPS, at: this.pos, yaw, drill: skill });
     this.t += duration;
     this.yaw = yaw;
     return this;
@@ -290,10 +295,12 @@ function pointAlong(seg: WalkSegment, d: number): Coordinates {
 }
 
 function poseInSegment(seg: Segment, time: number, out?: SchedulePose): SchedulePose {
-  const pose = out ?? { x: 0, z: 0, yaw: 0, clip: "bosta" as HeroClip, clipTime: 0, hidden: false, activity: "yol" as Activity, props: NO_PROPS, moving: false };
+  const pose = out ?? { x: 0, z: 0, yaw: 0, clip: "bosta" as HeroClip, clipTime: 0, hidden: false, activity: "yol" as Activity, props: NO_PROPS, moving: false, drill: null, drillStart: 0 };
   pose.clip = seg.clip;
   pose.activity = seg.activity;
   pose.props = seg.props;
+  pose.drill = seg.kind === "stay" ? (seg.drill ?? null) : null;
+  pose.drillStart = seg.t0;
   if (seg.kind === "walk") {
     const total = seg.cum[seg.cum.length - 1];
     const d = Math.min(total, Math.max(0, (time - seg.t0) * seg.speed));
@@ -343,6 +350,8 @@ const WORK_START = at(7);
 const GATHER_START = at(12);
 const HUNT_START = at(15);
 const HOME_AT = at(18, 40);
+/** Akşamüstü talim saati (avcı mhellingtr avı astıktan sonra gelir). */
+const TRAIN_AT: Readonly<Record<ArrivalHeroId, number>> = { mhellingtr: at(17, 30), egetunce: at(17, 25), bintas: at(17, 50) };
 
 const between = (rng: Rng, a: number, b: number) => a + (b - a) * rng.next();
 
@@ -361,8 +370,46 @@ function campfire(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: numb
       continue;
     }
     b.stay(between(rng, 30, 90), "otur", "ates", NO_PROPS, seat.yaw).stay(between(rng, 15, 45), "sohbet", "ates", NO_PROPS, seat.yaw);
+    // Ara ara kendi uğraşı: egetunce kılıcının bakımını yapar, mhellingtr gece yıldızları gösterir, BinTaş ocağın
+    // başında alev dansı eder.
+    const roll = rng.next();
+    if (id === "egetunce" && roll < 0.35) b.stay(between(rng, 40, 80), "bileme", "ates", NO_PROPS, seat.yaw);
+    else if (id === "mhellingtr" && roll < 0.4 && isNight(b.t)) b.stay(between(rng, 50, 100), "gozlem", "ates", NO_PROPS, seat.yaw);
+    else if (id === "bintas" && roll < 0.25 && b.t + 120 < until) {
+      b.walk(sites.fireSpot.at, "yuru", "ates").stay(between(rng, 30, 50), "alev-dansi", "ates", NO_PROPS, sites.fireSpot.yaw).walk(seat.at, "yuru", "yol");
+    }
   }
   b.cutAt(until);
+}
+
+/** Gece mi (yıldız gözlemi için): 21.00'den sonra ya da gece yarısından uykuya kadar. */
+const isNight = (t: number) => t >= at(21) || t < at(4);
+
+/** Talimde kahramanın sırayla denediği yetenekler (şeridin durulan yerinden; Alp Atılımı gerisinden başladığı için yok). */
+export const DRILLS: Readonly<Record<ArrivalHeroId, readonly SkillId[]>> = {
+  egetunce: ["kilic-dizisi", "gun-kilici", "uyumayan-gozler", "lavanta-kalkani"],
+  mhellingtr: ["seri-atis", "yildiz-oku", "takimyildiz-atisi"],
+  bintas: ["kor-atisi", "ates-kuresi", "bin-tas-ocagi", "alev-kanatlari"],
+};
+
+/** Talim: talim meydanındaki şeridine yürür, ısınır, sonra yeteneklerini sırayla kuklalara dener; aralarda soluklanır. */
+function train(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: number, rng: Rng) {
+  const field = sites.training;
+  if (!field || b.t > until - 300) return;
+  const stand = field.stands[id];
+  b.walk(stand.at, "yuru", "talim").stay(between(rng, 20, 30), "isinma", "talim", NO_PROPS, stand.yaw);
+  const list = DRILLS[id];
+  let k = Math.floor(rng.next() * list.length);
+  while (b.t < until) {
+    const skill = SKILLS[list[k % list.length]];
+    const rest = Math.max(0, skill.fxEnd - skill.length) + between(rng, 4, 9);
+    if (b.t + skill.length + rest > until) break;
+    b.drill(skill.id, skill.length, stand.yaw).stay(rest, "hazir", "talim", NO_PROPS, stand.yaw);
+    k++;
+    // Birkaç denemede bir nefeslenir.
+    if (k % 3 === 0) b.stay(Math.min(Math.max(0, until - b.t), between(rng, 12, 22)), "bosta", "talim", NO_PROPS, stand.yaw);
+  }
+  b.stayUntil(until, "bosta", "talim", NO_PROPS, stand.yaw);
 }
 
 function goToSleep(b: Builder, sites: KutadaSites, id: ArrivalHeroId, wake: number) {
@@ -461,116 +508,88 @@ function gather(b: Builder, spots: readonly WorkSpot[], indices: readonly number
 }
 
 /**
- * Av: mhellingtr çayırın kenarına gelir, günün avını gözler. Hayvan bir yerde otlarken (kıpırdamadan dururken)
- * yürüyerek yaklaşır, son metreleri eğilerek gider, yayı gerer. Iskalarsa hayvan kaçar, yeniden pusu kurar; son
- * ok isabet eder: hayvan yere yığılır, koşup sırtlar, kamptaki asacağa asar, ateş başında dinlenir.
+ * Av: mhellingtr çayırın kenarına gelir, bir süre kıyıda iz sürer, sonra günün avına göre pusu kurar (geyik, tavşan,
+ * kuş; adımları huntScenes.ts). Avı asınca vakit varsa talim meydanında okçuluk çalışır, sonra ateş başında dinlenir.
  */
 function hunt(b: Builder, sites: KutadaSites, id: ArrivalHeroId, rng: Rng, plan: DayPlan, events: AnimalEvent[]) {
-  const target = plan.hunt;
-  const ambush = AMBUSH[target.kind];
   const rim = sites.meadow.rim.length > 0 ? sites.meadow.rim : sites.meadow.spots;
   const fromCamp = (s: WorkSpot) => Math.hypot(s.at.x - sites.center.x, s.at.y - sites.center.y);
   const edge = rim.reduce((best, s) => (fromCamp(s) < fromCamp(best) ? s : best));
   b.walk(edge.at, "yuru", "av").stay(between(rng, 20, 40), "bosta", "av", NO_PROPS, yawTo(edge.at, sites.meadow.center));
-  // Önce çayırın kenarında dolaşıp gözler: avı acele etmez.
-  const scout = (until: number) => {
-    let k = Math.floor(rng.next() * rim.length);
-    while (b.t < until) {
-      const s = rim[k % rim.length];
-      b.walk(s.at, "yuru", "av").stay(Math.min(Math.max(0, until - b.t), between(rng, 60, 160)), "bosta", "av", NO_PROPS, s.yaw);
-      k += rng.next() < 0.5 ? 1 : rim.length - 1;
-    }
-  };
-  scout(at(15) + between(rng, 1800, 4200));
-  const attempts = 1 + Math.floor(rng.next() * 3);
-  const walkSpeed = WALK_CLIP_SPEED * CHARACTER_SIZE * PACE;
-  const crouchSpeed = (CLIP_GROUND.sinsi ?? 1.2) * CHARACTER_SIZE * PACE;
-  const crouchTime = (ambush.approach - ambush.aim) / crouchSpeed;
-  let misses = 0;
-  let guard = 0;
-  while (!plan.kill && b.t < at(18, 2) && guard++ < 60) {
-    let acted = false;
-    for (const w of stillWindows(sites, plan.day, target.kind, target.index, events, b.t + 3, b.t + 1200, crouchTime + BOW_RELEASE + 2)) {
-      const P = w.at;
-      let dx = b.pos.x - P.x;
-      let dz = b.pos.y - P.y;
-      const len = Math.hypot(dx, dz) || 1;
-      dx /= len;
-      dz /= len;
-      const A = { x: P.x + dx * ambush.approach, y: P.y + dz * ambush.approach };
-      const C = { x: P.x + dx * ambush.aim, y: P.y + dz * ambush.aim };
-      if (!isWalkable(sites.grid, A) || !isWalkable(sites.grid, C)) continue;
-      const walkTime = walkLength(findWalk(sites.grid, b.pos, A)) / walkSpeed;
-      // Hayvan durmaya başlayınca pusu yerine varacak şekilde yola çık.
-      const leave = Math.max(b.t, w.t0 - walkTime + 1);
-      if (leave - b.t > 900) break;
-      const shotAt = leave + walkTime + crouchTime + BOW_RELEASE;
-      if (shotAt > w.t1 - 1) continue;
-      b.stayUntil(leave, "bosta", "av", NO_PROPS, yawTo(b.pos, P));
-      b.walk(A, "yuru", "av").walk(C, "sinsi", "av", NO_PROPS, true);
-      const aimYaw = yawTo(C, P);
-      const release = b.t + BOW_RELEASE;
-      b.stay(CLIP_LENGTH.yay, "yay", "av", NO_PROPS, aimYaw);
-      const hit = misses + 1 >= attempts || release > at(17, 45);
-      if (!hit) {
-        const side = { x: -dz, y: dx };
-        const miss = { x: P.x + side.x * 2.6 - dx * 2, y: P.y + side.y * 2.6 - dz * 2 };
-        plan.shots.push({ at: release, from: C, to: miss, hit: false });
-        events.push({ type: "flee", at: release + arrowFlight(C, miss), from: C });
-        misses++;
-        b.stay(between(rng, 5, 10), "bosta", "av", NO_PROPS, aimYaw);
-        // Hayvanlar yatışsın diye kenara çekilip bekler.
-        scout(Math.min(at(17, 30), b.t + between(rng, 600, 1400)));
-      } else {
-        const time = release + arrowFlight(C, P);
-        plan.shots.push({ at: release, from: C, to: P, hit: true });
-        // Hayvanın yığılmasını izler, yanına yürür, diz çöküp sırtlar.
-        b.stay(2.6, "bosta", "av", NO_PROPS, aimYaw);
-        const kneel = { x: P.x + dx * 2.3, y: P.y + dz * 2.3 };
-        b.walk(kneel, "yuru", "av").stay(6, "topla", "av", NO_PROPS, yawTo(kneel, P));
-        const pickup = b.t - 1;
-        events.push({ type: "kill", at: time, pickup });
-        b.walk(sites.huntRackSpot.at, "tasi", "av", CATCH).stay(5, "topla", "av", NO_PROPS, sites.huntRackSpot.yaw);
-        plan.kill = { kind: target.kind, index: target.index, at: P, yaw: w.yaw, time, pickup, hang: b.t - 1.5 };
-      }
-      acted = true;
-      break;
-    }
-    // Uygun an yoksa kenarda bekleyip gözler.
-    if (!acted) b.stay(between(rng, 25, 45), "bosta", "av", NO_PROPS, yawTo(b.pos, sites.meadow.center));
+  // Önce kıyıda iz sürer: avı acele etmez.
+  const scoutUntil = at(15) + between(rng, 1800, 3600);
+  let k = Math.floor(rng.next() * rim.length);
+  while (b.t < scoutUntil) {
+    const s = rim[k % rim.length];
+    b.walk(s.at, "yuru", "av").stay(Math.min(Math.max(0, scoutUntil - b.t), CLIP_LENGTH.iz * (1 + Math.floor(rng.next() * 3))), "iz", "av", NO_PROPS, s.yaw);
+    k += rng.next() < 0.5 ? 1 : rim.length - 1;
   }
-  // Av asıldıysa ateş başında dinlenir; yoksa akşama kadar gözlemeye devam eder.
+  const actor: HuntActor = {
+    get t() {
+      return b.t;
+    },
+    get pos() {
+      return b.pos;
+    },
+    stay: (duration, clip, carrying, yaw) => {
+      b.stay(duration, clip, "av", carrying ? CATCH : NO_PROPS, yaw ?? b.yaw);
+    },
+    walk: (to, clip, carrying, direct) => {
+      b.walk(to, clip, "av", carrying ? CATCH : NO_PROPS, direct);
+    },
+    speed: (clip) => (CLIP_GROUND[clip] ?? WALK_CLIP_SPEED) * CHARACTER_SIZE * PACE,
+  };
+  const outcome = huntScene(actor, {
+    sites,
+    day: plan.day,
+    target: plan.hunt,
+    events,
+    herd: plan.herdEvents,
+    until: at(17, 45),
+    rack: sites.huntRackSpot,
+    rng,
+    attempts: 1 + Math.floor(rng.next() * 3),
+    rim,
+  });
+  plan.shots.push(...outcome.shots);
+  plan.kill = outcome.kill;
+  // Avlanan geyik ya da tavşanın yerine akşamüstü yenisi gelir.
+  markReturn(events, plan.hunt.kind, plan.hunt.index);
   if (plan.kill) {
     const seat = sites.homes[id].seat;
+    if (sites.training && b.t < HOME_AT - 1200) train(b, sites, id, HOME_AT - 240, rng);
     b.walk(seat.at, "yuru", "yol").stayUntil(HOME_AT, "otur", "ates", NO_PROPS, seat.yaw);
   } else {
-    while (b.t < HOME_AT) b.stay(between(rng, 25, 45), "bosta", "av", NO_PROPS, yawTo(b.pos, sites.meadow.center));
+    while (b.t < HOME_AT) {
+      const s = rim[k++ % rim.length];
+      b.walk(s.at, "yuru", "av").stay(CLIP_LENGTH.iz, "iz", "av", NO_PROPS, s.yaw);
+    }
   }
   b.cutAt(HOME_AT);
 }
 
 /** İz sürmek: egetunce çayırın kenarında dolaşıp eğilip izlere bakar (hayvanları ürkütmez). */
-function track(b: Builder, sites: KutadaSites, rng: Rng) {
+function track(b: Builder, sites: KutadaSites, rng: Rng, until: number) {
   const spots = sites.meadow.rim.length >= 4 ? sites.meadow.rim : sites.meadow.spots;
   let k = Math.floor(rng.next() * spots.length) + 4;
-  while (b.t < HOME_AT) {
+  while (b.t < until) {
     const s = spots[k % spots.length];
     b.walk(s.at, "yuru", "iz").stay(between(rng, 15, 30), "topla", "iz", NO_PROPS, s.yaw).stay(between(rng, 10, 25), "bosta", "iz", NO_PROPS, s.yaw);
     k += 2;
   }
-  b.cutAt(HOME_AT);
+  b.cutAt(until);
 }
 
 /** BinTaş ikindi: otları kurutur, ocağa bakar, biraz dinlenir. */
-function dryHerbs(b: Builder, sites: KutadaSites, rng: Rng) {
+function dryHerbs(b: Builder, sites: KutadaSites, rng: Rng, until: number) {
   const seat = sites.homes.bintas.seat;
-  while (b.t < HOME_AT) {
+  while (b.t < until) {
     b.work(sites.rackSpot, between(rng, 480, 720), "topla", "kurutma")
       .work(sites.fireSpot, between(rng, 30, 50), "topla", "kurutma")
       .walk(seat.at, "yuru", "yol")
       .stay(between(rng, 300, 600), "otur", "kurutma", NO_PROPS, seat.yaw);
   }
-  b.cutAt(HOME_AT);
+  b.cutAt(until);
 }
 
 function buildTimeline(sites: KutadaSites, id: ArrivalHeroId, heroes: readonly ArrivalHeroId[], plan: DayPlan, chopsByOther: readonly ChopEvent[], huntEvents: AnimalEvent[]): Segment[] {
@@ -606,10 +625,14 @@ function buildTimeline(sites: KutadaSites, id: ArrivalHeroId, heroes: readonly A
     gather(b, sites.herbs, mine, sites.rackSpot, rng, plan.herbPicks);
   }
 
-  // Av ya da kurutma.
+  // Av ya da iz sürme, kurutma; akşamüstü egetunce ile BinTaş talim meydanında çalışır (mhellingtr avdan sonra).
   if (id === "mhellingtr") hunt(b, sites, id, rng, plan, huntEvents);
-  else if (id === "egetunce") track(b, sites, rng);
-  else dryHerbs(b, sites, rng);
+  else {
+    const drillAt = sites.training ? TRAIN_AT[id] : HOME_AT;
+    if (id === "egetunce") track(b, sites, rng, drillAt);
+    else dryHerbs(b, sites, rng, drillAt);
+    train(b, sites, id, HOME_AT - 180, rng);
+  }
 
   // Akşam: ateş başı.
   b.walk(home.seat.at, "yuru", "yol");
@@ -648,6 +671,7 @@ export function dayPlan(sites: KutadaSites, heroes: readonly ArrivalHeroId[], da
     hunt: huntPreview ? { kind: huntPreview, index: huntPreview === "geyik" ? 1 : 0 } : huntTarget(day),
     kill: null,
     huntEvents: [],
+    herdEvents: [],
   };
   const huntEvents = plan.huntEvents;
   // Önce ağacı kesen: taşıyan onun yardığı ağaçlara göre gider.

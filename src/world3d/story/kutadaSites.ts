@@ -6,6 +6,7 @@
  *   · Obanın dışında, ağaçsız çayırın içinde: kesilebilir ağaç korusu, meyve çalıları, ot öbekleri; daha uzakta av
  *     çayırı; en yakın dere ya da göl kıyısında yüz yıkama yeri; BinTaş'ın çadırının yanında ot kurutma sehpası.
  *   · Obanın yanında talim meydanı: her kahramanın şeridi ve kuklaları (training.ts).
+ *   · Kut Kapısı'na dönük yanda yoldaş kampı: takipçilerin ocağı, yatakları ve iş yerleri (yoldasSites.ts).
  *   · Her yer kuru, Kutada'nın içinde ve yapılardan uzak seçilir (testler denetler).
  *
  * Saf fonksiyonlardır; sonuç arazi başına önbellekte tutulur.
@@ -22,6 +23,7 @@ import { campLayouts, scatterTrees, structureObstacles, yurtPlacements, YURT_SIZ
 import type { Obstacle } from "../living/placement";
 import { FIELD, fieldPoint, LANE_PROPS, lanePoint, type Field, type PropKind } from "./training";
 import { buildWalkGrid, type WalkGrid } from "./walkGrid";
+import { findYoldasCamp, type YoldasCamp } from "./yoldasSites";
 
 /** Durulacak yer ve bakılacak şey. yaw: oyunun yön kuralı (0 = güneye/kameraya; atan2(dx, dz)). */
 export interface WorkSpot {
@@ -82,6 +84,8 @@ export interface KutadaSites {
   seatLogs: { at: Coordinates; yaw: number }[];
   /** Talim meydanı (yer bulunamazsa null): şeritlerin çerçevesi, kahramanların durduğu yer, kuklalar. */
   training: TrainingSite | null;
+  /** Takipçilerin kampı ve iş yerleri (yer bulunamazsa null; yoldasSites.ts). */
+  yoldas: YoldasCamp | null;
   grid: WalkGrid;
 }
 
@@ -367,8 +371,35 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     }
   }
 
+  // ── Yoldaş kampı: Kut Kapısı'na dönük yanda; dere boyunca su noktaları ──
+  const waterSpots: WorkSpot[] = [];
+  for (let r = 24; r <= 260 && waterSpots.length < 6; r += 6) {
+    const steps = Math.max(12, Math.round((TAU * r) / 6));
+    for (let i = 0; i < steps && waterSpots.length < 6; i++) {
+      const p = polar(center, (i / steps) * TAU, r);
+      if (!isWet(terrain, p) || !pointInPolygon(p, polygon)) continue;
+      let q = p;
+      for (let d = 1; d < 20 && (isWet(terrain, q) || sampleTerrain(terrain, q).height < 0.04); d++) q = toward(p, center, d);
+      const at = toward(q, center, 1.2);
+      if (!free(at, 0.5) || waterSpots.some((w) => distance(w.at, at) < 9)) continue;
+      waterSpots.push(spot(at, p));
+    }
+  }
+  const yoldas = findYoldasCamp({
+    center,
+    villageRadius: village.radius,
+    free,
+    forest,
+    taken: [...taken, water.at, ...(training?.props.map((p) => p.at) ?? [])],
+    meadow,
+    training,
+    waterSpots,
+    onTrail: (p) => onTrail(terrain, p),
+  });
+
   const workObstacles: Obstacle[] = [
     ...near,
+    ...(yoldas?.obstacles ?? []),
     ...best.map((t) => ({ x: t.trunk.x, y: t.trunk.y, r: 1.3 })),
     ...bushes.map((b) => ({ x: b.target.x, y: b.target.y, r: 1.1 })),
     ...seatLogs.map((s) => ({ x: s.at.x, y: s.at.y, r: 0.6 })),
@@ -401,6 +432,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     huntRackSpot,
     seatLogs,
     training,
+    yoldas,
     grid,
   };
 }

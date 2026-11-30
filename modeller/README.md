@@ -198,7 +198,7 @@ Betik (`scripts/blender/kahraman_iskelet.py`) sırayla şunları yapar:
 2. 20 kemiklik bir iskelet kurar: kalça, bel, göğüs, boyun, kafa; iki yanda omuz, ön kol, el; uyluk, baldır, ayak;
    pelerin için iki kemik. BinTaş'ın iskeleti farklıdır: bir kolu küreyi havada tutar.
 3. Her köşeyi en yakın kemiğe bağlar. Eklem yerlerinde iki kemik yumuşakça paylaşır.
-4. 21 klibi kodla yazar ve GLB'ye aktarır: 14 gün düzeni klibi ve 7 dövüş klibi.
+4. 25 klibi kodla yazar ve GLB'ye aktarır: 18 gün düzeni klibi ve 7 dövüş klibi.
 5. Kontrol için bir önizleme sayfası çizer: `modeller/kahramanlar/<kimlik>-onizleme.png` (30 kare, dövüş kliplerinin
    vuruş anları dahil).
 
@@ -216,6 +216,10 @@ Betik (`scripts/blender/kahraman_iskelet.py`) sırayla şunları yapar:
 | `cadir` | çadıra eğilip girer |
 | `yika` | derede yüz yıkar |
 | `sinsi` | avda hayvana eğilip gizlice yaklaşır |
+| `isinma` | talimden önce ısınır: kollar çember çizer, gövde esner, çömelip kalkar |
+| `bileme` | ateş başında oturup kılıcının bakımını yapar (egetunce) |
+| `gozlem` | gece oturup yıldızları gösterir (mhellingtr) |
+| `alev-dansi` | ocağın başında ağır ağır alev dansı eder (BinTaş) |
 
 Dövüş klipleri kahramanın donanımına göre ayrı yazılır (`HEROES` → `kit`): egetunce kılıç ve lavanta, mhellingtr
 yay, BinTaş ateş. Hepsi bir kez oynar. Zamanlama ilkesi: hazırlık ve toparlanma kısa, vuruşta iki karelik duraksama.
@@ -224,8 +228,9 @@ egetunce'nin kılıç pozlarında bir `"sword": (yükseliş, sola)` anahtarı va
 göğe 90, başın arkasına 90'dan büyük, sola dönüş artı). Betik bileği o yöne çevirir, böylece kılıç kolun devamı gibi
 geriye kaçmaz, vuruşun yönüne bakar. Yön anahtarlar arasında yayla geçer: tepeden inişte kılıç başın üstünden döner.
 Kılıcın eldeki yeri ve boyu `src/world3d/characters/characterKit.ts` → `SUN_SWORD_SPEC` içinde (iri Gün Kılıcı).
-egetunce destansı Kalkaneri zırhını giyer (göğüs, omuz, kol, kalça, çizme plakaları); renkleri mor tonlarında
-(`CAST_RECOLOR` → egetunce, 2D portre için `composeSprite.ts` → `CAST_LOOKS`).
+egetunce efsanevi Kalkaneri zırhını giyer (miğferi yerine kendi şapkası): koyu çelik plakalar, kömür rengi kumaş,
+uzun mor pelerin (pelerin kemiklerine bağlı, yürürken dalgalanır). Renkler `CAST_RECOLOR` → egetunce, 2D portre için
+`composeSprite.ts` → `CAST_LOOKS`.
 
 | Klip | egetunce (kılıç) | mhellingtr (yay) | BinTaş (ateş) |
 |---|---|---|---|
@@ -271,15 +276,56 @@ npx tsx scripts/blender/calistir.ts hayvanlar kus
 
 | Tür | Klipler | Üçgen |
 |---|---|---|
-| geyik | `dur`, `otla`, `yuru`, `kos`, `yigil` | 452 |
-| tavşan | `bekle`, `kemir`, `zipla`, `kac`, `yigil` | 216 |
-| kuş | `dur`, `gagala`, `kanat`, `suzul`, `yigil` | 180 |
+| geyik | `dur`, `otla`, `yuru`, `kos`, `irkil` (ürkme), `sicra` (sıçrayarak kaçış), `yigil` | 452 |
+| tavşan | `bekle`, `kemir`, `zipla`, `kac`, `dik` (arka ayakları üstünde dikilme), `yigil` | 216 |
+| kuş | `dur`, `gagala`, `kanat`, `suzul`, `havalan` (birden kalkış), `dus` (takla atarak düşüş), `yigil` | 180 |
 
-- `yigil` bir kez oynar ve son karesinde kalır: avlanan hayvan yere yığılır, kan yok.
+- `yigil` bir kez oynar ve son karesinde kalır: avlanan hayvan sendeleyip yere yığılır, kan yok.
+- Avın adım adım kurgusu (iz, pusu, ürkme, nişan, vuruş, saygı, sırtlama, asma) `src/world3d/story/huntScenes.ts`.
 - Betik `scripts/blender/hayvanlar.py`. Gövde parçaları, renkleri ve kemikleri dosyanın başındaki `SPECIES` içinde;
   klipler `deer_clips`, `rabbit_clips`, `bird_clips` işlevlerinde.
 - Çıktılar `public/models/hayvan-<tür>.glb` ve önizleme `modeller/hayvanlar/<tür>-onizleme.png`.
 - Boynuzlar geyik modelinde hep var. Oyunda yalnızca sürünün başındaki erkek geyikte görünür, bu geyik avlanmaz.
+
+### Yoldaşlar (takipçiler): iskelet ve animasyonlar
+
+Haritaya eklenen takipçiler de iskeletli ve animasyonludur. Sınıf başına bir dosya üretilir; içinde o sınıfın bütün
+kademe parçaları (Sıradan, Nadir, Destansı, Efsanevi) ve 31 klip var. Oyun her takipçide kendi kademesinin
+parçalarını açar.
+
+```powershell
+npm run blender:yoldaslar
+```
+
+Yalnızca birini üretmek için (örnek Okyeli):
+
+```powershell
+npx tsx scripts/blender/calistir.ts yoldaslar okyeli
+```
+
+| Dosya | İçerik |
+|---|---|
+| `public/models/yoldas-kalkaneri.glb` | Savaşçı modeli: kılıç sağ elde (ağzı aşağı), kalkan sol kolda |
+| `public/models/yoldas-okyeli.glb` | Okçu modeli: yay sol elde, sadak sırtta |
+| `public/models/yoldas-ocakcan.glb` | Büyücü modeli: asa sağ elde |
+| `public/models/yoldas-buyucu.glb` | Büyücü-şifacı (efsanevi Ocakcanların üçte biri) |
+
+- Klipler kahramanlarınkiyle aynı iskelet ve aynı kodla yazılır (`scripts/blender/kahraman_iskelet.py`, `YOLDASLAR`).
+  Yoldaşlara özel kamp klipleri: `uyu`, `kazan`, `kopuz`, `nobet`, `tuzak`. Av klipleri herkeste: `iz`, `pusu`,
+  `diz-nisan`, `gok-nisan`, `cabuk-atis`, `saygi`, `sirtla`, `as`.
+- Önizleme: `modeller/yoldaslar/<sınıf>-onizleme.png` (bütün kademeler üst üste görünür, oyunda yalnızca biri).
+- Oyunda takipçi başına iskelet kopyası yok: her klip açılışta kemik dokusuna "pişirilir", ekran kartı her köşeyi o
+  karenin kemikleriyle büker (`src/world3d/story/yoldasModel.ts`, `yoldasRig.ts`). Bir sınıfın bir kademesi tek
+  çizim; 300 yoldaş kare başına yaklaşık 2 ms.
+- Elde tutulan eşyalar (balta, odun bağı, testi, sepet, kepçe, kopuz, kemerde av) oyunda koddan eklenir
+  (`yoldasRig.ts` → `propSpecs`). Omuzdaki geyik, geyik modelinin donmuş kopyasıdır.
+- Okçu nişanı açılarla değil hedefle kurulur (`kahraman_iskelet.py` → `aim_bow`, pozdaki `bow_aim` anahtarı): yay
+  kolu omuzdan hedefe uzanır, yay dikilir, çeken el kirişi çenenin altına çeker. `yay`, `diz-nisan`, `gok-nisan`,
+  `cabuk-atis`, `hazir`, `sinsi`, `pusu` ve okçu dövüş klipleri böyle.
+- Yay okçuluk kliplerinin dışında sırttadır: oyun eldeki yayın göğse bağlı bir kopyasını sırta çapraz asar. Nişanda
+  çeken eldeki ok ve iki uçtan gerilen kiriş oyunda çizilir (`src/world3d/story/bowDraw.ts`; anlar klip anahtarlarıyla
+  aynı: `BOW_PHASES`).
+- Gün düzeni ve işler `src/world3d/story/yoldasLife.ts`, kamp yerleri `yoldasSites.ts`.
 
 ### Dosyalar ve komutlar
 
@@ -295,6 +341,8 @@ npx tsx scripts/blender/calistir.ts hayvanlar kus
 | İskelet ve klipleri kuran betik | `scripts/blender/kahraman_iskelet.py` |
 | Klip önizlemeleri | `modeller/kahramanlar/<kimlik>-onizleme.png` |
 | Hayvanlar | `public/models/hayvan-<tür>.glb` (`npm run blender:hayvanlar`, betik `scripts/blender/hayvanlar.py`) |
+| İskeletli yoldaşlar | `public/models/yoldas-<sınıf>.glb` (`npm run blender:yoldaslar`) |
+| Yoldaş klip önizlemeleri | `modeller/yoldaslar/<sınıf>-onizleme.png` |
 
 Blender kendiliğinden bulunur (`C:\Program Files\Blender Foundation\Blender X.Y\`). Başka bir yerdeyse `.env.local`
 dosyasına `BLENDER_PATH=C:\…\blender.exe` satırını ekle.

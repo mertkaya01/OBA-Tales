@@ -13,7 +13,9 @@ import { RARITY_INFO } from "../../content/rarities";
 import { REGIONS } from "../../content/regions";
 import { useGameData } from "../../data/useGameData";
 import { cn } from "../../lib/cn";
+import { raiseRarity } from "../../lib/rules";
 import { formatDate, formatNumber } from "../../lib/text";
+import { JOB_LABEL, nextJob, yoldasJob } from "../../lib/yoldasJobs";
 import { useAppStore } from "../../state/useAppStore";
 import type { Character } from "../../types";
 import { HERO_KIT, skillByName, skillsOf, type Skill } from "../../world3d/story/combat";
@@ -150,6 +152,18 @@ function CharacterDetails({ character: c }: { character: Character }) {
           <p className="mt-2 rounded-xl border border-gunozu-400/20 bg-gunozu-400/5 p-2.5 text-sm italic text-gunozu-100">
             {c.signature}
           </p>
+        </Section>
+      )}
+
+      {c.roleType === "follower" && (
+        <Section title="Obadaki işi">
+          <p className="text-sm text-buz-100">{JOB_LABEL[yoldasJob(c)].charAt(0).toLocaleUpperCase("tr")}{JOB_LABEL[yoldasJob(c)].slice(1)}.</p>
+          {nextJob(c) && (
+            <p className="mt-1 text-xs text-buz-400">
+              {RARITY_INFO[raiseRarity(c.rarity)].label} olunca: {JOB_LABEL[nextJob(c)!]}. Nadirlik etkinliklere katıldıkça ve başka platformlardan da
+              takip ettikçe yükselir.
+            </p>
+          )}
         </Section>
       )}
 

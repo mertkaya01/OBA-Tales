@@ -44,6 +44,8 @@ uniform float uShadowStrength;
 uniform vec3 uHighlightTint;
 uniform float uHighlightStrength;
 uniform float uGlow;
+/** Parlamanın eşiği: gece düşük (fenerler, ateş), gündüz yüksek (yalnızca efektler ve kendi ışığıyla parlayanlar). */
+uniform float uGlowEdge;
 uniform float uOcclusion;
 uniform float uRim;
 /** Bir düşük çözünürlük pikselinin kapladığı dünya birimi (derinlik farkları piksel cinsinden ölçülsün). */
@@ -174,7 +176,8 @@ void main() {
     color *= 1.0 - occ * uOcclusion;
   }
 
-  // Gece ışıklarının parlaması: çevredeki parlak piksellerden yayılan ışıltı.
+  // Işıkların parlaması: çevredeki parlak piksellerden yayılan ışıltı. Gece fenerler ve ateş; gündüz eşik yüksek,
+  // yalnızca efektler (kılıç izi, yıldızlar, alev) birkaç dünya pikseli hale bırakır.
   if ( uGlow > 0.0 ) {
     vec3 glow = vec3( 0.0 );
     for ( int i = 0; i < 12; i++ ) {
@@ -183,7 +186,7 @@ void main() {
       if ( mod( float( i ), 2.0 ) == 1.0 ) r += 1.0;
       vec3 s = sceneColor( uv + vec2( cos( a ), sin( a ) ) * r * texel );
       float bright = max( max( s.r, s.g ), s.b );
-      glow += s * smoothstep( 0.7, 1.0, bright ) * ( r < 3.5 ? 1.0 : 0.55 );
+      glow += s * smoothstep( uGlowEdge, 1.0, bright ) * ( r < 3.5 ? 1.0 : 0.55 );
     }
     color += glow * ( uGlow * 0.11 );
   }

@@ -12,6 +12,8 @@ import { ARRIVAL_ORDER } from "../content/story";
 import { ArrivalEffect } from "./story/ArrivalEffect";
 import { useHeroModels } from "./story/heroModel";
 import { StoryLayer } from "./story/StoryLayer";
+import { kutadaSites } from "./story/kutadaSites";
+import { useYoldasModels, yoldasBody } from "./story/yoldasModel";
 import type { Character, Coordinates, Weather } from "../types";
 import { AuraRings } from "./characters/AuraRings";
 import type { CharacterUniforms } from "./characters/characterMaterials";
@@ -69,11 +71,22 @@ export function WorldContent({ scene, characters, animate, pixelSize, weather, o
   // Gelmiş kahramanların iskeletli modelleri (geliş sinemasında gizlenen de önceden insin diye bütün veriden).
   const heroIds = useMemo(() => ARRIVAL_ORDER.filter((id) => data.characterById.has(id)), [data.characterById]);
   const heroModels = useHeroModels(heroIds);
-  const { animated, instanced } = useMemo(() => {
+  // Kutada'da yaşayan takipçiler (yoldaşlar) kendi gün düzenleriyle iskeletli çizilir (story/YoldasCrowd.tsx);
+  // modelleri inene kadar ve başka bölgelerdekiler kalabalık çiziminde kalır.
+  const hasCamp = useMemo(() => kutadaSites(terrain, seed).yoldas !== null, [terrain, seed]);
+  const lifeCandidates = useMemo(
+    () => (hasCamp ? characters.filter((c) => c.roleType === "follower" && c.region === "kutada" && placements.has(c.id) && !placements.get(c.id)?.inFormation) : []),
+    [characters, placements, hasCamp],
+  );
+  const bodies = useMemo(() => [...new Set(lifeCandidates.map(yoldasBody))], [lifeCandidates]);
+  const yoldasModels = useYoldasModels(bodies);
+  const { animated, instanced, yoldaslar } = useMemo(() => {
     const animatedHeroes = characters.filter((c) => heroModels.has(c.id) && placements.has(c.id));
-    if (animatedHeroes.length === 0) return { animated: animatedHeroes, instanced: characters };
-    return { animated: animatedHeroes, instanced: characters.filter((c) => !animatedHeroes.includes(c)) };
-  }, [characters, heroModels, placements]);
+    const living = lifeCandidates.filter((c) => yoldasModels.has(yoldasBody(c)));
+    if (animatedHeroes.length === 0 && living.length === 0) return { animated: animatedHeroes, instanced: characters, yoldaslar: living };
+    const special = new Set([...animatedHeroes, ...living]);
+    return { animated: animatedHeroes, instanced: characters.filter((c) => !special.has(c)), yoldaslar: living };
+  }, [characters, heroModels, placements, lifeCandidates, yoldasModels]);
 
   return (
     <>
@@ -102,7 +115,7 @@ export function WorldContent({ scene, characters, animate, pixelSize, weather, o
         onSelect={onSelect}
         onHover={onHover}
       />
-      <StoryLayer scene={scene} characters={animated} models={heroModels} animate={animate} onSelect={onSelect} onHover={onHover} />
+      <StoryLayer scene={scene} characters={animated} models={heroModels} yoldaslar={yoldaslar} yoldasModels={yoldasModels} animate={animate} onSelect={onSelect} onHover={onHover} />
       <AuraRings characters={instanced} placements={placements} uniforms={motionUniforms} />
       <PixelPipeline pixelSize={pixelSize} sky={sky} snow={snow} clock={motionUniforms.uTime} />
     </>

@@ -117,6 +117,8 @@ export interface Character {
   seasonContributions: SeasonContributions;
   /** ISO 8601 tarih-saat. */
   updatedAt: string;
+  /** Yönetim panelinden elle verilen nitelikler (takipçide her biri 1–99). Yoksa sınıftan ve nadirlikten hesaplanır. */
+  attributes?: CharacterAttributes;
 }
 
 /** public/data/roster.json dosyasının şekli (yalnızca takipçiler). */

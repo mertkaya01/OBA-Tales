@@ -3,7 +3,8 @@ import type { ArrivalHeroId } from "../../content/story";
 import { getTerrain } from "../../game/terrainCache";
 import { isWet } from "../../game/terrain";
 import { ANIMAL_KINDS, ANIMALS, animalPose, BIRDS_LEAVE, BIRDS_RETURN, huntTarget, stillWindows, type AnimalKind, type EpisodeCache } from "./animals";
-import { dayPlan, poseAt } from "./daySchedule";
+import { dayPlan, poseAt, setHuntPreview } from "./daySchedule";
+import { HUNT_RELEASE } from "./huntScenes";
 import { kutadaSites } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
 
@@ -12,6 +13,8 @@ const terrain = getTerrain(SEED);
 const sites = kutadaSites(terrain, SEED);
 const DAY = 20784;
 const ALL: ArrivalHeroId[] = ["mhellingtr", "egetunce", "bintas"];
+/** Türüne göre nişan klibi: geyiğe diz çöküp, kuşa göğe, tavşana hızlı atış. */
+const AIM = { geyik: "diz-nisan", kus: "gok-nisan", tavsan: "cabuk-atis" } as const;
 const fromMeadow = (x: number, z: number) => Math.hypot(x - sites.meadow.center.x, z - sites.meadow.center.y);
 
 describe("Kutada'nın hayvanları", () => {
@@ -75,11 +78,11 @@ describe("Kutada'nın hayvanları", () => {
     expect(dead.clip).toBe("yigil");
     expect(Math.hypot(dead.x - kill.at.x, dead.z - kill.at.y)).toBeLessThan(0.5);
     expect(animalPose(sites, DAY, kind, index, kill.pickup + 1, events).hidden).toBe(true);
-    // Avcı vuruş anında hayvana nişan almış, eğilerek yaklaşmış.
+    // Avcı vuruş anında hayvana nişan almış (türüne göre), eğilerek yaklaşmış.
     const hunter = plan.timelines.get("mhellingtr")!;
     const shot = plan.shots[plan.shots.length - 1];
-    expect(poseAt(hunter, shot.at).clip).toBe("yay");
-    expect(poseAt(hunter, shot.at - 3).clip).toBe("sinsi");
+    expect(poseAt(hunter, shot.at).clip).toBe(AIM[kind]);
+    expect(poseAt(hunter, shot.at - HUNT_RELEASE[AIM[kind]] - 0.5).clip).toBe("sinsi");
     // Sırtlarken avın yanında, sonra sırtında av.
     const carry = poseAt(hunter, kill.pickup + 5);
     expect(carry.props.carry).toBe("av");
@@ -90,6 +93,50 @@ describe("Kutada'nın hayvanları", () => {
       const before = animalPose(sites, DAY, kind, index, flee.at - 0.1, events);
       const after = animalPose(sites, DAY, kind, index, flee.at + 4, events);
       expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(5);
+    }
+  });
+
+  it.each(ANIMAL_KINDS)("%s avı kendi kurgusuyla: ürkme ya da havalanma, isabet, koşup yığılma ya da düşüş, sırtlama, asma", (kind) => {
+    setHuntPreview(kind);
+    try {
+      const plan = dayPlan(sites, ALL, DAY + 3);
+      const kill = plan.kill!;
+      expect(kill, kind).toBeTruthy();
+      const { index } = plan.hunt;
+      const events = plan.huntEvents;
+      const hunter = plan.timelines.get("mhellingtr")!;
+      const shot = plan.shots[plan.shots.length - 1];
+      expect(shot.hit).toBe(true);
+      expect(poseAt(hunter, shot.at).clip).toBe(AIM[kind]);
+      if (kind === "geyik") {
+        // Avcı yaklaşırken geyik başını kaldırır, avcı pusuda donar.
+        const alert = events.find((e) => e.type === "alert")!;
+        expect(alert).toBeTruthy();
+        expect(animalPose(sites, DAY + 3, kind, index, alert.at + 1, events).clip).toBe("irkil");
+        expect(poseAt(hunter, alert.at + 1).clip).toBe("pusu");
+        // Vurulan geyik sıçrayarak koşar, sonra yığılır; avcı saygıyla diz çöker ve omzuna alır.
+        expect(animalPose(sites, DAY + 3, kind, index, kill.time + 0.3, events).clip).toBe("sicra");
+        expect(poseAt(hunter, kill.pickup - 1.5).clip).toBe("saygi");
+        expect(poseAt(hunter, kill.pickup + 0.5).clip).toBe("sirtla");
+        expect(poseAt(hunter, kill.pickup + 5).clip).toBe("tasi");
+        // Sürü de ürküp kaçar.
+        expect(plan.herdEvents.some((e) => e.type === "flee")).toBe(true);
+      }
+      if (kind === "kus") {
+        // Kuş havada vurulur, takla atarak düşer, sonra yerde yatar.
+        expect(shot.height ?? 0).toBeGreaterThan(1.5);
+        const falling = animalPose(sites, DAY + 3, kind, index, kill.time + 0.2, events);
+        expect(falling.clip).toBe("dus");
+        expect(falling.h).toBeGreaterThan(0.2);
+        expect(plan.herdEvents.some((e) => e.type === "flee")).toBe(true);
+      }
+      const dead = animalPose(sites, DAY + 3, kind, index, kill.time + 3, events);
+      expect(dead.clip).toBe("yigil");
+      expect(Math.hypot(dead.x - kill.at.x, dead.z - kill.at.y)).toBeLessThan(0.5);
+      expect(poseAt(hunter, kill.hang - 0.5).clip).toBe("as");
+      expect(kill.hang).toBeLessThan(at(18, 40));
+    } finally {
+      setHuntPreview(null);
     }
   });
 

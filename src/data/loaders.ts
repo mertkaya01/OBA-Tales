@@ -9,6 +9,7 @@ import { arrivedHeroIds } from "../content/story";
 import { createVisibility, type LandVisibility } from "../game/visibility";
 import { EPISODES } from "../content/episodes";
 import { DATA_SCHEMAS, formatDataError, type DataFileName } from "../schemas/data";
+import { withDevFollowers } from "./devFollowers";
 import type {
   Character,
   Episode,
@@ -147,19 +148,21 @@ const cache = new Map<string, Promise<GameData>>();
 export interface LoadGameDataOptions {
   /** Varsayılan roster yerine başka bir dosya (ör. stres verisi). */
   rosterUrl?: string;
+  /** Geliştirmede listeye eklenecek deneme yoldaşı sayısı (?yoldas=N; devFollowers.ts). */
+  devFollowers?: number;
 }
 
 /**
  * Üç dosyayı paralel yükler ve birleştirir. Aynı istek tekrar gelirse aynı sonucu paylaşır;
  * hata olursa önbellekten silinir, böylece "Tekrar dene" yeniden yükler.
  */
-export function loadGameData({ rosterUrl }: LoadGameDataOptions = {}): Promise<GameData> {
-  const key = rosterUrl ?? DATA_URLS.roster;
+export function loadGameData({ rosterUrl, devFollowers = 0 }: LoadGameDataOptions = {}): Promise<GameData> {
+  const key = `${rosterUrl ?? DATA_URLS.roster}#${devFollowers}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
   const promise = Promise.all([loadDataFile("roster", rosterUrl), loadDataFile("season"), loadDataFile("world")]).then(
-    ([roster, season, world]) => buildGameData(roster, season, world),
+    ([roster, season, world]) => buildGameData(withDevFollowers(roster, devFollowers), season, world),
   );
   cache.set(key, promise);
   promise.catch(() => cache.delete(key));

@@ -36,6 +36,10 @@ import { colorGradeAt } from "./living/grade";
 import type { SkyRuntime } from "./living/sky";
 import { devicePixelSize } from "./renderQuality";
 import { screenShake } from "./screenShake";
+
+/** Gündüz parlaması: gücü ve eşiği (yalnızca çok parlak, doygun pikseller). */
+const DAY_GLOW = 0.55;
+const DAY_GLOW_EDGE = 0.965;
 import { PIXEL_BLIT_FRAGMENT, PIXEL_POST_FRAGMENT, PIXEL_POST_VERTEX } from "./shaders/pixelPost";
 import { worldZoomOf } from "./worldScale";
 
@@ -130,6 +134,7 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
         uHighlightTint: { value: new Vector3(1, 1, 1) },
         uHighlightStrength: { value: 0 },
         uGlow: { value: 0 },
+        uGlowEdge: { value: 0.7 },
         uOcclusion: { value: OCCLUSION_NEAR },
         uRim: { value: RIM_NEAR },
         uPixelWorld: { value: 1 },
@@ -205,7 +210,10 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
     uniforms.uShadowStrength.value = grade.shadowStrength;
     (uniforms.uHighlightTint.value as Vector3).set(...grade.highlightTint);
     uniforms.uHighlightStrength.value = grade.highlightStrength;
-    uniforms.uGlow.value = grade.glow;
+    // Gündüz de efektler hafifçe parlar (eşik yüksek: güneşli kar ya da beyaz çadır parlamaz).
+    uniforms.uGlow.value = Math.max(grade.glow, DAY_GLOW);
+    const night = Math.min(1, Math.max(0, (grade.glow - 0.15) / 0.6));
+    uniforms.uGlowEdge.value = DAY_GLOW_EDGE + (0.7 - DAY_GLOW_EDGE) * night;
 
     // Bulut gölgeleri: pikselin dünya noktası için kamera matrisi ve yakınlıkla daralmış izdüşüm kutusu.
     uniforms.uClouds.value = CLOUD_SHADE * (1 - sky.lamp) * (1 - 0.45 * snow.amount);

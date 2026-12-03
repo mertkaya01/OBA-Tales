@@ -110,10 +110,12 @@ function zTexture(): CanvasTexture | null {
 interface KutadaWorkProps {
   world: HeroWorld;
   heroes: readonly ArrivalHeroId[];
+  /** Konuk obasında konaklayan yoldaş sayısı: ateş başında o kadar konuk kütüğü. */
+  guests: number;
   placements: ReadonlyMap<string, CharacterPlacement>;
 }
 
-export function KutadaWork({ world, heroes, placements }: KutadaWorkProps) {
+export function KutadaWork({ world, heroes, guests, placements }: KutadaWorkProps) {
   const { sites, terrain, story } = world;
   const m = useMemo(
     () => ({
@@ -379,7 +381,7 @@ export function KutadaWork({ world, heroes, placements }: KutadaWorkProps) {
         raycast={() => null}
       />
 
-      {sites.seatLogs.map((seat, i) => (
+      {[...sites.seatLogs, ...sites.guests.seatLogs.slice(0, guests)].map((seat, i) => (
         <mesh key={`oturak${i}`} geometry={SEAT} material={m.seat} position={[seat.at.x, ground(seat.at), seat.at.y]} rotation-y={seat.yaw} castShadow receiveShadow />
       ))}
 

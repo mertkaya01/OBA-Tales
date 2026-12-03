@@ -10,9 +10,12 @@
  *     (hantal durmasın); vuruşta klipte iki karelik duraksama, oyunda ekran sarsıntısı ve parlama.
  *   · İsabetler (impacts) kuklaları sallar, yakar, oku saplar (training.ts → dummyState).
  *   · Efekt yerleri kahramanın gösteriye başladığı yere ve yöne göredir (dünya birimi): ahead öne, left sola, up yukarı.
+ *   · Kişiye özel yoldaşların da (content/specialFollowers.ts) yetenekleri olabilir: utkumataraci mhellingtr'nin okçu
+ *     setinin fener sarısı bir kardeşini oynar (YoldasCrowd gösteriyi olduğu yerde, önü açık bir yerde yapar).
  *
  * Saf veri ve fonksiyonlardır; testleri combat.test.ts içinde.
  */
+import type { SpecialModelId } from "../../content/specialFollowers";
 import type { ArrivalHeroId } from "../../content/story";
 import type { CombatClip, HeroClip } from "./heroModel";
 import { BINTAS_LANE, EGETUNCE_LANE, lanePoint, MHELLINGTR_LANE, type Field, type ImpactKind, type LanePoint } from "./training";
@@ -22,6 +25,12 @@ import { BINTAS_LANE, EGETUNCE_LANE, lanePoint, MHELLINGTR_LANE, type Field, typ
 /** Dövüş donanımı: egetunce kılıç ve lavanta, mhellingtr yay, BinTaş ateş. */
 export type Kit = "kilic" | "yay" | "ates";
 export const HERO_KIT: Readonly<Record<ArrivalHeroId, Kit>> = { mhellingtr: "yay", egetunce: "kilic", bintas: "ates" };
+/** Gösteri yapabilenler: kahramanlar ve yetenekli kişiye özel yoldaşlar. */
+export type ActorId = ArrivalHeroId | SpecialModelId;
+export const ACTOR_KIT: Readonly<Record<ActorId, Kit>> = { ...HERO_KIT, utkumataraci: "yay" };
+export const isActor = (id: string): id is ActorId => Object.hasOwn(ACTOR_KIT, id);
+/** Gösteriyi yapan bir kahraman mı (talim meydanında şeridi var)? */
+export const isHeroActor = (id: ActorId): id is ArrivalHeroId => Object.hasOwn(HERO_KIT, id);
 
 /** Dövüş kliplerinin uzunluğu donanıma göre (saniye; Blender'daki clip_* ile aynı, heroModel.test.ts denetler). */
 export const COMBAT_LENGTH: Readonly<Record<Kit, Readonly<Record<CombatClip, number>>>> = {
@@ -58,12 +67,16 @@ export type SkillId =
   | "kor-atisi"
   | "bin-tas-ocagi"
   | "alev-kanatlari"
-  | "ates-kuresi";
+  | "ates-kuresi"
+  | "av-dizisi"
+  | "fener-oku"
+  | "davul-kubbesi"
+  | "altin-yagmur";
 
 /** imza: kahramanın en büyük yeteneği · saldiri · savunma · destek · dovus: temel saldırı dizisi. */
 export type SkillKind = "imza" | "saldiri" | "savunma" | "destek" | "dovus";
 
-export type Ramp = "gunes" | "lavanta" | "yildiz" | "alev";
+export type Ramp = "gunes" | "lavanta" | "yildiz" | "alev" | "fener";
 export type Hand = "L" | "R";
 
 /** Efekt yerinin çerçevesi: turn kahramanın başladığı yöne göre dönüş (radyan). */
@@ -89,15 +102,15 @@ export type FxEvent =
   | { kind: "gun-yolu"; at: number; dur: number; from: number; to: number; linger: number; burn: readonly number[] }
   /** Elde güç toplanması: parlayan küre ve içe akan zerreler; column: gökten inen ışık; sky: gökten inen yıldız; tip: elden yukarı (kılıcın ucu). */
   | { kind: "toplama"; at: number; end: number; hand: Hand; ramp: Ramp; size: number; column?: boolean; sky?: boolean; tip?: number }
-  /** Elden hedefe uçan atış: ok (ince yıldızlı ok), yildiz (Yıldız Oku), kor, ates (ateş küresi). */
-  | ({ kind: "ok"; at: number; dur: number; hand: Hand; up: number; style: "ok" | "yildiz" | "kor" | "ates" } & Placed)
+  /** Elden hedefe uçan atış: ok (ince yıldızlı ok), yildiz (Yıldız Oku), kor, ates (ateş küresi). ramp: ok ve yıldızın rengi (yıldız mavisi). */
+  | ({ kind: "ok"; at: number; dur: number; hand: Hand; up: number; style: "ok" | "yildiz" | "kor" | "ates"; ramp?: Ramp } & Placed)
   /**
    * Göğe çıkan ok (origin: okun vardığı yer) yedi yıldıza bölünür, hedeflerin üstünde takımyıldız gibi dizilir, sonra
    * her biri kendi hedefine düşer (zamanlar CONSTELLATION). Düşmeden önce yerde hedef halkaları belirir.
    */
-  | { kind: "takimyildiz"; at: number; origin: { ahead: number; up: number }; up: number; targets: readonly Point3[] }
+  | { kind: "takimyildiz"; at: number; origin: { ahead: number; up: number }; up: number; targets: readonly Point3[]; ramp?: Ramp }
   /** Koruma kubbesi; ayaz tanecikleri kubbeye çarpıp söner. */
-  | { kind: "kubbe"; at: number; end: number; radius: number; ramp: "lavanta" | "yildiz" }
+  | { kind: "kubbe"; at: number; end: number; radius: number; ramp: "lavanta" | "yildiz" | "fener" }
   /**
    * Lavanta Kalkanı: saldırının geldiği yönde kalkan biçiminde ışık duvarı (ahead önde). Değen mermi geri seker; her
    * çarpışmada (hits) duvarda halka ve kıvılcım.
@@ -109,7 +122,7 @@ export type FxEvent =
    * Yıldız mührü: yayın önünde açılan çember (iki halka, sekiz köşeli yıldız, rünler); ok bırakılınca (flare) parlayıp
    * dağılır. sky: göğe bakar (takımyıldız). Kameraya yarı dönük durur ki yandan da okunsun.
    */
-  | { kind: "muhur"; at: number; end: number; flare: number; hand: Hand; size: number; sky?: boolean }
+  | { kind: "muhur"; at: number; end: number; flare: number; hand: Hand; size: number; sky?: boolean; ramp?: Ramp }
   /** Güneş çarkı: kılıç göğe kalkınca kahramanın arkasında doğan, dönen ışınlı güneş; kılıç inerken kılıca akar. */
   | { kind: "gunes-carki"; at: number; end: number; size: number }
   /** Sırtta açılan alev kanatları ve dışa savrulan sıcak rüzgâr. */
@@ -146,7 +159,8 @@ export interface SkillStep {
 
 export interface Skill {
   id: SkillId;
-  hero: ArrivalHeroId;
+  /** Gösteriyi yapan (kahraman ya da kişiye özel yoldaş). */
+  hero: ActorId;
   /** Kadrodaki adıyla (content/cast.ts → specialAbilities). */
   name: string;
   kind: SkillKind;
@@ -197,7 +211,7 @@ type At = (step: number, t: number) => number;
 
 interface SkillSpec {
   id: SkillId;
-  hero: ArrivalHeroId;
+  hero: ActorId;
   name: string;
   kind: SkillKind;
   line: string;
@@ -314,7 +328,7 @@ function clearanceOf(fx: readonly FxEvent[], dashes: readonly { distance: number
 }
 
 function buildSkill(spec: SkillSpec): Skill {
-  const kit = HERO_KIT[spec.hero];
+  const kit = ACTOR_KIT[spec.hero];
   const steps: SkillStep[] = [];
   let t = 0;
   for (const s of spec.steps) {
@@ -353,7 +367,9 @@ const A = BEATS.ates;
 const KC = BEATS.kacis;
 /** Geri sıçramanın kök kemiği kaymasını gösteri yerinden geri alır (model birimi × kahraman ölçeği 1,8). */
 const HOP_BACK = -KC.geri * 1.8;
-const hop = (at: At, step: number) => ({ from: at(step, KC.kon), to: at(step, KC.toparlan), distance: HOP_BACK });
+const hop = (at: At, step: number, rootScale = 1) => ({ from: at(step, KC.kon), to: at(step, KC.toparlan), distance: HOP_BACK * rootScale });
+/** utkumataraci'nin kök kaymaları kısa bacağına göre küçük (kahraman_iskelet.py → loc_scale). */
+const UTKU_ROOT = 0.64;
 
 /** Okun elden çıkıp hedefe varma süresi (dünya birimi / sn): kısa ve keskin, gözle izlenebilir. */
 const flight = (distance: number, speed: number) => Math.round((distance / speed) * 100) / 100;
@@ -543,6 +559,65 @@ const SPECS: readonly SkillSpec[] = [
     fx: (at) => [{ kind: "kutup", at: at(1, Y.kaldir), end: at(2, 0.5) + 0.8, hand: "L" }],
   },
 
+  // ── utkumataraci (kişiye özel yoldaş): mhellingtr'nin okçu setinin fener sarısı kardeşi, daha sade ──
+  {
+    id: "av-dizisi",
+    hero: "utkumataraci",
+    name: "Av Dizisi",
+    kind: "dovus",
+    line: "Hedefe üç hızlı atış, ardından geri sıçrayış.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri1" }, { clip: "saldiri1" }, { clip: "saldiri1" }, { clip: "kacis" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      ...[1, 2, 3].map((i): FxEvent => ({ kind: "muhur", at: at(i, 0.12), end: at(i, Y.hizli), flare: at(i, Y.hizli), hand: "L", size: 0.7, ramp: "fener" })),
+      ...[1, 2, 3].map(
+        (i): FxEvent => ({ kind: "ok", at: at(i, Y.hizli), dur: flight(M.target.ahead, 62), hand: "L", ahead: M.target.ahead, up: TARGET + (i - 2) * 0.45, left: (2 - i) * 0.5, style: "ok", ramp: "fener" }),
+      ),
+      { kind: "toz", at: at(4, KC.kon), ahead: -1.1 * UTKU_ROOT, size: 0.9 },
+    ],
+    dashes: (at) => [hop(at, 4, UTKU_ROOT)],
+  },
+  {
+    id: "fener-oku",
+    hero: "utkumataraci",
+    name: "Fener Oku",
+    kind: "saldiri",
+    line: "Avucunda sarı bir ışık toplayıp okuna aktarır; ok fener gibi yanarak hedefi deler.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri2" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "toplama", at: at(1, 0.1), end: at(1, Y.guclu), hand: "R", ramp: "fener", size: 0.75 },
+      { kind: "muhur", at: at(1, 0.5), end: at(1, Y.guclu), flare: at(1, Y.guclu), hand: "L", size: 1.2, ramp: "fener" },
+      { kind: "ok", at: at(1, Y.guclu), dur: flight(M.target.ahead, 58), hand: "L", ahead: M.target.ahead, up: TARGET, style: "yildiz", ramp: "fener" },
+      { kind: "darbe", at: at(1, Y.guclu) + flight(M.target.ahead, 58), ahead: M.target.ahead - 0.8, power: 1, ramp: "fener" },
+    ],
+  },
+  {
+    id: "davul-kubbesi",
+    hero: "utkumataraci",
+    name: "Davul Kubbesi",
+    kind: "savunma",
+    line: "Yayını göğe kaldırır, davulu gibi gümbürdeyen sarı bir kubbe gerer; ayaz içindekilere işlemez.",
+    facing: "on",
+    steps: [{ clip: "koruma" }, { clip: "hazir", dur: 0.3 }],
+    fx: () => [{ kind: "kubbe", at: Y.kubbe, end: 2.05, radius: 6.4, ramp: "fener" }],
+  },
+  {
+    id: "altin-yagmur",
+    hero: "utkumataraci",
+    name: "Altın Yağmur",
+    kind: "imza",
+    line: "Göğe tek ok atar; ok yedi sarı kıvılcıma bölünür, her biri bir hedefin üstüne düşer.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "yetenek" }, { clip: "hazir", dur: 0.55 }, { clip: "zafer" }],
+    fx: (at) => {
+      const release = at(1, Y.goge);
+      const up = flight(30, 66);
+      return [
+        { kind: "muhur", at: at(1, 0.7), end: release, flare: release, hand: "L", size: 1.6, sky: true, ramp: "fener" },
+        { kind: "ok", at: release, dur: up, hand: "L", ahead: 12, up: 28, style: "yildiz", ramp: "fener" },
+        { kind: "takimyildiz", at: release + up, origin: { ahead: 12, up: 28 }, up: 22, targets: STAR_TARGETS, ramp: "fener" },
+      ];
+    },
+  },
+
   // ── BinTaş: sol avucunda ateş küresi, sağ eli boş; sırtında alev kanatları ──
   {
     id: "kor-atisi",
@@ -601,7 +676,7 @@ const SPECS: readonly SkillSpec[] = [
 export const SKILLS: Readonly<Record<SkillId, Skill>> = Object.fromEntries(SPECS.map((s) => [s.id, buildSkill(s)])) as Record<SkillId, Skill>;
 
 /** Kahramanın yetenekleri: önce kadrodaki sırayla yetenekleri, en sonda dövüş dizisi. */
-export function skillsOf(hero: ArrivalHeroId): Skill[] {
+export function skillsOf(hero: ActorId): Skill[] {
   const all = SPECS.filter((s) => s.hero === hero).map((s) => SKILLS[s.id]);
   return [...all.filter((s) => s.kind !== "dovus"), ...all.filter((s) => s.kind === "dovus")];
 }
@@ -626,7 +701,7 @@ export interface Vec3Like {
 export interface Performance {
   /** Her gösterinin kendi numarası (efektler buna göre kurulur). */
   id: number;
-  hero: ArrivalHeroId;
+  hero: ActorId;
   skill: SkillId;
   /** Başladığı an (dünya saati, saniye). Stüdyo her karede videonun saatine göre yeniden yazar. */
   start: number;

@@ -7,6 +7,8 @@
  *   · Takipçi başına iskelet kopyası kurulmaz (binlercesi kare hızını düşürür). Onun yerine her klip açılışta saniyede
  *     30 karede örneklenir ve kemik matrisleri tek bir kayan nokta dokusuna yazılır (bakeBones). Ekran kartı her
  *     köşeyi o karenin matrisleriyle büker (yoldasRig.ts); bir sınıfın bir kademesi tek çizimdir.
+ *   · Kişiye özel yoldaşların kendi dosyası var (yoldas-<model>.glb; content/specialFollowers.ts): tek kademe, kendi
+ *     renkleri ve kendi gövde ölçüleri (BODY_SPECS).
  *   · Dosya yoksa ya da bozuksa takipçiler eskisi gibi kalabalık çiziminde (FollowerInstances) kalır.
  */
 import { useEffect, useState } from "react";
@@ -25,14 +27,46 @@ import {
   type Object3D,
   type SkinnedMesh,
 } from "three";
+import { SPECIAL_MODEL_IDS, specialFollower, type SpecialModelId } from "../../content/specialFollowers";
 import { resolveLook } from "../../game/sprites/composeSprite";
 import type { Character } from "../../types";
 import { kitChoice } from "../characters/characterKit";
 import { FOLLOWER_TIERS, type FollowerTier } from "../characters/models/takipciler";
 import { KEY_OFFSET } from "./heroModel";
 
-export type YoldasBody = "kalkaneri" | "okyeli" | "ocakcan" | "buyucu";
-export const YOLDAS_BODIES: readonly YoldasBody[] = ["kalkaneri", "okyeli", "ocakcan", "buyucu"];
+export type YoldasBody = "kalkaneri" | "okyeli" | "ocakcan" | "buyucu" | SpecialModelId;
+export const YOLDAS_BODIES: readonly YoldasBody[] = ["kalkaneri", "okyeli", "ocakcan", "buyucu", ...SPECIAL_MODEL_IDS];
+
+type Offset = readonly [x: number, y: number, z: number];
+
+/** Modelin çizim ayrıntıları. */
+export interface BodySpec {
+  /** Eldeki silahın parça kimliği başları (balta tutarken gizlenir; okçuda yay sırta geçer). */
+  weapon: readonly string[];
+  /** Okçu: yay okçuluk kliplerinin dışında sırtta; nişanda elde ok ve gerilen kiriş (bowDraw.ts). */
+  archer: boolean;
+  /** Sepet ve kemerdeki avın asıldığı kalça yanı (toplayan elin karşısı). */
+  basketSide: 1 | -1;
+  /** Kademesiz model: bütün parçalar her kademede (büyücü-şifacı, kişiye özel yoldaşlar). */
+  singleTier: boolean;
+  /**
+   * Gövdesi takipçi gövdesinden başka ölçüde olan modelde eşyaların kayması (model birimi): göğse bağlı olanlar (odun,
+   * testi, omuzdaki geyik) ve kalçaya bağlı olanlar (sepet, av; x dışa doğru).
+   */
+  props?: { chest: Offset; hips: Offset };
+  /** Sırttaki yayın ortası (model uzayı); yoksa takipçi gövdesine göre (bowDraw.ts). */
+  backBow?: Offset;
+}
+
+export const BODY_SPECS: Readonly<Record<YoldasBody, BodySpec>> = {
+  kalkaneri: { weapon: ["kalkaneri-kilic"], archer: false, basketSide: 1, singleTier: false },
+  okyeli: { weapon: ["okyeli-yay"], archer: true, basketSide: 1, singleTier: false },
+  ocakcan: { weapon: ["ocakcan-asa", "ocakcan-parcaciklar"], archer: false, basketSide: -1, singleTier: false },
+  buyucu: { weapon: ["buyucu-asa"], archer: false, basketSide: -1, singleTier: true },
+  // Kutu gövde (omuz 2,6, kalça 1,0, iri kafa, sırtta davul): omuzdaki odun aşağıda ve kafanın arkasında, kalçadakiler
+  // geniş gövdenin dışında; yay davulun ve pelerinin arkasında.
+  utkumataraci: { weapon: ["utkumataraci-yay"], archer: true, basketSide: 1, singleTier: true, props: { chest: [0, -0.3, -0.48], hips: [0.42, -0.6, 0] }, backBow: [0, 2.15, -1.34] },
+};
 
 /** Kemik dokusunda klibin yeri: ilk kare, kare sayısı (uçlar dahil), uzunluk (sn). */
 export interface ClipInfo {
@@ -201,14 +235,14 @@ export function buildYoldasModel(body: YoldasBody, root: Object3D, clips: readon
     geometry.setAttribute("aWeights", new BufferAttribute(weights, 4));
     const material = mesh.material as MeshStandardMaterial;
     const id = material.name;
-    return { id, geometry, tiers: body === "buyucu" ? new Set(FOLLOWER_TIERS) : partTiers(id), fallback: toHex(material) };
+    return { id, geometry, tiers: BODY_SPECS[body].singleTier ? new Set(FOLLOWER_TIERS) : partTiers(id), fallback: toHex(material) };
   });
   return { body, bones, parts, boneIndex, boneRest, modelToGeometry };
 }
 
-/** Takipçinin giydiği model: büyücü-şifacı ya da sınıfının modeli. */
+/** Takipçinin giydiği model: kendi modeli, büyücü-şifacı ya da sınıfının modeli. */
 export function yoldasBody(c: Character): YoldasBody {
-  return kitChoice(c, resolveLook(c)).wizard ? "buyucu" : c.class.id;
+  return specialFollower(c)?.model ?? (kitChoice(c, resolveLook(c)).wizard ? "buyucu" : c.class.id);
 }
 
 const isGlb = (data: ArrayBuffer) => data.byteLength > 20 && new TextDecoder().decode(new Uint8Array(data, 0, 4)) === "glTF";

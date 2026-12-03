@@ -6,7 +6,8 @@
  *   · Okunaklılık: her efektin beyaz bir çekirdeği ve kahramanın renginde bir halesi var; izler şerit (ribbon) olarak
  *     kuyruğa doğru incelir; düşecek yıldızların yeri önceden yerde halkayla belli olur.
  *   · Işıklar toplanır (additive): piksel hattı onları dünya pikseline oturtur, gece kendiliğinden parlar.
- *   · Renkler kahramanın kendi rampasından (fxCatalog.ts → RAMPS): Gün Kılıcı güneş, lavanta, yıldız, alev.
+ *   · Renkler kahramanın kendi rampasından (fxCatalog.ts → RAMPS): Gün Kılıcı güneş, lavanta, yıldız, alev; konuk
+ *     okçu utkumataraci aynı okçu efektlerini fener sarısıyla (olaydaki ramp) çizer.
  *   · Vuruşlarda ekran sarsılır (screenShake → piksel hattı), hareket azaltma açıkken sarsıntı yok.
  *
  * Bir gösteri bitince (ve son efekti de sönünce) bileşenleri kalkar; sahnede gösteri yokken hiçbir şey çizilmez.
@@ -597,7 +598,9 @@ function Projectile({ e, perf, anchor, world }: FxProps<Of<"ok">>) {
   const burstRef = useRef<Mesh>(null);
   const style = e.style;
   const fire = style === "kor" || style === "ates";
-  const r: Ramp = fire ? "alev" : "yildiz";
+  const r: Ramp = fire ? "alev" : (e.ramp ?? "yildiz");
+  // Yıldız okunun gövdesi rampanın açık tonunda parlar (mhellingtr buz mavisi, konuk okçu fener sarısı).
+  const glint = style === "yildiz" ? (e.ramp ? { color: ramp(r, 6), emissive: ramp(r, 2) } : { color: "#e8f6ff", emissive: "#3c7fb8" }) : { color: "#d9c08f", emissive: "#000000" };
   const a = useAssets(() => ({
     headGeo: style === "ates" ? new IcosahedronGeometry(1, 1) : style === "kor" ? new OctahedronGeometry(0.5, 0) : starGeometry(style === "yildiz" ? 1.15 : 0.6),
     head: glow(ramp(r, style === "ates" ? 5 : 6), 1),
@@ -606,7 +609,7 @@ function Projectile({ e, perf, anchor, world }: FxProps<Of<"ok">>) {
     haloGeo: new IcosahedronGeometry(1, 1),
     halo: glow(ramp(r, style === "ates" ? 3 : 4), style === "ates" ? 0.55 : 0.4),
     shaftGeo: new BoxGeometry(0.14, 0.14, 2.1).translate(0, 0, -1.05),
-    shaft: new MeshLambertMaterial({ color: style === "yildiz" ? "#e8f6ff" : "#d9c08f", emissive: style === "yildiz" ? "#3c7fb8" : "#000000", flatShading: true }),
+    shaft: new MeshLambertMaterial({ ...glint, flatShading: true }),
     trail: new Ribbon(TRAIL, 3),
     trailMat: glowVertex(1),
     lingerGeo: new OctahedronGeometry(0.32, 0),
@@ -624,8 +627,8 @@ function Projectile({ e, perf, anchor, world }: FxProps<Of<"ok">>) {
   const work = useMemo(() => ({ a: new Vector3(), b: new Vector3(), c: new Vector3(), tan: new Vector3(), side: new Vector3() }), []);
   const linger = style === "yildiz" ? 1.0 : 0.5;
   const colors = useMemo(
-    () => ({ head: new Color(fire ? ramp("alev", 6) : ramp("yildiz", 6)), tail: new Color(fire ? ramp("alev", 2) : ramp("yildiz", 3)) }),
-    [fire],
+    () => ({ head: new Color(ramp(r, 6)), tail: new Color(ramp(r, fire ? 2 : 3)) }),
+    [fire, r],
   );
   const q = useMemo(() => new Quaternion(), []);
 
@@ -767,17 +770,18 @@ function Constellation({ e, perf, anchor, world }: FxProps<Of<"takimyildiz">>) {
   const flashRef = useRef<InstancedMesh>(null);
   const originRef = useRef<Mesh>(null);
   const n = e.targets.length;
+  const r: Ramp = e.ramp ?? "yildiz";
   const a = useAssets(() => ({
     starGeo: starGeometry(1.9),
-    star: glow(ramp("yildiz", 7), 1),
+    star: glow(ramp(r, 7), 1),
     haloGeo: new IcosahedronGeometry(1, 1),
-    halo: glow(ramp("yildiz", 4), 0.26),
+    halo: glow(ramp(r, 4), 0.26),
     lineGeo: new BoxGeometry(1, 1, 1).translate(0, 0, 0.5),
-    line: glow(ramp("yildiz", 6), 0.9),
-    lineGlow: glow(ramp("yildiz", 3), 0.35),
+    line: glow(ramp(r, 6), 0.9),
+    lineGlow: glow(ramp(r, 3), 0.35),
     markGeo: new RingGeometry(0.82, 1, 32).rotateX(-Math.PI / 2),
-    mark: glow(ramp("yildiz", 5), 0.75, { side: DoubleSide }),
-    ring: glow(ramp("yildiz", 6), 0.85, { side: DoubleSide }),
+    mark: glow(ramp(r, 5), 0.75, { side: DoubleSide }),
+    ring: glow(ramp(r, 6), 0.85, { side: DoubleSide }),
     flash: glow("#ffffff", 0.9),
   }));
   const geo = useMemo(() => {
@@ -1928,11 +1932,12 @@ function Sigil({ e, perf, anchor, world }: FxProps<Of<"muhur">>) {
   const discRef = useRef<Mesh>(null);
   const flashRef = useRef<Mesh>(null);
   const camera = useThree((st) => st.camera);
+  const r: Ramp = e.ramp ?? "yildiz";
   const a = useAssets(() => ({
     geo: sigilGeometry(),
-    mat: glow(ramp("yildiz", 6), 0, { side: DoubleSide }),
+    mat: glow(ramp(r, 6), 0, { side: DoubleSide }),
     haloGeo: new RingGeometry(0, 1, 32),
-    halo: glow(ramp("yildiz", 3), 0, { side: DoubleSide }),
+    halo: glow(ramp(r, 3), 0, { side: DoubleSide }),
     flash: glow("#ffffff", 0, { side: DoubleSide }),
   }));
   const hand = useMemo(() => new Vector3(), []);

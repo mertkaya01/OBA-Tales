@@ -21,6 +21,8 @@ import { CAST } from "../content/cast";
 import { NARRATOR_ID, type ArrivalHeroId } from "../content/story";
 import { WelcomeTour } from "./WelcomeTour";
 import { ArrivalCinematic } from "./story/ArrivalCinematic";
+import { RegionOpeningCinematic, RegionVeil } from "./story/RegionOpening";
+import { markOpeningSeen, pendingOpening, readSeenOpenings, type OpeningRuntime, type RegionOpeningRecord } from "./story/openingState";
 import { WelcomeCinematic } from "./story/WelcomeCinematic";
 import { welcomeSpots } from "./story/welcome";
 import { ARRIVAL_SEEN_KEY, WELCOME_SEEN_KEY, openingCinematic, type OpeningCinematic } from "./story/arrival";
@@ -41,8 +43,10 @@ import { PLACE_IDS, REGION_IDS, WORLD_SIZE } from "../types";
 import type { Character, PlaceId, RegionId } from "../types";
 import { CameraRig, type CameraRigHandle } from "./CameraRig";
 import { CharacterLabelLayer, CharacterLabelProjector, type CharacterLabelRefs } from "./characters/CharacterLabels";
-import { isSkillId, SKILLS, type SkillId } from "./story/combat";
+import { isHeroActor, isSkillId, SKILLS, type SkillId } from "./story/combat";
 import { kutadaSites } from "./story/kutadaSites";
+import { followerCount, nextStage } from "../content/growth";
+import { growthPlot, parseGrowthDev } from "./story/growthState";
 import { lanePoint } from "./story/training";
 import { performSkill, scheduledSpot } from "./story/storyRuntime";
 import { SelectionMarker } from "./characters/SelectionMarker";
@@ -58,6 +62,9 @@ import { FrameMonitor, initialLevel, levelForced, renderLevels } from "./renderQ
 import { WorldContent } from "./WorldContent";
 import { groundY } from "./worldScale";
 import { hiddenLandmasses, isHiddenAt, visibleBounds } from "../game/visibility";
+
+/** Geliştirmede ?buyume=30 (growthState.ts). */
+const GROWTH_DEV = import.meta.env.DEV && typeof window !== "undefined" ? parseGrowthDev(window.location.search) : undefined;
 
 /** Bir karaktere odaklanırken kullanılan yakınlık (1 = bütün adalar). */
 const CHARACTER_FOCUS_ZOOM = 11;
@@ -130,6 +137,21 @@ function initialCinematic(data: { world: { story: Parameters<typeof openingCinem
   return openingCinematic(data.world.story, readSeenArrivals(), new Date(), isFirstVisit());
 }
 
+/**
+ * Bölge açılışı sineması: panelden açılan bölgeyi bu tarayıcı henüz izlemediyse (son 14 gün). Geliştirmede
+ * ?acilis=pusluada zorlar. Paylaşılan bir karakter bağlantısıyla gelinmişse oynamaz.
+ */
+function initialOpening(data: { world: { story: { openings?: RegionOpeningRecord[] } }; revealedRegions: ReadonlySet<RegionId> }): RegionId | null {
+  const params = new URLSearchParams(window.location.search);
+  if (import.meta.env.DEV) {
+    const forced = params.get("acilis");
+    if (forced && data.revealedRegions.has(forced as RegionId)) return forced as RegionId;
+  }
+  if (useAppStore.getState().selectedId) return null;
+  const region = pendingOpening(data.world.story.openings, readSeenOpenings(), new Date());
+  return region && data.revealedRegions.has(region) ? region : null;
+}
+
 export default function WorldView({ characters: filtered }: WorldViewProps) {
   const scene = useWorldScene();
   // Ada sesleri: düğmeyle açılır, haritadan çıkınca susar.
@@ -142,8 +164,15 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
   const [cinematic, setCinematic] = useState<OpeningCinematic | null>(() => initialCinematic(data));
   // Kahramanlar ışık sütunu inene kadar haritada görünmez.
   const [hiddenHeroes, setHiddenHeroes] = useState<ReadonlySet<string>>(() => new Set(cinematic?.heroes ?? []));
+  // Bölge açılışı (Pusluada): geliş sineması varsa ondan sonra oynar.
+  const openingRuntime = useMemo<OpeningRuntime>(() => ({ region: initialOpening(data), t: 0, done: false }), [data]);
+  const [openingPlaying, setOpeningPlaying] = useState(() => openingRuntime.region !== null);
+  const onOpeningDone = useCallback(() => {
+    if (openingRuntime.region) markOpeningSeen(openingRuntime.region);
+    setOpeningPlaying(false);
+  }, [openingRuntime]);
   // Sinema sürerken harita arayüzü (arama, filtreler, lejant) çekilir.
-  const cinematicOn = cinematic !== null;
+  const cinematicOn = cinematic !== null || openingPlaying;
   useEffect(() => {
     useAppStore.getState().setCinematic(cinematicOn);
     return () => useAppStore.getState().setCinematic(false);
@@ -236,6 +265,13 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
         minZoom: 0,
       });
     }
+    // Oba büyümesi: sıradaki yapının arsası (kazıklı yer) yakından bakınca adıyla; geniş ekranda kaçta kurulacağı.
+    const growthCount = GROWTH_DEV?.count ?? followerCount(data.characters);
+    const next = nextStage(growthCount);
+    const plotAt = next ? growthPlot(kutadaSites(terrain, seed).yoldas?.growth ?? null, next.id) : null;
+    if (next && plotAt) {
+      labels.push({ key: `arsa:${next.id}`, kind: "yer", point: plotAt, lift: 4, title: next.name, subtitle: `${formatNumber(next.threshold)} yoldaşta kurulur`, minZoom: UNNAMED_LABEL_ZOOM });
+    }
     if (formation) {
       const count = `${formatNumber(formation.slots.size)} akıncı`;
       labels.push(
@@ -245,7 +281,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       );
     }
     return labels;
-  }, [terrain, data.world.namedPlaces, data.characterById, data.characters, data.visibility, formation, boss, episodeNumber]);
+  }, [terrain, seed, data.world.namedPlaces, data.characterById, data.characters, data.visibility, formation, boss, episodeNumber]);
 
   const groundAt = useCallback((p: { x: number; y: number }) => groundY(terrain, p), [terrain]);
   const onNamerClick = useCallback((id: string) => useAppStore.getState().focusCharacter(id), []);
@@ -291,7 +327,8 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
     const placement = placements.get(skill.hero);
     if (!placement) return;
     const training = kutadaSites(scene.terrain, scene.seed).training;
-    const lane = training ? lanePoint(training.field, skill.hero, { ahead: 9, left: 0 }) : null;
+    // Kahraman talim meydanındaki şeridine gider; konuk yoldaş gösteriyi olduğu yerde yapar.
+    const lane = training && isHeroActor(skill.hero) ? lanePoint(training.field, skill.hero, { ahead: 9, left: 0 }) : null;
     rigRef.current?.flyTo(lane ? { x: lane.x, y: lane.z } : positionOf(placement), SKILL_FOCUS_ZOOM);
     performSkill(scene, skill.hero, skill.id, 0.9);
     // scene her karede aynı nesne; yalnızca yeni istek tetiklesin.
@@ -462,6 +499,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           visibleIds={visibleIds}
         />
         <CameraRig ref={rigRef} reducedMotion={reducedMotion} compassRef={compassRef} onWatchEnd={onWatchEnd} groundAt={groundAt} home={home} />
+        <RegionVeil terrain={terrain} seed={seed} runtime={openingRuntime} />
         <LabelProjector refs={labelRefs} terrain={terrain} />
         <PlaceLabelProjector labels={placeLabels} refs={placeLabelRefs} terrain={terrain} />
         <CharacterLabelProjector
@@ -505,7 +543,8 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           onDone={onArrivalDone}
         />
       )}
-      {touring && !watching && !cinematic && <WelcomeTour rig={rigRef} narrator={CAST.find((c) => c.id === NARRATOR_ID)} onClose={endTour} />}
+      {!cinematic && openingPlaying && <RegionOpeningCinematic runtime={openingRuntime} rig={rigRef} reducedMotion={reducedMotion} onDone={onOpeningDone} />}
+      {touring && !watching && !cinematicOn && <WelcomeTour rig={rigRef} narrator={CAST.find((c) => c.id === NARRATOR_ID)} onClose={endTour} />}
       {watching && boss && formation && <RaidDayHud battle={scene.battle} bossName={boss.name} raiders={raiders} badge={raidBadge ? BADGES[raidBadge].name : null} />}
       {watching && boss && formation && (
         <div className="absolute bottom-20 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full border border-alev-400/50 bg-gece-900/90 py-1.5 pl-4 pr-1.5 shadow-lg backdrop-blur sm:bottom-4" role="status">

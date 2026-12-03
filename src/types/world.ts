@@ -6,6 +6,7 @@
  *   y → güneye doğru artar (0 = en kuzey kıyı)
  * Three.js bu değerleri (x, z) düzleminde, Leaflet ise [-y, x] olarak okur.
  */
+import type { GrowthRecord } from "../content/growth";
 
 export const WORLD_SIZE = { width: 3200, height: 2240 } as const;
 
@@ -161,6 +162,8 @@ export interface StoryState {
   arrivals: StoryArrival[];
   /** İlk ziyaret karşılaması (content/story.ts → WELCOME_MODES); yoksa "uclu". */
   welcome?: "uclu" | "son" | "kapali";
+  /** Panelden açılan bölgelerin açılış anı (yazılmazsa boş). */
+  openings?: { region: RegionId; at: string }[];
 }
 
 /** public/data/world.json dosyasının şekli. */
@@ -184,6 +187,8 @@ export interface WorldState {
   supportUrl: string | null;
   /** Hikâye: gün ve gelen kahramanlar (yazılmazsa 1. gün, kimse yok). */
   story: StoryState;
+  /** Oba büyümesi: aşamaların açılış anları (content/growth.ts; yazılmazsa boş). */
+  growth: GrowthRecord[];
   /** ISO 8601 tarih-saat, ör. "2026-11-24T18:00:00+03:00". */
   updatedAt: string;
 }

@@ -252,6 +252,22 @@ describe("kadro kiti (kodla kurulan)", () => {
     expect(PARTS.find((x) => x.id === "bintas-etek")!.color(resolveLook(bintas))).toBe("#b4211c");
   });
 
+  it("utkumataraci kendi modelini giyer: kalpak, sırtta davul, kemerde fener, elde yay; akın işareti kalpağın üstünde", () => {
+    const utku = make("utkumataraci", "instagram", "efsanevi");
+    const p = parts(utku);
+    expect(p).toEqual(expect.arrayContaining(["utkumataraci-kalpak", "utkumataraci-davul", "utkumataraci-fener", "utkumataraci-yay", "utkumataraci-yay-kirisi"]));
+    expect(p.every((id) => id.startsWith("utkumataraci-")), p.join()).toBe(true);
+    expect(parts(utku, true)).toContain("akin-isareti");
+    expect(box("akin-isareti").min.y).toBeGreaterThan(box("utkumataraci-kalpak").max.y);
+    for (const id of ["utkumataraci-yay", "utkumataraci-yay-kirisi", "utkumataraci-eller"]) expect(PARTS.find((x) => x.id === id)?.arms, id).toBe(true);
+    // Yay sol elde, kirişi dışa bakar (öbür okçular gibi).
+    expect(box("utkumataraci-yay").min.x).toBeGreaterThan(0);
+    expect(box("utkumataraci-yay-kirisi").min.x).toBeGreaterThan(box("utkumataraci-yay-kabzasi").max.x);
+    // Yalnızca o takipçi: aynı adlı bir kadro üyesi ve başka bir Instagram'lı kendi kitini giyer.
+    expect(parts(makeKit("utkumataraci", "instagram", "efsanevi")).some((id) => id.startsWith("utkumataraci-"))).toBe(false);
+    expect(parts(make("baska_okcu", "instagram", "efsanevi")).some((id) => id.startsWith("utkumataraci-"))).toBe(false);
+  });
+
   it("elde tutulanlar kollarla birlikte hareket eder", () => {
     for (const id of ["kollar", "eller", "kalkan", "balta-sapi", "kilic", "yay", "fener", "kopuz", "asa", "buyucu-kollar", "buyucu-eller", "buyucu-asa", "buyucu-asa-tasi"]) {
       expect(PARTS.find((p) => p.id === id)?.arms, id).toBe(true);

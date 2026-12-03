@@ -38,9 +38,33 @@ export interface YoldasCamp {
   posts: WorkSpot[];
   /** Talim yerleri (efsanevi Kalkaneriler kılıç çalışır). */
   drills: WorkSpot[];
+  /** Oba büyümesinin yapı yerleri (content/growth.ts): baştan ayrılır, açılmamış olan boş arsadır. */
+  growth: GrowthSites;
   /** Yürüme ağına engel olarak eklenecekler. */
   obstacles: Obstacle[];
 }
+
+/** Oba büyümesinin yapı yerleri. */
+export interface GrowthSites {
+  /** Gözcü kulesi: merdivenin dibi (yerde), tepedeki nöbet yeri (height kadar yukarıda, dışarı bakar). */
+  tower: { center: Coordinates; yaw: number; base: WorkSpot; top: WorkSpot; height: number };
+  /** Demirci: ocak (kor), örs ve örsün başında duran demirci. */
+  smithy: { forge: Coordinates; anvil: Coordinates; smith: WorkSpot; yaw: number };
+  /** İkinci ocak ve yatak halkası. */
+  camp2: { fire: Coordinates; beds: WorkSpot[] };
+  /** Çadır yerleri (kapısı ocağına bakar): ilk ocağınkiler yakından uzağa, sonra ikinci ocağınkiler. */
+  yurts: { center: Coordinates; yaw: number; door: WorkSpot; camp: 1 | 2 }[];
+  /** Kadim Kemer'in Kutada yakası: köprü başı (döşeme yeri), kalas yığını, köprünün iki ucu. */
+  bridge: { head: WorkSpot; pile: Coordinates; pileSpot: WorkSpot; from: Coordinates; to: Coordinates };
+}
+
+/** Yoldaş kampındaki çadırların ölçeği (Konuk obasınınkilerden küçük) ve yarıçapı (dünya birimi). */
+export const CAMP_YURT_SCALE = 0.55;
+export const CAMP_YURT_RADIUS = 3.3 * 2.5 * CAMP_YURT_SCALE;
+/** Gözcü kulesinin nöbet yerinin yüksekliği. */
+export const TOWER_HEIGHT = 7.2;
+/** Çadır başına uyuyan. */
+export const YURT_SLEEPERS = 6;
 
 export interface CampContext {
   center: Coordinates;
@@ -170,9 +194,10 @@ export function findYoldasCamp(ctx: CampContext): YoldasCamp | null {
     const p = polar(portal, (k / 8) * TAU + 0.2, 48);
     if (free(p, 0.8)) posts.push(spot(p, polar(portal, (k / 8) * TAU + 0.2, 80)));
   }
+  // Kampın kenarındaki nöbet yerleri çadır halkasının dışında.
   for (let k = 0; k < 6; k++) {
-    const p = polar(campFire, (k / 6) * TAU + turn, 56);
-    if (free(p, 0.8) && !forest.some((t) => distance(t, p) < 2.5)) posts.push(spot(p, polar(campFire, (k / 6) * TAU + turn, 90)));
+    const p = polar(campFire, (k / 6) * TAU + turn, YURT_RING + 12);
+    if (free(p, 0.8) && !forest.some((t) => distance(t, p) < 2.5)) posts.push(spot(p, polar(campFire, (k / 6) * TAU + turn, 100)));
   }
 
   // ── Talim: talim meydanının arka kenarı (kahramanların şeritlerine bakar); yoksa kampın yanı ──
@@ -187,7 +212,9 @@ export function findYoldasCamp(ctx: CampContext): YoldasCamp | null {
   }
   if (drills.length === 0) for (let k = 0; k < 4; k++) drills.push(spot(polar(campFire, turn + Math.PI / 2 + k * 0.3, 30), campFire));
 
+  const growth = growthSites(ctx, campFire, toPortal, groveAngle, [stack, huntRack, ...trees.map((t) => t.trunk), ...posts.map((p) => p.at)]);
   const obstacles: Obstacle[] = [
+    ...growthObstacles(growth),
     { x: campFire.x, y: campFire.y, r: 2.2 },
     { x: cauldron.x, y: cauldron.y, r: 1.0 },
     { x: rack.x, y: rack.y, r: 0.8 },
@@ -195,7 +222,129 @@ export function findYoldasCamp(ctx: CampContext): YoldasCamp | null {
     { x: stack.x, y: stack.y, r: 1.6 },
     ...trees.map((t) => ({ x: t.trunk.x, y: t.trunk.y, r: 1.3 })),
   ];
-  return { fire: campFire, beds, trees, stack, stackSpot, cauldron, stirSpots, rack, rackSpots, huntRack, huntRackSpot, waters, traps, posts, drills, obstacles };
+  return { fire: campFire, beds, trees, stack, stackSpot, cauldron, stirSpots, rack, rackSpots, huntRack, huntRackSpot, waters, traps, posts, drills, growth, obstacles };
+}
+
+// ── Oba büyümesinin yapı yerleri ───────────────────────────────────
+
+/** Çadır halkasının yarıçapı (ilk ocağın en dış yatak halkasının dışında) ve ikinci ocağın halkaları. */
+const YURT_RING = BED_RINGS[BED_RINGS.length - 1] + 12;
+const CAMP2_RINGS = [9, 16];
+const CAMP2_YURT_RING = 27;
+
+function growthSites(ctx: CampContext, fire: Coordinates, toPortal: number, groveAngle: number, taken: readonly Coordinates[]): GrowthSites {
+  const { free, forest, meadow } = ctx;
+  const used: { at: Coordinates; r: number }[] = taken.map((at) => ({ at, r: 2 }));
+  const clear = (p: Coordinates, r: number) =>
+    free(p, r) &&
+    forest.every((t) => distance(t, p) > r + 1.5) &&
+    used.every((u) => distance(u.at, p) > u.r + r + 1) &&
+    ctx.taken.every((q) => distance(q, p) > r + 3) &&
+    distance(p, meadow.center) > meadow.radius + r + 6 &&
+    !inField(ctx, p, r) &&
+    !ctx.onTrail(p);
+  /** Tercih edilen yönden başlayıp iki yana açılarak, verilen uzaklıklarda ilk boş yer. */
+  const find = (center: Coordinates, prefer: number, distances: readonly number[], r: number): Coordinates => {
+    for (const d of distances) {
+      for (let k = 0; k < 36; k++) {
+        const p = polar(center, prefer + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (TAU / 36), d);
+        if (clear(p, r)) {
+          used.push({ at: p, r });
+          return p;
+        }
+      }
+    }
+    // Yer yoksa yine de bir yer (testler bulunduğunu denetler).
+    const p = polar(center, prefer, distances[0]);
+    used.push({ at: p, r });
+    return p;
+  };
+
+  // Gözcü kulesi: kampın Kut Kapısı'na bakan kenarında; merdiven ocağa doğru iner.
+  const towerAt = find(fire, toPortal, [YURT_RING + 14, YURT_RING + 22, YURT_RING + 32], 6);
+  const outward = Math.atan2(towerAt.y - fire.y, towerAt.x - fire.x);
+  const base = toward(towerAt, fire, 6.5);
+  const tower = {
+    center: towerAt,
+    yaw: yawTo(towerAt, polar(towerAt, outward, 10)),
+    base: spot(base, towerAt),
+    top: spot(toward(towerAt, fire, 0.6), polar(towerAt, outward, 40)),
+    height: TOWER_HEIGHT,
+  };
+
+  // Demirci: korunun ve istifin yanında (odun yakın), kampın dışında.
+  const forge = find(fire, groveAngle + 0.7, [YURT_RING + 14, YURT_RING + 22, YURT_RING + 32], 9);
+  const facing = Math.atan2(fire.y - forge.y, fire.x - forge.x);
+  const anvil = polar(forge, facing, 3.2);
+  // Demirci örsün başında: ocaktan ve örsten uzak, ağaçsız, kuru ilk yer (önce ocağın karşısı).
+  let smithAt = polar(anvil, facing, 2.0);
+  for (let k = 0; k < 16; k++) {
+    const p = polar(anvil, facing + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (TAU / 16), 2.0);
+    if (free(p, 1) && forest.every((t) => distance(t, p) > 3) && distance(p, forge) > 4.8) {
+      smithAt = p;
+      break;
+    }
+  }
+  const smith = spot(smithAt, anvil);
+  const smithy = { forge, anvil, smith, yaw: yawTo(forge, fire) };
+
+  // İkinci ocak: ilk kampın dışında, Kut Kapısı'nın ve korunun karşı yanında; kendi yatak halkası ve çadırları.
+  const fire2 = find(fire, toPortal + Math.PI, [YURT_RING + CAMP2_YURT_RING + 14, YURT_RING + CAMP2_YURT_RING + 26, YURT_RING + CAMP2_YURT_RING + 40], CAMP2_YURT_RING + 5);
+  // Yer bulununca ayrılan geniş alan ocağın kendisine iner (kendi yatak ve çadır halkası oraya kurulacak).
+  used[used.length - 1].r = 3;
+  const beds2: WorkSpot[] = [];
+  const turn2 = Math.atan2(fire.y - fire2.y, fire.x - fire2.x);
+  for (const r of CAMP2_RINGS) {
+    const count = Math.floor((TAU * r) / BED_GAP);
+    for (let k = 0; k < count; k++) {
+      const feet = polar(fire2, turn2 + (k / count) * TAU, r);
+      if (free(feet, 0.5) && free(toward(feet, fire2, -7), 0.5)) beds2.push(spot(feet, fire2));
+    }
+  }
+  used.push({ at: fire2, r: CAMP2_RINGS[CAMP2_RINGS.length - 1] + 3 });
+
+  // Çadırlar: ilk ocağın çevresinde (Kut Kapısı'nın karşısından başlayıp iki yana), sonra ikinci ocağınki.
+  const yurts: GrowthSites["yurts"] = [];
+  const ring = (center: Coordinates, radius: number, start: number, camp: 1 | 2) => {
+    const slots = Math.floor((TAU * radius) / (CAMP_YURT_RADIUS * 2 + 5));
+    for (let k = 0; k < slots; k++) {
+      const angle = start + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (TAU / slots);
+      const at = polar(center, angle, radius);
+      if (!clear(at, CAMP_YURT_RADIUS + 1)) continue;
+      used.push({ at, r: CAMP_YURT_RADIUS });
+      const door = toward(at, center, CAMP_YURT_RADIUS + 2.8);
+      if (!free(door, 0.8)) continue;
+      yurts.push({ center: at, yaw: yawTo(at, center), door: spot(door, at), camp });
+    }
+  };
+  ring(fire, YURT_RING, toPortal + Math.PI, 1);
+  ring(fire2, CAMP2_YURT_RING, turn2 + Math.PI, 2);
+
+  // Kadim Kemer'in Kutada yakası: köprü başı, kalas yığını.
+  const from = LANDMARKS.kadimKemer.from;
+  const to = LANDMARKS.kadimKemer.to;
+  const inland = Math.atan2(from.y - to.y, from.x - to.x);
+  // Köprü başı: köprünün ayağından içeri doğru ilk kuru, açık yer (kıyı taşlık ya da ıslak olabilir).
+  let headAt = polar(from, inland, 3);
+  for (let d = 3; d <= 40 && !free(headAt, 1.2); d += 1.5) headAt = polar(from, inland, d);
+  const head = spot(headAt, to);
+  let pile = polar(polar(headAt, inland, 6), inland + Math.PI / 2, 4);
+  for (let k = 0; k < 12 && !free(pile, 2.4); k++) pile = polar(polar(headAt, inland, 6 + k), inland + (k % 2 ? 1 : -1) * Math.PI / 2, 4);
+  const pileSpot = spot(toward(pile, headAt, 3), pile);
+  const bridge = { head, pile, pileSpot, from, to };
+
+  return { tower, smithy, camp2: { fire: fire2, beds: beds2 }, yurts, bridge };
+}
+
+function growthObstacles(g: GrowthSites): Obstacle[] {
+  const { tower, smithy, camp2, yurts, bridge } = g;
+  return [
+    { x: tower.center.x, y: tower.center.y, r: 2.6 },
+    { x: smithy.forge.x, y: smithy.forge.y, r: 1.6 },
+    { x: camp2.fire.x, y: camp2.fire.y, r: 2.2 },
+    ...yurts.map((y) => ({ x: y.center.x, y: y.center.y, r: CAMP_YURT_RADIUS })),
+    { x: bridge.pile.x, y: bridge.pile.y, r: 1.4 },
+  ];
 }
 
 function inField(ctx: CampContext, p: Coordinates, pad: number): boolean {

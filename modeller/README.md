@@ -167,6 +167,37 @@ Modeli değiştirmenin iki yolu var.
 - Kimin giyeceğini söyle, kuralını ben eklerim.
 - Doku (UV ve basecolor) kullanılmaz: oyunda her parçayı takipçinin rengi boyar.
 
+### Kişiye özel yoldaşlar: utkumataraci
+
+Bazı takipçiler kendi modelini giyer. Sınıfı, nadirliği ve hesapları takipçi kaydından gelir; görünüşü, elindeki silah
+ve obadaki işi `src/content/specialFollowers.ts`'ten.
+
+- **Kaynak:** `modeller/kaynak/ozel/<model>.obj` (+ `.mtl`). Blender'dan olduğu gibi dışa aktar, parça adları kitteki
+  gibi kalsın (`kalpak`, `govde`, `kollar`…). Renkler `.mtl`'den okunur.
+- **Yay:** modelde elle yapılmış bir yay (`bow`) varsa yerine aynı kıvrımda temiz bir yay kurulur: gövde, kırmızı kabza,
+  altın uçlar ve kiriş. Yay sol elde durur, yürürken sırtta.
+- **Oyuna almak:**
+
+  ```powershell
+  npm run model:ozel -- utkumataraci
+  ```
+
+  ```powershell
+  npm run blender:yoldaslar -- utkumataraci
+  ```
+
+  İlki portre ve uzak çizim için kod geometrisini yazar, ikincisi iskeletli kalabalık modelini
+  (`public/models/yoldas-utkumataraci.glb`). Kutu gövdeli modellerin iskeleti `kahraman_iskelet.py` → `RIGS["kutu"]`.
+- **Nerede kalır:** kişiye özel yoldaşlar kahramanların yanında, Konuk obasında konaklar. Kahramanlara kalmayan
+  yurtlarda uyur, akşam Konuk ocağının çevresindeki kendi kütüğünde oturur, gündüz işine gider (`kutadaSites.ts` →
+  `guests`, `yoldasLife.ts` → `home: "konuk"`). Yurtlar dolarsa ikişer kalınır; oturak da kalmazsa kampa geçilir.
+  Öbür takipçiler yoldaş kampında, ateş başında kalır.
+- **Yetenekleri:** profilde `"combat": True` varsa Blender dövüş kliplerini de (`kacis`, `yetenek`, `koruma`) pişirir.
+  Gösterileri `combat.ts`'te (`hero: "utkumataraci"`), renkleri kendi rampasından (`fxCatalog.ts` → `RAMPS.fener`).
+  utkumataraci'nin seti mhellingtr'nin okçu setinin sade, sarı kardeşi: Fener Oku, Davul Kubbesi, Altın Yağmur ve
+  dövüş gösterisi Av Dizisi. Çekmecedeki "Göster" ile olduğu yerde oynar: yakında önü açık bir yere koşar, oynar,
+  işine döner (`performStage.ts` → `guestPerformance`).
+
 ### Özel kahramanlar: egetunce, mhellingtr ve BinTaş
 
 Üç özel kahramanın parçaları Blender kitinde ayrı gruplarda duruyor:

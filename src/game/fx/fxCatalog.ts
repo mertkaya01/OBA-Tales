@@ -11,6 +11,7 @@
  * Renkler OBA-Tales paletinden. pixelfx'in efektleri src/vendor/pixelfx içinde değiştirilmeden durur; OBA-Tales'e özel
  * olanlar (kalkan duvarı, kılıç, yıldırım, kor halkası) src/game/fx/oba içinde.
  */
+import { specialFollower } from "../../content/specialFollowers";
 import { RARITIES } from "../../types";
 import type { BossId, Character, ClassId } from "../../types";
 import type { FxId } from "./effects";
@@ -42,6 +43,8 @@ export const RAMPS = {
   yildiz: ["#0a1030", "#1c2a66", "#2f56a8", "#4fa3e0", "#7fe6ff", "#b8f4ff", "#e8fcff", "#ffffff"],
   gunozu: ["#3b2a08", "#7a5612", "#b8861c", "#e2a52a", "#f6d36f", "#fbe7a6", "#fff8e0", "#ffffff"],
   lavanta: ["#1d1233", "#33205c", "#553a91", "#7a5cc4", "#a184e6", "#c6b0f7", "#ece2ff", "#ffffff"],
+  // utkumataraci'nin yetenekleri: fenerinin sarısı (Gün Kılıcı'nın altınından sıcak ve yumuşak).
+  fener: ["#2e1f06", "#5c3f0c", "#a87516", "#e0a826", "#f6cf4a", "#fbe38c", "#fff6cf", "#ffffff"],
 } as const;
 
 // ── Canlı portre ───────────────────────────────────────────────────
@@ -109,7 +112,7 @@ export function darknessAt(t: number, [d0, d1, d2, d3]: readonly [number, number
   return 1 - (t - d2) / (d3 - d2);
 }
 
-/** Kahramanlara özel imza yetenekleri; diğer herkes sınıfının yeteneğini kullanır. */
+/** Kahramanlara ve kişiye özel yoldaşlara özel imza yetenekleri; diğer herkes sınıfının yeteneğini kullanır. */
 export function signatureSkill(c: Character, at: { x: number; y: number }): SignatureSkill {
   switch (c.id) {
     case "egetunce": {
@@ -138,6 +141,21 @@ export function signatureSkill(c: Character, at: { x: number; y: number }): Sign
           { id: "holy/sunburst", options: { x: at.x, y: at.y - 58, palette: RAMPS.alev, light: 0.9, lifetime: 1.1, delay: 1 }, layer: "back" },
         ],
       };
+  }
+  // Kişiye özel yoldaşlar (specialFollowers.ts) sınıflarının değil kendi eşyalarının yeteneğini kullanır.
+  if (specialFollower(c)?.model === "utkumataraci") {
+    return {
+      name: "Av Davulu",
+      recipes: [
+        // Sırtındaki davulu vurur: ayağının dibinden altın bir halka yayılır, ardından yayından bir ok salar.
+        { id: "oba/ember-ring", options: { x: at.x, y: at.y - 2, palette: RAMPS.fener } },
+        {
+          id: "projectiles/arrow",
+          options: { x: at.x - 70, y: at.y - Math.round(HERO_HEIGHT * 0.55), velocity: { x: 280, y: 0 }, lifetime: 0.55, delay: 0.4, palette: ["#4b2a17", "#8a2a1b", "#d9b35a", "#fff3b8"] },
+          layer: "front",
+        },
+      ],
+    };
   }
   return { name: CLASS_SKILL_NAMES[c.class.id], recipes: classSkill(c.class.id, at, shieldSize(c)) };
 }

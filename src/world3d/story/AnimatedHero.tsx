@@ -31,13 +31,11 @@ import {
   type SkinnedMesh,
 } from "three";
 import { pickLine } from "../../content/heroLines";
-import { LANDMARKS } from "../../content/sites";
 import type { ArrivalHeroId } from "../../content/story";
 import type { Terrain } from "../../game/terrain";
 import type { Character } from "../../types";
 import { auraColor, hasAura } from "../characters/aura";
 import { HIT_GEOMETRY, SUN_SWORD_SPEC } from "../characters/characterKit";
-import { CHARACTER_SIZE } from "../characters/instanceData";
 import type { CharacterUniforms } from "../characters/characterMaterials";
 import type { CharacterPlacement } from "../living/placement";
 import { groundY } from "../worldScale";
@@ -50,10 +48,9 @@ import { dressHero, KEY_OFFSET, ONE_SHOT_CLIPS, type HeroClip, type HeroModel } 
 import { attachHeroProps, type HeroPropSet } from "./heroProps";
 import type { KutadaSites } from "./kutadaSites";
 import { reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
+import { alongRun, RUN_SPEED, sprint, stageOpen, stageRun } from "./performStage";
 import { newPerformance, type StoryRuntime } from "./storyRuntime";
-import { RUN_CLIP_SPEED } from "./heroMotion";
 import { SwordTrail } from "./swordTrail";
-import { findWalk, isWalkable } from "./walkGrid";
 
 /** Klipler arası geçiş (saniye). */
 const FADE = 0.25;
@@ -64,19 +61,6 @@ const TURN_RATE = 9;
 /** Ateş başında oturan kahraman kameraya en fazla bu kadar döner (radyan). */
 const SEATED_TURN = 1.1;
 
-/**
- * Kut Kapısı yürüme ağında engel değil ama yüksek: meydanı ve kameradan bakınca arkasında kalan şerit (kuzeyi)
- * gösterinin efektlerine kapalı, yoksa buz duvarı kapının ardında kaybolur.
- */
-const PORTAL = LANDMARKS.kutKapisi;
-/** Obanın ocağının çevresi (dünya birimi). */
-const FIRE_CLEAR = 9;
-const behindPortal = (x: number, z: number) => Math.abs(x - PORTAL.x) < 32 && z - PORTAL.y > -58 && z - PORTAL.y < 32;
-
-/** Gösteriden önce açık yere koşu hızı (dünya birimi/sn): koşu klibinin adımıyla. */
-const RUN_SPEED = RUN_CLIP_SPEED * CHARACTER_SIZE * 0.95;
-/** Uzak yoldan gelirken koşu hızlanır (en çok iki katı, adımlar da hızlanır): gösteri ~5 saniyeden çok beklemesin. */
-const sprint = (distance: number) => Math.min(RUN_SPEED * 2, Math.max(RUN_SPEED, distance / 5));
 const SWORD_BASE = new Vector3();
 const SWORD_TIP = new Vector3();
 
@@ -314,9 +298,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
         if (sites.training) stage = trainingStand(sites.training.field, hero, skill);
         else {
           // Ocak başı da kapalı: efekt ateşin içine düşmesin.
-          const fire = sites.center;
-          const open = (px: number, pz: number) => isWalkable(sites.grid, { x: px, y: pz }) && !behindPortal(px, pz) && Math.hypot(px - fire.x, pz - fire.y) > FIRE_CLEAR;
-          stage = chooseStage(at.x, at.z, toCamera, skill, open);
+          stage = chooseStage(at.x, at.z, toCamera, skill, stageOpen(sites.grid, [sites.center]));
         }
         const away = Math.hypot(stage.x - at.x, stage.z - at.z);
         if (away > BLINK_FROM) {
@@ -325,13 +307,9 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
           perf.lead = blinkLead();
           perf.start += perf.lead;
         } else if (away > 0.6) {
-          const path = findWalk(sites.grid, { x: at.x, y: at.z }, { x: stage.x, y: stage.z });
-          const cum = [0];
-          for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
-          const length = cum[cum.length - 1];
-          const speed = sprint(length);
-          const lead = Math.max(0.4, length / speed);
-          perf.run = { path, cum, speed };
+          const run = stageRun(sites.grid, { x: at.x, y: at.z }, { x: stage.x, y: stage.z });
+          const lead = Math.max(0.4, run.cum[run.cum.length - 1] / run.speed);
+          perf.run = run;
           perf.lead = lead;
           perf.start += lead;
         }
@@ -345,15 +323,8 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       const u = t - perf.start;
       if (perf.anchor && perf.run && u < 0 && u >= -perf.lead) {
         // Açık yere koşu: yolu boyunca, adımlar yerde kaymayacak hızda.
-        const { path, cum } = perf.run;
-        const d = cum[cum.length - 1] * (1 + u / perf.lead);
-        let i = 1;
-        while (i < cum.length - 1 && cum[i] < d) i++;
-        const seg = Math.max(1e-6, cum[i] - cum[i - 1]);
-        const k = Math.min(1, Math.max(0, (d - cum[i - 1]) / seg));
-        const a = path[i - 1];
-        const b = path[i];
-        running = { x: a.x + (b.x - a.x) * k, z: a.y + (b.y - a.y) * k, yaw: Math.atan2(b.x - a.x, b.y - a.y) };
+        const { cum } = perf.run;
+        running = alongRun(perf.run, cum[cum.length - 1] * (1 + u / perf.lead));
         rate = perf.run.speed / RUN_SPEED;
       }
       if (perf.anchor && perf.blink && u < 0 && u >= -perf.lead) {

@@ -41,7 +41,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "gizli",
     target: "gizli",
     title: "Karanlıktaki adalar",
-    text: "Çevredeki adalar henüz karanlıkta. Sizlerin desteğiyle, hikâye ilerledikçe birer birer aydınlanacaklar.",
+    text: "Çevredeki adalar henüz karanlıkta. Obamız büyüdükçe Kutada'da yeni yapılar kurulur: gözcü kulesi, demirci, ikinci ocak, çadırlar. Kadim Kemer onarılınca Pusluada aydınlanır.",
   },
   {
     id: "sen",

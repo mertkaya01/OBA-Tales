@@ -18,7 +18,9 @@ import { PlatformClassGuide } from "../components/join/PlatformClassGuide";
 import { RarityGuide } from "../components/join/RarityGuide";
 import { SectionTitle } from "../components/ui/SectionTitle";
 import { BADGE_IDS } from "../types";
+import { followerCount, nextStage } from "../content/growth";
 import { WORLD } from "../content/world";
+import { formatNumber } from "../lib/text";
 import { useGameData } from "../data/useGameData";
 
 const STEPS = [
@@ -30,8 +32,20 @@ const STEPS = [
 /** Takip edenlere kendiliğinden verilen rozetler dışındakiler (kadroya özel olan gösterilmez). */
 const EARNABLE_BADGES = BADGE_IDS.filter((id) => id !== "kurucu_oba");
 
+/** Obanın büyümesi: kaç yoldaş, sıradaki yapı kaçta kurulur (content/growth.ts). */
+function GrowthLine({ count }: { count: number }) {
+  const next = nextStage(count);
+  return (
+    <p className="mt-4 inline-flex flex-wrap items-center gap-x-2 rounded-xl border border-gunozu-400/40 bg-gunozu-400/10 px-3 py-2 text-sm text-gunozu-100">
+      <span className="font-display">Obamız {formatNumber(count)} yoldaş</span>
+      <span aria-hidden>·</span>
+      <span>{next ? (next.id === "pusluada" ? `${next.threshold}'de Kadim Kemer Pusluada'ya ulaşır` : `${next.threshold}'de ${next.name.toLocaleLowerCase("tr")} kurulur`) : "Kadim Kemer Pusluada'ya ulaştı"}</span>
+    </p>
+  );
+}
+
 export default function JoinPage() {
-  const { world } = useGameData();
+  const { world, characters } = useGameData();
 
   return (
     <>
@@ -41,6 +55,7 @@ export default function JoinPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_minmax(0,460px)] lg:items-start">
         <div>
           <SectionTitle as="h1" eyebrow="Obaya Katıl" title="İzini destana bırak" description={WORLD.slogan} />
+          <GrowthLine count={followerCount(characters)} />
           <ol className="mt-6 grid gap-3">
             {STEPS.map(({ icon: Icon, title, text }, i) => (
               <li key={title} className="flex gap-3 rounded-2xl border border-white/10 bg-gece-900/70 p-4">

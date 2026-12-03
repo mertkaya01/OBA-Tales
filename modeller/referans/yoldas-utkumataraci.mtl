@@ -1,0 +1,211 @@
+# OBA-Tales referans renkleri: yoldas-utkumataraci
+newmtl utkumataraci-altin-etek
+Kd 0.3686 0.1804 0.0667
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-atki
+Kd 0.0902 0.4196 0.3020
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-bacaklar
+Kd 0.0314 0.2549 0.0824
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-burun
+Kd 0.9451 0.7647 0.6235
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-cizmeler
+Kd 0.5765 0.4667 0.3725
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-davul
+Kd 0.9569 0.9412 0.6392
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-davul-tokmaklari
+Kd 0.9765 0.1961 0.0039
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-eller
+Kd 0.9843 0.9176 0.8588
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-fener
+Kd 1.0000 0.9294 0.6784
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-govde
+Kd 0.0706 0.2392 0.1765
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-gozler
+Kd 0.1412 0.1216 0.2000
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kafa
+Kd 0.7725 0.5608 0.4392
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kalpak
+Kd 0.0706 0.2392 0.1765
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kalpak-tepesi
+Kd 0.0902 0.4196 0.3020
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kaslar
+Kd 0.1882 0.1686 0.1451
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kemer
+Kd 0.4392 0.2706 0.1765
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kese
+Kd 0.4392 0.2706 0.1765
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kisa-sakal
+Kd 0.1882 0.1686 0.1451
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kollar
+Kd 0.0902 0.4196 0.3020
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-kulaklar
+Kd 0.7725 0.5608 0.4392
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-madalyon
+Kd 0.7765 0.6314 0.3569
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-nakis
+Kd 0.7765 0.6314 0.3569
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-sac
+Kd 0.1882 0.1686 0.1451
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-toka
+Kd 0.7765 0.6314 0.3569
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-uzun-pelerin
+Kd 0.0706 0.2392 0.1765
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-yaka
+Kd 0.1882 0.1686 0.1451
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-yay
+Kd 0.2941 0.1647 0.0902
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-yay-kabzasi
+Kd 0.5412 0.1647 0.1059
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-yay-uclari
+Kd 0.8510 0.7020 0.3529
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+
+newmtl utkumataraci-yay-kirisi
+Kd 0.9373 0.9098 0.8392
+Ka 0 0 0
+Ks 0 0 0
+d 1
+illum 1
+

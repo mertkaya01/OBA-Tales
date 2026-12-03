@@ -147,6 +147,10 @@ describe("canlı portre", () => {
     expect(signatureSkill(hero("bintas"), at).recipes.map((r) => r.id)).toContain("oba/ember-ring");
     // Takipçiler sınıfının yeteneğini kullanır.
     expect(signatureSkill(follower("siradan", "tiktok"), at).name).toBe("Buz Oku");
+    // Kişiye özel yoldaş: utkumataraci Kalkaneri sınıfında ama kalkanı yok; davulunu vurup okunu salar.
+    const utku = { ...follower("efsanevi", "instagram"), id: "utkumataraci" };
+    expect(signatureSkill(utku, at)).toMatchObject({ name: "Av Davulu" });
+    expect(signatureSkill(utku, at).recipes.map((r) => r.id)).toEqual(["oba/ember-ring", "projectiles/arrow"]);
     for (const id of ["egetunce", "mhellingtr", "bintas"]) {
       const player = new PixelFxPlayer(PORTRAIT.width, PORTRAIT.height);
       for (const r of signatureSkill(hero(id), at).recipes) player.playRecipe(r);

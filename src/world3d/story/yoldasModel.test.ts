@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import { PARTS } from "../characters/characterKit";
 import { KEY_OFFSET } from "./heroModel";
 import { YOLDAS_CLIP_LENGTH, YOLDAS_COMBAT_LENGTH } from "./yoldasLife";
-import { BAKE_FPS, buildYoldasModel, clipFrames, partTiers, TEXELS_PER_BONE, YOLDAS_BODIES, type YoldasBody } from "./yoldasModel";
+import { createStarterCharacter } from "../../lib/rules";
+import { BAKE_FPS, BODY_SPECS, buildYoldasModel, clipFrames, partTiers, TEXELS_PER_BONE, YOLDAS_BODIES, yoldasBody, type YoldasBody } from "./yoldasModel";
 
 const { readFileSync } = (await import(/* @vite-ignore */ `node:${"fs"}`)) as { readFileSync: (path: string) => Uint8Array };
 const PART_IDS = new Set(PARTS.map((p) => p.id));
-const KIT: Record<YoldasBody, keyof typeof YOLDAS_COMBAT_LENGTH> = { kalkaneri: "kilic", okyeli: "yay", ocakcan: "asa", buyucu: "asa" };
+const KIT: Record<YoldasBody, keyof typeof YOLDAS_COMBAT_LENGTH> = { kalkaneri: "kilic", okyeli: "yay", ocakcan: "asa", buyucu: "asa", utkumataraci: "yay" };
 
 function readGlb(body: YoldasBody) {
   const bytes = readFileSync(`public/models/yoldas-${body}.glb`);
@@ -91,5 +92,18 @@ describe("yoldaş modeli yardımcıları", () => {
     expect(clipFrames(info, 1.25, true).f0).toBe(107);
     expect(clipFrames(info, 5, false)).toEqual({ f0: 130, f1: 130, frac: 0 });
     expect(BAKE_FPS).toBe(30);
+  });
+
+  it("kişiye özel yoldaş kendi gövdesini giyer: tek kademeli okçu, yay sırtta davulun arkasında", () => {
+    const make = (handle: string, roleType: "follower" | "side" = "follower") => ({
+      ...createStarterCharacter({ handle, platform: "instagram", region: "kutada", coordinates: { x: 1600, y: 1150 }, now: new Date("2026-12-03T12:00:00Z") }),
+      rarity: "efsanevi" as const,
+      roleType,
+    });
+    expect(yoldasBody(make("utkumataraci"))).toBe("utkumataraci");
+    expect(yoldasBody(make("utkumataraci", "side"))).toBe("kalkaneri");
+    expect(yoldasBody(make("baska"))).toBe("kalkaneri");
+    expect(BODY_SPECS.utkumataraci).toMatchObject({ archer: true, singleTier: true, weapon: ["utkumataraci-yay"] });
+    expect(BODY_SPECS.utkumataraci.backBow![2]).toBeLessThan(-1.13);
   });
 });

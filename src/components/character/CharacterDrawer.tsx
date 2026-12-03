@@ -18,7 +18,7 @@ import { formatDate, formatNumber } from "../../lib/text";
 import { JOB_LABEL, nextJob, yoldasJob } from "../../lib/yoldasJobs";
 import { useAppStore } from "../../state/useAppStore";
 import type { Character } from "../../types";
-import { HERO_KIT, skillByName, skillsOf, type Skill } from "../../world3d/story/combat";
+import { isActor, isHeroActor, skillByName, skillsOf, type Skill } from "../../world3d/story/combat";
 import { Badge, type BadgeTone } from "../ui/Badge";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
@@ -102,9 +102,12 @@ function CharacterDetails({ character: c }: { character: Character }) {
   const setRegions = useAppStore((s) => s.setRegions);
   const view = useAppStore((s) => s.view);
   const { pathname } = useLocation();
-  // Yetenek gösterisi yalnızca 3D haritada, Kutada'da yaşayan kahramanlar için.
-  const canShow = pathname === "/" && view === "dunya" && c.id in HERO_KIT;
-  const fight = canShow ? skillsOf(c.id as keyof typeof HERO_KIT).find((s) => s.kind === "dovus") : undefined;
+  // Yetenek gösterisi yalnızca 3D haritada: Kutada'nın kahramanları ve yetenekli konuk yoldaşlar (utkumataraci).
+  const actor = isActor(c.id) ? c.id : null;
+  const canShow = pathname === "/" && view === "dunya" && actor !== null;
+  const fight = canShow && actor ? skillsOf(actor).find((s) => s.kind === "dovus") : undefined;
+  // Konuk yoldaşın yetenekleri kadroda yazılı değil: doğrudan gösterilerinden (combat.ts).
+  const guestSkills = actor && !isHeroActor(actor) ? skillsOf(actor).filter((s) => s.kind !== "dovus") : [];
   const navigate = useNavigate();
   const cls = CLASSES[c.class.id];
   const rarity = RARITY_INFO[c.rarity];
@@ -189,6 +192,28 @@ function CharacterDetails({ character: c }: { character: Character }) {
                 </li>
               );
             })}
+          </ul>
+          {fight && (
+            <div className="mt-2">
+              <ShowSkillButton skill={fight} label={`Dövüş gösterisi · ${fight.name}`} wide />
+            </div>
+          )}
+        </Section>
+      )}
+
+      {guestSkills.length > 0 && (
+        <Section title="Özel yetenekler">
+          <ul className="space-y-1.5">
+            {guestSkills.map((skill) => (
+              <li key={skill.id} className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-sm text-buz-200">
+                <div className="flex items-start justify-between gap-2">
+                  <p>
+                    <span className={cn("font-semibold", RARITY_TEXT[c.rarity])}>{skill.name}</span>: {skill.line}
+                  </p>
+                  {canShow && <ShowSkillButton skill={skill} label="Göster" />}
+                </div>
+              </li>
+            ))}
           </ul>
           {fight && (
             <div className="mt-2">

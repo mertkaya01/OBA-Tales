@@ -4,7 +4,7 @@
  *   sürekli  ocak (uğultu ve çıtırtı), rüzgâr, gece cırcır böcekleri
  *   olay     balta "tok"u, kuş cıvıltısı, yayın gıcırtısı ve tıngırtısı, okun saplanması; avda geyiğin soluğu ve
  *            toynakları, havalanan kuşların kanatları, tavşanın ayak vuruşu; kampta kazanın fokurtusu, akşam kopuz,
- *            gece horlama; av vakti başlarken av borusu
+ *            gece horlama; av vakti başlarken av borusu; demircinin örsü, köprüde ve yapıda çekiç
  *
  * Seviye ve sağ-sol dengesi sahneden gelir (KutadaSoundDirector): ses, kameranın baktığı yere yakınsa duyulur,
  * ekranın solundaysa soldan gelir. Tarayıcılar sesi ancak bir tıklamadan sonra başlatır: hep bir düğmeyle açılır.
@@ -138,6 +138,46 @@ export class KutadaSound {
     const band = this.filter("bandpass", 900 + Math.random() * 300, 1.4);
     crack.connect(band);
     band.connect(this.env(t, 0.7, 0.001, 0.07, out));
+  }
+
+  /** Örs: demirin örse çarpışı; parlak, uzun çınlayan metal (uyumsuz kısmi sesler) ve kısa bir vuruş. */
+  anvil(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.55, pan);
+    for (const [freq, gain, decay] of [
+      [1180, 0.5, 0.9],
+      [2650, 0.28, 0.6],
+      [3920, 0.16, 0.4],
+      [5310, 0.08, 0.25],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      osc.frequency.setValueAtTime(freq * (0.98 + Math.random() * 0.04), t);
+      osc.connect(this.env(t, gain, 0.001, decay, out));
+      osc.start(t);
+      osc.stop(t + decay + 0.1);
+    }
+    const hit = this.burst(t, 0.03);
+    const high = this.filter("highpass", 2500, 0.7);
+    hit.connect(high);
+    high.connect(this.env(t, 0.6, 0.001, 0.03, out));
+  }
+
+  /** Çekiç: tahtaya (kalas, iskele) çakılan kısa, tok vuruş. */
+  hammer(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const t = this.ctx.currentTime + 0.005;
+    const out = this.voice(level * 0.8, pan);
+    const knock = this.ctx.createOscillator();
+    knock.frequency.setValueAtTime(320, t);
+    knock.frequency.exponentialRampToValueAtTime(140, t + 0.06);
+    knock.connect(this.env(t, 0.8, 0.001, 0.08, out));
+    knock.start(t);
+    knock.stop(t + 0.12);
+    const tick = this.burst(t, 0.03);
+    const band = this.filter("bandpass", 1600, 1.6);
+    tick.connect(band);
+    band.connect(this.env(t, 0.5, 0.001, 0.04, out));
   }
 
   /** Kuş cıvıltısı: iki-dört kısa, kayan nota. */

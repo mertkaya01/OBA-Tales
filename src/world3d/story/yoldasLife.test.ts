@@ -6,7 +6,8 @@ import { kutadaSites } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
 import { isWalkable } from "./walkGrid";
 import { animalPose } from "./animals";
-import { createYoldasPlan, HUNT_FROM, HUNT_UNTIL, isArcher, nextJob, yoldasJob, yoldasMembers, yoldasPoseAt, yoldasTimeline, type YoldasSegment } from "./yoldasLife";
+import { growthView } from "./growthState";
+import { createYoldasPlan, HUNT_FROM, HUNT_UNTIL, isArcher, nextJob, NO_GROWTH, yoldasJob, yoldasMembers, yoldasPoseAt, yoldasTimeline, type YoldasSegment } from "./yoldasLife";
 
 const SEED = 20261124;
 const terrain = getTerrain(SEED);
@@ -33,6 +34,15 @@ describe("yoldaş işleri", () => {
     expect(nextJob(follower("g", "youtube", "nadir"))).toBe("asci");
     expect(nextJob(follower("h", "tiktok", "efsanevi"))).toBeNull();
   });
+
+  it("kişiye özel yoldaş kendi işini yapar: utkumataraci Instagram'lı ama yayıyla geyik avlar, av vaktine katılır", () => {
+    const utku = follower("utkumataraci", "instagram", "efsanevi");
+    expect(yoldasJob(utku)).toBe("geyik-avi");
+    expect(nextJob(utku)).toBeNull();
+    expect(isArcher(yoldasMembers(camp, [utku, ...ROSTER]).get("utkumataraci")!)).toBe(true);
+    // Aynı adlı kadro üyesi sınıfının işini yapar.
+    expect(yoldasJob(follower("utkumataraci", "instagram", "efsanevi", { roleType: "side" }))).toBe(yoldasJob(follower("baska", "instagram", "efsanevi")));
+  });
 });
 
 describe("yoldaş kampı", () => {
@@ -46,6 +56,44 @@ describe("yoldaş kampı", () => {
     for (const s of [...camp.beds.slice(0, 40), ...camp.waters, ...camp.traps, ...camp.posts, ...camp.drills, camp.stackSpot, camp.huntRackSpot, ...camp.stirSpots]) {
       expect(isWalkable(sites.grid, s.at)).toBe(true);
     }
+  });
+});
+
+describe("konuklar (kişiye özel yoldaşlar) Konuk obasında kalır", () => {
+  const utku = follower("utkumataraci", "instagram", "efsanevi");
+  const members = yoldasMembers(camp, [utku, ...ROSTER], NO_GROWTH, sites.guests);
+  const plan = createYoldasPlan(members, 7);
+  const tl = yoldasTimeline(plan, sites, "utkumataraci")!;
+  const me = members.get("utkumataraci")!;
+
+  it("kahramanlara kalmayan bir çadır ve ateş başında kendi oturağı; öbürleri kampta", () => {
+    expect(me.home).toBe("konuk");
+    expect(sites.guests.yurts.length).toBeGreaterThan(0);
+    expect(sites.guests.seats.length).toBeGreaterThan(0);
+    expect(me.yurt).toEqual(sites.guests.yurts[0].door);
+    expect(me.bed).toEqual(sites.guests.seats[0]);
+    expect([...members.values()].filter((m) => m.home === "konuk").map((m) => m.id)).toEqual(["utkumataraci"]);
+    // Kahramanların çadırına ve oturağına girmez; oturaklar birbirinden ayrı.
+    const heroes = Object.values(sites.homes);
+    for (const y of sites.guests.yurts) for (const h of heroes) expect(Math.hypot(y.front.x - h.front.x, y.front.y - h.front.y)).toBeGreaterThan(4);
+    const seats = [...heroes.map((h) => h.seat), ...sites.guests.seats];
+    for (const [i, a] of seats.entries()) for (const b of seats.slice(i + 1)) expect(Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y)).toBeGreaterThan(5);
+  });
+
+  it("gece çadırında uyur, akşam Konuk ocağında oturur, gündüz işine gider; gün kesintisiz", () => {
+    expect(tl[0].t0).toBe(0);
+    expect(tl[tl.length - 1].t1).toBeCloseTo(DAY_SECONDS, 3);
+    for (let i = 1; i < tl.length; i++) expect(Math.abs(tl[i].t0 - tl[i - 1].t1)).toBeLessThan(1e-6);
+    const night = yoldasPoseAt(tl, at(3));
+    expect(night.hidden).toBe(true);
+    expect(Math.hypot(night.x - me.yurt!.at.x, night.z - me.yurt!.at.y)).toBeLessThan(0.5);
+    const evening = yoldasPoseAt(tl, at(21, 30));
+    expect(["otur", "sohbet"]).toContain(evening.clip);
+    expect(Math.hypot(evening.x - sites.fire.x, evening.z - sites.fire.y)).toBeLessThan(16);
+    const hunt = yoldasPoseAt(tl, at(16));
+    expect(hunt.activity).toBe("av");
+    // Kampın ateşine odun atmaz.
+    expect(tl.some((seg) => seg.activity === "ates" && seg.clip === "topla")).toBe(false);
   });
 });
 
@@ -204,5 +252,73 @@ describe("kalabalık av vakti: bölük yoldaşları ve çevirme hattı", () => {
       expect(pose.activity, id).toBe("av");
       expect(Math.hypot(pose.x - center.x, pose.z - center.y), id).toBeGreaterThan(18);
     }
+  });
+});
+
+describe("oba büyümesi: yapılar ve getirdiği işler", () => {
+  const roster = PLATFORMS.flatMap((p) => RARITIES.flatMap((r, k) => [follower(`b_${p}_${r}_a`, p, r), follower(`b_${p}_${r}_b`, p, r), follower(`b_${p}_${r}_c${k}`, p, r)]));
+  const growth = growthView(roster, [], false, Date.parse("2026-12-01T12:00:00Z"), { count: 40, justOpened: false }).yoldas;
+  const members = yoldasMembers(camp, roster, growth);
+  const plan = createYoldasPlan(members, 13, null, [], growth);
+  for (const c of roster) yoldasTimeline(plan, sites, c.id);
+  const g = camp.growth;
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }, d: number) => Math.hypot(a.x - b.x, a.y - b.y) < d;
+
+  it("yapıların yerleri yürünebilir, birbirine ve kampın ocağına girmiyor", () => {
+    for (const p of [g.tower.base.at, g.smithy.smith.at, g.bridge.head.at, g.bridge.pileSpot.at, ...g.camp2.beds.map((b) => b.at), ...g.yurts.map((y) => y.door.at)]) {
+      expect(isWalkable(sites.grid, p), `${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBe(true);
+    }
+    expect(g.camp2.beds.length).toBeGreaterThan(10);
+    expect(g.yurts.filter((y) => y.camp === 1).length).toBeGreaterThanOrEqual(8);
+    expect(g.yurts.filter((y) => y.camp === 2).length).toBeGreaterThanOrEqual(4);
+    const centers = [g.tower.center, g.smithy.forge, g.camp2.fire, ...g.yurts.map((y) => y.center)];
+    for (let i = 0; i < centers.length; i++) for (let j = i + 1; j < centers.length; j++) expect(near(centers[i], centers[j], 6)).toBe(false);
+    for (const c of centers) expect(near(c, camp.fire, 30)).toBe(false);
+  });
+
+  it("ikinci ocak açıkken yoldaşların bir kısmı orada yatar; çadırlar açıkken gece herkes çadırında", () => {
+    const second = [...members.values()].filter((m) => m.fire === g.camp2.fire);
+    expect(second.length).toBeGreaterThan(0);
+    expect(second.length).toBeLessThan(members.size);
+    for (const m of members.values()) {
+      expect(m.yurt, m.id).not.toBeNull();
+      const night = yoldasPoseAt(plan.timelines.get(m.id)!, at(3));
+      expect(night.hidden, m.id).toBe(true);
+      expect(near({ x: night.x, y: night.z }, m.yurt!.at, 0.5), m.id).toBe(true);
+      expect(yoldasPoseAt(plan.timelines.get(m.id)!, at(10)).hidden, m.id).toBe(false);
+    }
+  });
+
+  it("kulede nöbetçi tepede, örste demirci, köprü başında işçiler çalışır", () => {
+    const jobOf = (kind: string) => [...plan.growthJobs].filter(([, j]) => j.kind === kind).map(([id]) => id);
+    const [guard] = jobOf("kule");
+    expect(guard).toBeTruthy();
+    const top = plan.timelines.get(guard)!.filter((s) => s.kind === "stay" && (s.lift ?? 0) > 6);
+    expect(top.length).toBeGreaterThan(0);
+    expect(top.every((s) => s.clip === "nobet")).toBe(true);
+    const smiths = jobOf("demirci");
+    expect(smiths).toHaveLength(2);
+    expect(plan.timelines.get(smiths.sort()[0])!.some((s) => s.kind === "stay" && s.clip === "cekic" && near(s.at, g.smithy.smith.at, 1))).toBe(true);
+    const crew = jobOf("kopru");
+    expect(crew.length).toBeGreaterThan(0);
+    for (const id of crew) expect(plan.timelines.get(id)!.some((s) => s.kind === "stay" && s.clip === "cekic" && near(s.at, g.bridge.head.at, 6))).toBe(true);
+  });
+
+  it("çizelge kesintisiz, kimse uzun süre boş durmaz", () => {
+    for (const [id, tl] of plan.timelines) {
+      expect(tl[0].t0, id).toBe(0);
+      expect(tl[tl.length - 1].t1, id).toBeCloseTo(DAY_SECONDS, 3);
+      for (let i = 1; i < tl.length; i++) expect(Math.abs(tl[i].t0 - tl[i - 1].t1), `${id} #${i}`).toBeLessThan(1e-6);
+      expect(tl.filter((s) => s.clip === "bosta" && s.t1 - s.t0 > 35).length, id).toBe(0);
+    }
+  });
+
+  it("yapımdaki yapıya kurucular çalışır", () => {
+    const building = { ...growth, building: new Set(["demirci"] as const) };
+    const p = createYoldasPlan(members, 14, null, [], building);
+    const builders = [...p.growthJobs].filter(([, j]) => j.kind === "kurucu").map(([id]) => id);
+    expect(builders.length).toBeGreaterThanOrEqual(2);
+    const tl = yoldasTimeline(p, sites, builders[0])!;
+    expect(tl.some((s) => s.activity === "yapi" && s.kind === "stay" && s.clip === "cekic" && near(s.at, g.smithy.forge, 7))).toBe(true);
   });
 });

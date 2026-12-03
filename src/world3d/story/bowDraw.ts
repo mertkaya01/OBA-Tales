@@ -65,11 +65,11 @@ export const isBowString = (id: string) => id.includes("yay-kirisi") || id.inclu
 
 /**
  * Sırttaki yay: elde (duruş pozu) dik duran yayı sırta, sol omuzdan sağ kalçaya çapraz taşıyan dönüşüm (model uzayı).
- * grip: yayın duruş pozundaki ortası.
+ * grip: yayın duruş pozundaki ortası; at: sırtta durduğu yer (kişiye özel gövdelerde başka).
  */
-export function backBowMatrix(grip: Vector3): Matrix4 {
+export function backBowMatrix(grip: Vector3, at: Vector3 = BACK_BOW_AT): Matrix4 {
   const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -0.45);
-  return new Matrix4().compose(BACK_BOW_AT, tilt, new Vector3(1, 1, 1)).multiply(new Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z));
+  return new Matrix4().compose(at, tilt, new Vector3(1, 1, 1)).multiply(new Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z));
 }
 /** Sırtta yayın ortası (sadağın arkasında). */
 const BACK_BOW_AT = new Vector3(0.02, 2.4, -0.9);

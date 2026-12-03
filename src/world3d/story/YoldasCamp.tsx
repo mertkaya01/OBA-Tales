@@ -146,8 +146,8 @@ export function YoldasCamp({ world, yoldas, yesterday }: { world: HeroWorld; yol
     if (flameRef.current) flameRef.current.scale.set(1 + 0.08 * Math.sin(t * 9), 1 + 0.16 * Math.sin(t * 13 + 1), 1 + 0.08 * Math.cos(t * 11));
     m.glow.opacity = night ? 0.32 + 0.06 * Math.sin(t * 7) : 0.06;
 
-    // Yataklar: yalnızca doluları (üyeler değişince yeniden yazılır).
-    const beds = plan ? [...plan.members.values()].map((mem) => mem.bed) : [];
+    // Yataklar: yalnızca doluları (üyeler değişince yeniden yazılır); konuklar Konuk obasında kalır.
+    const beds = plan ? [...plan.members.values()].filter((mem) => mem.home === "kamp").map((mem) => mem.bed) : [];
     const key = beds.map((b) => `${b.at.x.toFixed(1)},${b.at.y.toFixed(1)}`).join("|");
     if (key !== scratch.bedsKey && bedRef.current && pillowRef.current) {
       scratch.bedsKey = key;

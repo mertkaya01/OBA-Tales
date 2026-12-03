@@ -7,6 +7,8 @@
  *     çayırı; en yakın dere ya da göl kıyısında yüz yıkama yeri; BinTaş'ın çadırının yanında ot kurutma sehpası.
  *   · Obanın yanında talim meydanı: her kahramanın şeridi ve kuklaları (training.ts).
  *   · Kut Kapısı'na dönük yanda yoldaş kampı: takipçilerin ocağı, yatakları ve iş yerleri (yoldasSites.ts).
+ *   · Konuk obasının kahramanlara kalmayan çadırları ve ateş başının öbür oturakları konuklara (kişiye özel yoldaşlar,
+ *     content/specialFollowers.ts): orada uyur, ateş başında kahramanlarla oturur.
  *   · Her yer kuru, Kutada'nın içinde ve yapılardan uzak seçilir (testler denetler).
  *
  * Saf fonksiyonlardır; sonuç arazi başına önbellekte tutulur.
@@ -44,6 +46,15 @@ export interface HeroHome {
   inYaw: number;
   /** Ateş başındaki oturağı (ocağa bakar). */
   seat: WorkSpot;
+}
+
+/** Konuk obasında konaklayan yoldaşların yerleri. */
+export interface GuestSites {
+  /** Kahramanlara kalmayan çadırlar (kuzeyden güneye): kapının eşiği (içeri bakar) ve kapının önü. */
+  yurts: { door: WorkSpot; front: Coordinates }[];
+  /** Ateş başındaki oturakları (ocağa bakar) ve kütükleri (oturanın arkasında). */
+  seats: WorkSpot[];
+  seatLogs: { at: Coordinates; yaw: number }[];
 }
 
 export interface ChopTree {
@@ -86,6 +97,8 @@ export interface KutadaSites {
   training: TrainingSite | null;
   /** Takipçilerin kampı ve iş yerleri (yer bulunamazsa null; yoldasSites.ts). */
   yoldas: YoldasCamp | null;
+  /** Konuk obasında konaklayan kişiye özel yoldaşların çadırları ve oturakları. */
+  guests: GuestSites;
   grid: WalkGrid;
 }
 
@@ -109,7 +122,13 @@ const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 /** Kahramanların yürüdüğü alanın yarıçapı (Konuk obasından). */
 const REACH = 300;
+/** Yürüme ağı bütün Kutada'yı kaplar (Kadim Kemer'in köprü başı dahil: oba büyümesinde köprü işi). */
+const GRID_CENTER: Coordinates = { x: 1600, y: 1100 };
+const GRID_REACH = 360;
+const inGrid = (p: Coordinates, pad = 0) => Math.abs(p.x - GRID_CENTER.x) < GRID_REACH + pad && Math.abs(p.y - GRID_CENTER.y) < GRID_REACH + pad;
 const SEAT_RADII = [11, 12.5, 9.8, 14];
+/** Konukların ateş başındaki oturak sayısı (çadır başına bir, paylaşılınca iki konuk). */
+const GUEST_SEATS = 7;
 const TREE_COUNT = 12;
 const BUSH_COUNT = 8;
 const HERB_COUNT = 10;
@@ -146,7 +165,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
   const center = village.center;
   const polygon = REGIONS.kutada.polygon;
   const structures = structureObstacles(terrain, seed);
-  const near = structures.filter((o) => distance(o, center) < REACH + o.r);
+  const near = structures.filter((o) => distance(o, center) < REACH + o.r || inGrid(o, o.r));
 
   const dry = (p: Coordinates) => {
     const h = sampleTerrain(terrain, p).height;
@@ -188,8 +207,9 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
   }
   candidates.sort((a, b) => a.pref - b.pref);
   const seatPoints: Coordinates[] = [];
+  // Önce kahramanlar ve ateşe odun atılan yer, sonra konuklar (sıra hep aynı: kahramanların yeri değişmez).
   for (const c of candidates) {
-    if (seatPoints.length > ARRIVAL_ORDER.length) break;
+    if (seatPoints.length > ARRIVAL_ORDER.length + GUEST_SEATS) break;
     if (seatPoints.some((s) => distance(s, c.p) < 5.5)) continue;
     seatPoints.push(c.p);
   }
@@ -197,6 +217,12 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
   const fireSpotPoint = seatPoints[ARRIVAL_ORDER.length];
   const seats = seatPoints.slice(0, ARRIVAL_ORDER.length).map((p) => spot(p, camp.fire));
   const seatLogs = seats.map((s) => ({ at: toward(s.at, camp.fire, -0.7), yaw: s.yaw }));
+  const guestSeats = seatPoints.slice(ARRIVAL_ORDER.length + 1).map((p) => spot(p, camp.fire));
+  const guests: GuestSites = {
+    yurts: yurts.slice(ARRIVAL_ORDER.length).map((t) => ({ door: { at: t.door, target: { x: t.y.x, y: t.y.y }, yaw: t.inYaw }, front: t.front })),
+    seats: guestSeats,
+    seatLogs: guestSeats.map((s) => ({ at: toward(s.at, camp.fire, -0.7), yaw: s.yaw })),
+  };
 
   const homes = Object.fromEntries(
     ARRIVAL_ORDER.map((id, i) => {
@@ -265,7 +291,8 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
   const herbs = arc(HERB_COUNT, 88, 0.058, groveAngle - TAU / 3, [...treePoints, ...bushes.map((b) => b.target)]);
 
   // ── Av çayırı: uzakta, ağacı en az açık yer ──
-  const forest = scatterTrees(terrain, seed).filter((t) => distance(t, center) < REACH + 40);
+  const allTrees = scatterTrees(terrain, seed);
+  const forest = allTrees.filter((t) => distance(t, center) < REACH + 40);
   let meadow = { center, radius: 0, spots: [] as WorkSpot[], rim: [] as WorkSpot[] };
   let meadowScore = Number.POSITIVE_INFINITY;
   for (const dist of [170, 200, 230]) {
@@ -402,14 +429,18 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     ...(yoldas?.obstacles ?? []),
     ...best.map((t) => ({ x: t.trunk.x, y: t.trunk.y, r: 1.3 })),
     ...bushes.map((b) => ({ x: b.target.x, y: b.target.y, r: 1.1 })),
-    ...seatLogs.map((s) => ({ x: s.at.x, y: s.at.y, r: 0.6 })),
+    ...[...seatLogs, ...guests.seatLogs].map((s) => ({ x: s.at.x, y: s.at.y, r: 0.6 })),
     { x: stack.x, y: stack.y, r: 2.2 },
     { x: rack.x, y: rack.y, r: 1.2 },
     { x: huntRack.x, y: huntRack.y, r: 1.6 },
     ...forest.map((t) => ({ x: t.x, y: t.y, r: 1.1 })),
+    // Ağın Konuk obasından uzak köşelerindeki ağaçlar (köprü başına giden yol).
+    ...allTrees
+      .filter((t) => distance(t, center) >= REACH + 40 && inGrid(t, 2))
+      .map((t) => ({ x: t.x, y: t.y, r: 1.1 })),
     ...(training?.props.map((p) => ({ x: p.at.x, y: p.at.y, r: p.kind === "hedef" ? 1.4 : 1.1 })) ?? []),
   ];
-  const grid = buildWalkGrid(terrain, center, REACH, workObstacles);
+  const grid = buildWalkGrid(terrain, GRID_CENTER, GRID_REACH, workObstacles);
 
   return {
     center,
@@ -433,6 +464,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     seatLogs,
     training,
     yoldas,
+    guests,
     grid,
   };
 }

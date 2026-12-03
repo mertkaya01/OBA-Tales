@@ -18,7 +18,9 @@ import { groundY, worldZoomOf } from "../worldScale";
 import type { HeroWorld } from "./AnimatedHero";
 import { animalPose, BIRDS_LEAVE, BIRDS_RETURN, type AnimalEvent, type AnimalKind, type EpisodeCache } from "./animals";
 import type { YoldasWorld } from "./YoldasCrowd";
-import { HUNT_FROM } from "./yoldasLife";
+import { HUNT_FROM, YOLDAS_CLIP_LENGTH, yoldasPoseAt, type YoldasPose } from "./yoldasLife";
+/** Çekiç klibinde çekicin işe değdiği an (kahraman_iskelet.py → clip_cekic). */
+const HAMMER_HIT = 0.34;
 import { arrowFlight } from "./daySchedule";
 import { impactBetween } from "./worldMarks";
 
@@ -33,7 +35,7 @@ const DRAW_LEAD = 0.9;
 export function KutadaSoundDirector({ world, sky, yoldas }: { world: HeroWorld; sky: SkyRuntime; yoldas: YoldasWorld }) {
   const { camera, size } = useThree();
   const controls = useThree((s) => s.controls) as unknown as { target: Vector3 } | null;
-  const scratch = useMemo(() => ({ v: new Vector3(), last: Number.NaN, beds: 0, cache: new Map() as EpisodeCache, note: 0, nextNote: 0 }), []);
+  const scratch = useMemo(() => ({ v: new Vector3(), last: Number.NaN, beds: 0, cache: new Map() as EpisodeCache, note: 0, nextNote: 0, pose: undefined as YoldasPose | undefined }), []);
 
   useFrame((_, delta) => {
     const engine = useKutadaSound.getState().engine;
@@ -67,6 +69,25 @@ export function KutadaSoundDirector({ world, sky, yoldas }: { world: HeroWorld; 
         if (!tree) continue;
         if (seconds >= chop.start && seconds < chop.fall && impactBetween(seconds - chop.start, dsec)) engine.axe(level(tree.trunk.x, tree.trunk.y), pan(tree.trunk.x, tree.trunk.y));
         else if (seconds >= chop.splitStart && seconds < chop.splitEnd && impactBetween(seconds - chop.splitStart, dsec)) engine.axe(level(tree.logs.x, tree.logs.y) * 0.8, pan(tree.logs.x, tree.logs.y));
+      }
+    }
+
+    // Oba büyümesi: demircinin örsü, köprüde ve yapıda çekiç (çekiç klibinin vuruş anında, yoldaşın yerinden).
+    if (yplan) {
+      for (const [id, job] of yplan.growthJobs) {
+        if (job.kind === "kule") continue;
+        const tl = yplan.timelines.get(id);
+        if (!tl) continue;
+        const pose = (scratch.pose = yoldasPoseAt(tl, seconds, scratch.pose));
+        if (pose.clip !== "cekic" || pose.hidden) continue;
+        const length = YOLDAS_CLIP_LENGTH.cekic;
+        const now = pose.clipTime % length;
+        const before = now - dsec;
+        if (before < HAMMER_HIT && now >= HAMMER_HIT) {
+          const l = level(pose.x, pose.z);
+          if (job.kind === "demirci") engine.anvil(l, pan(pose.x, pose.z));
+          else engine.hammer(l * 0.8, pan(pose.x, pose.z));
+        }
       }
     }
 

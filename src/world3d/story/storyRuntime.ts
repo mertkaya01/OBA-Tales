@@ -6,13 +6,13 @@
  *   · Arama, tıklama ya da geliş sineması bir kahramana seslenince calls'a "ne zaman" yazılır; kahraman o anda
  *     tepki verir (reactions.ts).
  *   · Çekmecedeki "Göster" ya da stüdyonun yetenek sahnesi performances'a bir gösteri yazar (combat.ts): kahraman
- *     yeteneğini oynar, efektleri SkillFx.tsx çizer.
+ *     (ya da yetenekli bir konuk yoldaş, YoldasCrowd) yeteneğini oynar, efektleri SkillFx.tsx çizer.
  */
 import { useWorldTime } from "../../state/useWorldTime";
 import type { Coordinates } from "../../types";
 import type { WorldScene } from "../useWorldScene";
 import { ARRIVAL_ORDER, type ArrivalHeroId } from "../../content/story";
-import { CATCH_UP, SKILLS, type Performance, type SkillId } from "./combat";
+import { CATCH_UP, SKILLS, type ActorId, type Performance, type SkillId } from "./combat";
 import { dayPlan, poseAt } from "./daySchedule";
 import { kutadaSites } from "./kutadaSites";
 import { storyTime } from "./storyClock";
@@ -42,7 +42,7 @@ export function createStoryRuntime(): StoryRuntime {
 let performanceCount = 0;
 
 /** Yeni bir gösteri kaydı (yeri ve yönü kahramanın ilk karesinde belirlenir). */
-export function newPerformance(hero: ArrivalHeroId, skill: SkillId, start: number): Performance {
+export function newPerformance(hero: ActorId, skill: SkillId, start: number): Performance {
   return { id: ++performanceCount, hero, skill, start, anchor: null, hands: { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } }, run: null, blink: null, blinkBack: false, drill: null, lead: 0, back: CATCH_UP };
 }
 
@@ -50,7 +50,7 @@ export function newPerformance(hero: ArrivalHeroId, skill: SkillId, start: numbe
  * Kahramana yeteneğini göster: kısa bir gecikmeyle (kamera yaklaşırken) işini bırakır, yeteneğini oynar, sonra işine
  * döner. Sürmekte olan bir gösteri varsa yenisi onun yerine geçer.
  */
-export function performSkill(scene: Pick<WorldScene, "story" | "motionUniforms">, hero: ArrivalHeroId, skill: SkillId, delay = 0.6): void {
+export function performSkill(scene: Pick<WorldScene, "story" | "motionUniforms">, hero: ActorId, skill: SkillId, delay = 0.6): void {
   if (SKILLS[skill].hero !== hero) return;
   scene.story.calls.delete(hero);
   scene.story.performances.set(hero, newPerformance(hero, skill, scene.motionUniforms.uTime.value + delay));

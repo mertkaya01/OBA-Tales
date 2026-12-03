@@ -264,5 +264,25 @@ Karar: ayrı bir paket yok. Site aynı kalır; bağlantı sosyal medya yerine ya
 - Dünyadaki yer adlarının alt satırları ("adını sen koy", "yeni yoldaşlar buradan gelir", "3 kahraman") telefonda
   gizli; adlar kalır.
 
+**Oba büyümesi (30 Kasım 2026)**
+- Haritadaki takipçi sayısı eşikleri geçtikçe Kutada'da yeni yapılar kurulur. Kadro ve kahramanlar sayılmaz.
+
+  | Takipçi | Yapı | Yoldaşlara getirdiği iş |
+  |---|---|---|
+  | 5 | Gözcü kulesi | destansı Kalkaneri merdivenden çıkıp tepede nöbet tutar |
+  | 10 | Demirci ocağı | iki nadir Kalkaneri öğleden sonra örste demir döver, körük basar |
+  | 15 | İkinci ocak | kampın yarısı ikinci ateşin çevresinde yatar ve akşamı orada geçirir |
+  | 25 | Keçe çadırlar | herkes gece çadırında uyur |
+  | 35 | Kadim Kemer onarımı | dört sıradan Kalkaneri köprü başında kalas taşır ve çakar; köprü her yeni takipçiyle uzar |
+  | 50 | Pusluada hazır | yönetim panelinde "Pusluada'yı aç" düğmesi belirir |
+
+- Sıradaki yapının yeri kazıklı bir arsa olarak görünür, yakından adı yazar.
+- Yeni açılan yapı ilk 24 saat "yapımda" görünür: iskele, kalas yığını ve çekiç sallayan kurucular. Açılış anını
+  takipçi listesi kaydedilirken panel `world.json`'a yazar.
+- Pusluada panelden açılınca her ziyaretçi açılış sinemasını bir kez izler (14 gün boyunca): Kadim Kemer'in son
+  taşı oturur, kara bulutlar ve karartı dağılır, Dede Toygar'ın kartı gelir.
+- Yeni sesler: örs ve çekiç. "Obaya katıl" sayfasında obanın kaç yoldaş olduğu ve sıradaki yapı yazar.
+
 **Geliştirmede deneme:** `?yoldas=25` adrese eklenince haritaya geçici deneme yoldaşları gelir (gerçek veriye
-dokunmaz). `?av=geyik` günün avını seçer.
+dokunmaz). `?av=geyik` günün avını seçer. `?buyume=30` obayı 30 takipçili sayar, `?buyume=30,simdi` son yapıyı az
+önce açılmış (yapımda) gösterir. `?acilis=pusluada` Pusluada'yı açılmış sayıp açılış sinemasını oynatır.

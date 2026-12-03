@@ -54,6 +54,12 @@ YOLDASLAR = {
     "okyeli": {"rig": "takipci", "wave": "R", "tool": "R", "bow": "L", "kit": "yay"},
     "ocakcan": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa"},
     "buyucu": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa"},
+    # Kişiye özel yoldaş (content/specialFollowers.ts): utkumataraci kutu gövdeli (kısa bacak, iri kafa); yayı sol elinde.
+    # parts: parça adı → sınıf (fener kemerde asılı, sırttaki davul ve tokmakları göğse bağlı). loc_scale: oturma, diz
+    # çökme gibi kök kaymaları kısa bacağa göre küçülür. combat: kahramanların gösteri klipleri de (yetenek, koruma,
+    # kacis; çekmecedeki "Göster" ile oynadığı okçu yetenekleri, combat.ts).
+    "utkumataraci": {"rig": "kutu", "wave": "R", "tool": "R", "bow": "L", "kit": "yay", "loc_scale": 0.64, "combat": True,
+                     "parts": {"fener": "hips", "davul": "chest", "madalyon": "chest", "kalpak": "head"}},
 }
 
 
@@ -84,6 +90,26 @@ RIGS = {
             "foot.L": ((0.3, 0.33, 0), (0.3, 0.05, 0.38)),
             "cape.1": ((0, 3.0, -0.62), (0, 1.9, -0.66)),
             "cape.2": ((0, 1.9, -0.66), (0, 0.8, -0.74)),
+        }
+    ),
+    # Kutu gövde (karakter kitinin ortak gövdesi, utkumataraci): bacaklar 0–1,0, gövde 1,0–2,75, kollar dışta
+    # (x 0,77–1,13, omuz 2,63, bilek 1,58), eller 1,28–1,58, kafa 2,95–3,95; pelerin sırtta eğik (z −0,5 → −1,1).
+    "kutu": mirror(
+        {
+            "root": ((0, 0, 0), (0, 0.6, 0)),
+            "hips": ((0, 1.0, 0), (0, 1.42, 0)),
+            "spine": ((0, 1.42, 0), (0, 2.08, 0)),
+            "chest": ((0, 2.08, 0), (0, 2.75, 0)),
+            "neck": ((0, 2.75, 0), (0, 2.95, 0)),
+            "head": ((0, 2.95, 0), (0, 3.95, 0)),
+            "upper_arm.L": ((0.93, 2.52, 0), (0.95, 2.08, 0)),
+            "forearm.L": ((0.95, 2.08, 0), (0.95, 1.6, 0.01)),
+            "hand.L": ((0.95, 1.6, 0.01), (0.95, 1.28, 0.03)),
+            "thigh.L": ((0.3, 1.0, 0), (0.3, 0.52, 0)),
+            "shin.L": ((0.3, 0.52, 0), (0.3, 0.14, 0)),
+            "foot.L": ((0.3, 0.14, 0), (0.3, 0.03, 0.34)),
+            "cape.1": ((0, 3.1, -0.53), (0, 1.85, -0.8)),
+            "cape.2": ((0, 1.85, -0.8), (0, 0.52, -1.09)),
         }
     ),
     # BinTaş: elbiseli, beli yüksek; sağ (+x) kolu dirsekten yukarı kalkık, avucunda ateş küresi.
@@ -145,12 +171,18 @@ def b2g(v):
 
 # ── Parça sınıfları ────────────────────────────────────────────────
 
+# Profilin kendi parça sınıfları (main() doldurur): parça adı (öneksiz) → sınıf.
+PART_OVERRIDES = [{}]
+
+
 def part_class(name):
     n = name
-    for prefix in ("okyeli-", "kalkaneri-", "ocakcan-", "bintas-", "mhellingtr-", "egetunce-", "buyucu-"):
+    for prefix in ("okyeli-", "kalkaneri-", "ocakcan-", "bintas-", "mhellingtr-", "egetunce-", "buyucu-", "utkumataraci-"):
         if n.startswith(prefix):
             n = n[len(prefix) :]
             break
+    if n in PART_OVERRIDES[0]:
+        return PART_OVERRIDES[0][n]
     def has(*keys):
         return any(k in n for k in keys)
 
@@ -165,7 +197,7 @@ def part_class(name):
     if has("ok-tuyu", "ok-kristal"):
         return "chest"
     if has("kafa", "sac", "goz", "kaslar", "burun", "agiz", "dudak", "kulak", "kupe", "sakal", "biyik", "sapka", "kapuson",
-           "tolga", "hale", "tac", "kahkul", "alev-uclari", "tuy", "kartal"):
+           "tolga", "hale", "tac", "kahkul", "alev-uclari", "tuy", "kartal", "kalpak"):
         return "head"
     if has("kalca"):
         return "hips"
@@ -369,6 +401,8 @@ def aim_sword(arm, theta, phi):
 # önünden çenenin altına çeker. Pozun "bow_aim" anahtarı: (yükseliş, sola dönüş, çekiş, ağırlık); çekiş 0 = ok yayda,
 # 1 = çenede, 1'den büyük = bıraktıktan sonra elin geriye savruluşu. Ağırlık açılarla kurulan pozla karıştırır.
 BOW_SIDE = ["L"]
+# Kök kaymalarının (oturma, diz çökme, uzanma) ölçeği: bacağı kısa gövdelerde küçük (profilin loc_scale'i).
+LOC_SCALE = [1.0]
 BOW_CANT = math.radians(8)
 UP = Vector((0, 0, 1))
 
@@ -427,11 +461,12 @@ def aim_bow(arm, elev, turn, draw, weight):
     # 1) Yay kolu omuzdan hedefe.
     point_bone(arm, "upper_arm." + bow, d)
     point_bone(arm, "forearm." + bow, d)
-    # 2) Yay dik: yayın ekseni el kemiği boyunca (duruşta aşağı), karnı dışa (+x sol yanda).
+    # 2) Yay dik: yayın ekseni el kemiği boyunca (duruşta aşağı), sırtı hedefe (avuç hedefe bakar, kiriş okçuya).
     hb = bones["hand." + bow]
     l3 = hb.bone.matrix_local.to_3x3()
     a_rest = (l3 @ Vector((0, 1, 0))).normalized()
-    b_rest = Vector((s, 0, 0))
+    # Duruşta yayın sırtı gövdeye (−x sol yanda), kirişi dışa bakar: nişanda sırt hedefe, kiriş okçuya döner.
+    b_rest = Vector((-s, 0, 0))
     b_rest = (b_rest - a_rest * b_rest.dot(a_rest)).normalized()
     upp = UP - d * UP.dot(d)
     upp = upp.normalized() if upp.length > 1e-4 else -Vector((0, -1, 0))
@@ -495,6 +530,7 @@ def apply_pose(arm, pose):
         pb.rotation_quaternion = pose_rotation(pb, *p)
         pb.location = (0, 0, 0)
     up, fwd = pose.get("root_loc", (0.0, 0.0))
+    up, fwd = up * LOC_SCALE[0], fwd * LOC_SCALE[0]
     root = arm.pose.bones["root"]
     # Kökün yerel Y'si yukarı, yerel Z'si öne.
     root.location = (0, up, fwd)
@@ -1292,6 +1328,21 @@ def clip_tuzak(hero):
     return 2.4, True, lambda t: blend_poses(keys, t)
 
 
+def clip_cekic(hero):
+    """Çekiç (demirci örsü, köprü kalası, yapı iskelesi): sol el işi tutar, sağ el çekici başının üstüne kaldırıp
+    önüne, bel hizasına indirir; vuruşta kısa duraksama (darbe), gövde vuruşla öne eğilir. Döngü 1,1 sn."""
+    tool = hero["tool"]
+    hold = other(tool)
+    legs = {"thigh.L": (10, 6, 0), "thigh.R": (-6, 6, 0), "shin.L": (-14, 0, 0), "shin.R": (-10, 0, 0), "root_loc": (-0.06, 0)}
+    steady = {"upper_arm." + hold: (48, -6, 0), "forearm." + hold: (40, 0, 0), "hand." + hold: (10, 0, 0)}
+    up = {**legs, **steady, "spine": (4, 0, 0), "chest": (-4, 0, 0), "head": (14, 0, 0),
+          "upper_arm." + tool: (158, 10, 0), "forearm." + tool: (70, 0, 0), "hand." + tool: (-20, 0, 0)}
+    hit = {**legs, **steady, "spine": (16, 0, 0), "chest": (6, 0, 0), "head": (22, 0, 0),
+           "upper_arm." + tool: (52, -4, 0), "forearm." + tool: (28, 0, 0), "hand." + tool: (24, 0, 0), "root_loc": (-0.1, 0)}
+    keys = [(0.0, up), (0.34, hit), (0.42, hit), (0.75, {**up, "upper_arm." + tool: (120, 8, 0), "forearm." + tool: (80, 0, 0)}), (1.1, up)]
+    return 1.1, True, lambda t: blend_poses(keys, t)
+
+
 CLIPS = {
     "bosta": clip_bosta,
     "yuru": clip_yuru,
@@ -1331,15 +1382,20 @@ CLIPS = {
     "kopuz": clip_kopuz,
     "nobet": clip_nobet,
     "tuzak": clip_tuzak,
+    "cekic": clip_cekic,
 }
 
 # Yalnızca yoldaşların kamp klipleri ve yalnızca kahramanların dövüş ve boş vakit klipleri (dosyalar şişmesin).
-CAMP_CLIPS = {"uyu", "kazan", "kopuz", "nobet", "tuzak"}
+CAMP_CLIPS = {"uyu", "kazan", "kopuz", "nobet", "tuzak", "cekic"}
 HERO_ONLY_CLIPS = {"kacis", "yetenek", "koruma", "bileme", "gozlem", "alev-dansi", "cadir"}
+# Yetenek gösterisi yapan yoldaşların (profilde combat) ek klipleri.
+COMBAT_CLIPS = {"kacis", "yetenek", "koruma"}
 
 
-def clips_for(mode):
+def clips_for(mode, hero=None):
     skip = CAMP_CLIPS if mode == "kahraman" else HERO_ONLY_CLIPS
+    if hero is not None and hero.get("combat"):
+        skip = skip - COMBAT_CLIPS
     return {name: build for name, build in CLIPS.items() if name not in skip}
 
 
@@ -1386,7 +1442,7 @@ PREVIEW_SHOTS = [("bosta", 0.0), ("yuru", 0.25), ("kos", 0.15), ("balta", 0.45),
 FOLLOWER_SHOTS = [("bosta", 0.0), ("yuru", 0.25), ("kos", 0.15), ("balta", 0.45), ("topla", 0.6), ("tasi", 0.3), ("otur", 0.0),
                   ("sohbet", 0.5), ("selam", 0.45), ("yika", 1.5), ("yay", 1.45), ("hazir", 0.4), ("saldiri1", 0.34), ("saldiri2", 0.52),
                   ("uyu", 1.0), ("kazan", 0.6), ("kopuz", 0.4), ("nobet", 1.5), ("tuzak", 0.6), ("iz", 0.6), ("iz", 2.6),
-                  ("diz-nisan", 2.0), ("gok-nisan", 1.6), ("cabuk-atis", 0.62), ("saygi", 1.0), ("sirtla", 1.6), ("as", 1.2), ("sinsi", 0.4)]
+                  ("diz-nisan", 2.0), ("gok-nisan", 1.6), ("cabuk-atis", 0.62), ("saygi", 1.0), ("sirtla", 1.6), ("as", 1.2), ("sinsi", 0.4), ("cekic", 0.0), ("cekic", 0.38)]
 
 
 def render_preview(arm, body, hero_id, hero, shots=PREVIEW_SHOTS):
@@ -1489,7 +1545,6 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     follower = MODE == "yoldas"
     profiles = YOLDASLAR if follower else HEROES
-    clips = clips_for(MODE)
     for hero_id, hero in profiles.items():
         if ONLY and hero_id not in ONLY:
             continue
@@ -1497,11 +1552,14 @@ def main():
         bpy.context.scene.render.fps = FPS
         SWORD_AXIS[0] = hero.get("sword_axis", (-math.sin(SWORD_TILT), math.cos(SWORD_TILT), 0.0))
         BOW_SIDE[0] = hero["bow"]
+        LOC_SCALE[0] = hero.get("loc_scale", 1.0)
+        PART_OVERRIDES[0] = hero.get("parts", {})
         name = f"yoldas-{hero_id}" if follower else f"kadro-{hero_id}"
         meshes = import_hero(os.path.join(OBJ_DIR, f"{name}.obj"))
         rig = RIGS[hero["rig"]]
         arm = build_armature(rig)
         body = bind(meshes, arm, rig, hero)
+        clips = clips_for(MODE, hero)
         bake_clips(arm, hero, clips)
         render_preview(arm, body, hero_id, hero, FOLLOWER_SHOTS if follower else PREVIEW_SHOTS)
         out = os.path.join(OUT_DIR, f"yoldas-{hero_id}.glb" if follower else f"kahraman-{hero_id}.glb")

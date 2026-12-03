@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CAST, nearHero } from "../../src/content/cast";
+import { followerCount, recordGrowth } from "../../src/content/growth";
 import { REGIONS } from "../../src/content/regions";
 import { LANDMARKS } from "../../src/content/sites";
 import type { FollowerEntry } from "../../src/admin/followerFiles";
@@ -199,7 +200,8 @@ export function removeHandles(handles: readonly string[]): { roster: RosterFile;
 
 /**
  * Listeyi doğrulayıp yazar. Listede artık olmayan kişilere ait sezon akın kayıtları ve yer adları da temizlenir
- * (kadroya ait olanlar kalır). Döndürdüğü: temizlenen yer adı sayısı.
+ * (kadroya ait olanlar kalır). Takipçi sayısı oba büyümesinin yeni bir eşiğini geçtiyse o aşamanın açılış anı
+ * world.json → growth'a yazılır (content/growth.ts). Döndürdüğü: temizlenen yer adı sayısı.
  */
 export function saveRoster(roster: RosterFile): number {
   const check = rosterSchema.safeParse(roster);
@@ -212,6 +214,7 @@ export function saveRoster(roster: RosterFile): number {
   const world = JSON.parse(readFileSync(FILES.world, "utf8"));
   const before = world.namedPlaces.length;
   world.namedPlaces = world.namedPlaces.filter((p: { namedBy: string }) => ids.has(p.namedBy) || CAST_IDS.has(p.namedBy) || p.namedBy.startsWith("kadro:"));
+  world.growth = recordGrowth(world.growth ?? [], followerCount(roster.characters), new Date());
   writeFileSync(FILES.world, `${JSON.stringify(world, null, 2)}\n`, "utf8");
   return before - world.namedPlaces.length;
 }

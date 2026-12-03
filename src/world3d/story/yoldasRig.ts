@@ -38,7 +38,7 @@ import {
 } from "three";
 import type { FollowerTier } from "../characters/models/takipciler";
 import { backBowMatrix, isBowString } from "./bowDraw";
-import { TEXELS_PER_BONE, type YoldasBody, type YoldasModel } from "./yoldasModel";
+import { BODY_SPECS, TEXELS_PER_BONE, type YoldasBody, type YoldasModel } from "./yoldasModel";
 
 // ── Eşya maskesi ───────────────────────────────────────────────────
 
@@ -56,21 +56,17 @@ export const PROP_BIT = {
   sepetOt: 9,
   /** Kiriş çekili (yayın düz kirişi gizlenir; gerilen kiriş BowFx ile çizilir). 10: omuzda geyik (YoldasCrowd). */
   kirisCekili: 11,
+  /** Çekiç (demirci örsü, köprü, yapı). */
+  cekic: 12,
 } as const;
 export type PropName = Exclude<keyof typeof PROP_BIT, "silahYok" | "kirisCekili">;
 export const propMask = (...names: (keyof typeof PROP_BIT)[]) => names.reduce((m, n) => m | (1 << PROP_BIT[n]), 0);
 
 /** Bu iş yapılırken elindeki silah görünmez (baltayla kılıç, testiyle asa üst üste binmesin). */
-export const HIDES_WEAPON: ReadonlySet<PropName> = new Set(["balta", "odun", "testi", "kepce", "kopuz", "sepet", "sepetOt"]);
+export const HIDES_WEAPON: ReadonlySet<PropName> = new Set(["balta", "odun", "testi", "kepce", "kopuz", "sepet", "sepetOt", "cekic"]);
 
-/** Sınıfın elde tutulan silahı (parça kimliğinin başı). */
-const WEAPON_PREFIXES: Readonly<Record<YoldasBody, readonly string[]>> = {
-  kalkaneri: ["kalkaneri-kilic"],
-  okyeli: ["okyeli-yay"],
-  ocakcan: ["ocakcan-asa", "ocakcan-parcaciklar"],
-  buyucu: ["buyucu-asa"],
-};
-export const isWeaponPart = (body: YoldasBody, id: string) => WEAPON_PREFIXES[body].some((p) => id.startsWith(p));
+/** Modelin elde tutulan silahı mı (parça kimliğinin başı; yoldasModel.ts → BODY_SPECS). */
+export const isWeaponPart = (body: YoldasBody, id: string) => BODY_SPECS[body].weapon.some((p) => id.startsWith(p));
 
 // ── Eşyaların geometrisi (model uzayı, duruş pozu) ─────────────────
 
@@ -100,10 +96,33 @@ function gripRotation(): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
 }
 
-/** Sepet, toplayan elin karşı kalçasında (Okyeli sağ eliyle toplar → sol kalça; Ocakcan sol eliyle → sağ kalça). */
-const BASKET_SIDE: Readonly<Record<YoldasBody, 1 | -1>> = { kalkaneri: 1, okyeli: 1, ocakcan: -1, buyucu: -1 };
+/**
+ * Eşyalar takipçi gövdesine göre yerleştirilmiştir (omuz 2,95, kalça 1,75). Başka ölçüdeki gövdede (BODY_SPECS.props)
+ * göğse ve kalçaya bağlı olanlar kaydırılır; kalçadakiler x'te dışa doğru. Eldekiler elin kendi yerinden ölçülür.
+ */
+function shiftProps(specs: PropSpec[], body: YoldasBody): PropSpec[] {
+  const shift = BODY_SPECS[body].props;
+  if (!shift) return specs;
+  const box = new Box3();
+  const center = new Vector3();
+  for (const spec of specs) {
+    const offset = spec.bone === "chest" ? shift.chest : spec.bone === "hips" ? shift.hips : null;
+    if (!offset) continue;
+    for (const piece of spec.pieces) {
+      piece.geometry.computeBoundingBox();
+      box.copy(piece.geometry.boundingBox!).getCenter(center);
+      const side = spec.bone === "hips" && Math.abs(center.x) > 0.2 ? Math.sign(center.x) : 0;
+      piece.geometry.translate(offset[0] * side, offset[1], offset[2]);
+    }
+  }
+  return specs;
+}
 
 function propSpecs(body: YoldasBody, handR: Vector3): PropSpec[] {
+  return shiftProps(basePropSpecs(body, handR), body);
+}
+
+function basePropSpecs(body: YoldasBody, handR: Vector3): PropSpec[] {
   const grip = handR.clone().add(new Vector3(0, -0.24, 0.04));
   const rot = gripRotation();
   const jugProfile = [
@@ -116,7 +135,8 @@ function propSpecs(body: YoldasBody, handR: Vector3): PropSpec[] {
     [0.14, 0.76],
     [0, 0.76],
   ].map(([a, b]) => new Vector2(a, b));
-  const side = BASKET_SIDE[body];
+  // Sepet, toplayan elin karşı kalçasında (Okyeli sağ eliyle toplar → sol kalça; Ocakcan sol eliyle → sağ kalça).
+  const side = BODY_SPECS[body].basketSide;
   const basket = (fill: string): PropPiece[] => [
     { geometry: new CylinderGeometry(0.3, 0.24, 0.42, 8).translate(0.66 * side, 1.92, 0.12), color: "#c19a5b" },
     { geometry: new CylinderGeometry(0.27, 0.27, 0.08, 8).translate(0.66 * side, 2.12, 0.12), color: fill },
@@ -130,6 +150,15 @@ function propSpecs(body: YoldasBody, handR: Vector3): PropSpec[] {
         { geometry: placed(new CylinderGeometry(0.065, 0.075, 1.4, 6).translate(0, -0.52, 0), grip, rot), color: "#7a4e2a" },
         { geometry: placed(new BoxGeometry(0.09, 0.34, 0.5).translate(0, -1.08, 0.2), grip, rot), color: "#a7b0ba" },
         { geometry: placed(new BoxGeometry(0.05, 0.46, 0.12).translate(0, -1.08, 0.47), grip, rot), color: "#c9d0d8" },
+      ],
+    },
+    {
+      // Çekiç: kısa sap, ağır demir baş (sapın ucunda, öne bakar).
+      name: "cekic",
+      bone: "handR",
+      pieces: [
+        { geometry: placed(new CylinderGeometry(0.06, 0.07, 1.1, 6).translate(0, -0.38, 0), grip, rot), color: "#7a4e2a" },
+        { geometry: placed(new BoxGeometry(0.26, 0.26, 0.62).translate(0, -0.9, 0.08), grip, rot), color: "#6d737b" },
       ],
     },
     {
@@ -201,8 +230,8 @@ export interface TierGeometry {
  */
 export function tierGeometries(model: YoldasModel, tier: FollowerTier, isGlow: (id: string) => boolean): TierGeometry[] {
   const handR = new Vector3().setFromMatrixPosition(model.boneRest[model.boneIndex.get("handR") ?? 0] ?? new Matrix4());
-  // Okyeli: yay okçuluk kliplerinin dışında sırtta (elde gizlenen yayın göğse bağlı kopyası; bowDraw.ts).
-  const backBow = model.body === "okyeli" ? backBowTransform(model, tier) : null;
+  // Okçular: yay okçuluk kliplerinin dışında sırtta (elde gizlenen yayın göğse bağlı kopyası; bowDraw.ts).
+  const backBow = BODY_SPECS[model.body].archer ? backBowTransform(model, tier) : null;
   const chest = model.boneIndex.get("chest");
   const out: TierGeometry[] = [];
   for (const glow of [false, true]) {
@@ -248,7 +277,8 @@ function backBowTransform(model: YoldasModel, tier: FollowerTier): Matrix4 | nul
     for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(toModel));
   }
   if (box.isEmpty()) return null;
-  return model.modelToGeometry.clone().multiply(backBowMatrix(box.getCenter(new Vector3()))).multiply(toModel);
+  const at = BODY_SPECS[model.body].backBow;
+  return model.modelToGeometry.clone().multiply(backBowMatrix(box.getCenter(new Vector3()), at ? new Vector3(...at) : undefined)).multiply(toModel);
 }
 
 function mergePieces(pieces: { geometry: BufferGeometry; slot: number; flag: number; color: Color | null; bone: number }[]): BufferGeometry {

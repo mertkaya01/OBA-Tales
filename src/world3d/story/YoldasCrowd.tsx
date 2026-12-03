@@ -6,6 +6,8 @@
  *     kendi sınıf ve kademelerinin çiziminin başına yazılır (kalanlar hiç çizilmez).
  *   · Klip değişince eski klip 0,25 sn içinde söner (ekran kartında iki karenin karışımı).
  *   · Seçilen yoldaş işini bırakıp kameraya döner, el sallar.
+ *   · Yetenekli konuk yoldaş (utkumataraci) çekmecedeki "Göster" ile işini bırakır, yakında önü açık bir yere koşar,
+ *     yeteneğini oynar (combat.ts; efektleri SkillFx), sonra işine döner. Ellerinin yeri efektler için yazılır.
  *   · Avcı yoldaş vurduğu geyiği omzunda taşır (geyiğin donmuş kopyası, kahramandaki gibi).
  *   · Ad plakası, seçim halkası ve kamera izleme için canlı yer `placement.track`'e yazılır; tıklama görünmez
  *     kapsüllerle yakalanır.
@@ -39,7 +41,9 @@ import type { HeroWorld } from "./AnimatedHero";
 import { frozenCatch } from "./animalModel";
 import { ANIMALS } from "./animals";
 import { BOW_IN_HAND, BowFx, bowPhase, FINGER_REACH, GRIP_REACH, isBowString, stringEnds, type BowPoints } from "./bowDraw";
-import { clipFrames, yoldasBody, type BoneTexture, type YoldasBody, type YoldasModel } from "./yoldasModel";
+import type { PerformanceFrame } from "./combat";
+import { guestPerformance, type GuestPhase, type GuestStage, type StagePose } from "./performStage";
+import { BODY_SPECS, clipFrames, yoldasBody, type BoneTexture, type YoldasBody, type YoldasModel } from "./yoldasModel";
 import { PROP_BIT, tierGeometries, yoldasDepthMaterial, yoldasMaterial, yoldasPalette, type YoldasUniforms } from "./yoldasRig";
 import { buildQueued, YOLDAS_ONE_SHOT, yoldasPoseAt, yoldasTimeline, type YoldasClip, type YoldasPlan, type YoldasPose } from "./yoldasLife";
 
@@ -52,6 +56,8 @@ const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 /** Omuzda geyik: eşya maskesinin biti (yoldasLife.ts → MASK.geyik). */
 const DEER_BIT = 1 << 10;
 const CARRIERS = 4;
+/** Omuzdaki geyiğin yeri (takipçi gövdesi). */
+const DEER_SLOT = new Vector3(0, 3.31, -0.23);
 const FADE = 0.25;
 const WAVE_SECONDS = 4;
 /** Kare başına en fazla bu kadar yeni çizelge kurulur (görünenler önce). */
@@ -61,8 +67,10 @@ const KIRIS_BIT = 1 << PROP_BIT.kirisCekili;
 const BACK_MASK = (1 << PROP_BIT.silahYok) | KIRIS_BIT;
 /** Aynı anda elinde ok tutan en fazla bu kadar okçu çizilir. */
 const ARROWS = 64;
+/** Bir kez oynayıp son karesinde kalan klipler: gündelik olanlar ve gösterinin dövüş klipleri. */
+const ONE_SHOT: ReadonlySet<string> = new Set<string>([...YOLDAS_ONE_SHOT, "kacis", "yetenek", "koruma"]);
 
-/** Okyeli kademesinin yay noktaları (geometri uzayında) ve el kemikleri. */
+/** Okçu kademesinin yay noktaları (geometri uzayında) ve el kemikleri. */
 type BowRig = BowPoints & { handL: number; handR: number };
 
 interface Group {
@@ -100,6 +108,20 @@ function bowRig(model: YoldasModel, tier: FollowerTier): BowRig | null {
   return { ...ends, grip, nock: fingers.point, finger: fingers.dir, handL, handR };
 }
 
+/** Ellerin kemikleri ve dinlenme duruşundaki yerleri (geometri uzayı): gösteride efektler ellerden çıkar. */
+interface HandRig {
+  L: { bone: number; rest: Vector3 };
+  R: { bone: number; rest: Vector3 };
+}
+
+function handRig(model: YoldasModel): HandRig | null {
+  const l = model.boneIndex.get("handL");
+  const r = model.boneIndex.get("handR");
+  if (l === undefined || r === undefined) return null;
+  const rest = (bone: number) => new Vector3().setFromMatrixPosition(model.boneRest[bone]).applyMatrix4(model.modelToGeometry);
+  return { L: { bone: l, rest: rest(l) }, R: { bone: r, rest: rest(r) } };
+}
+
 /** Kemiğin o anki matrisi, ham kemik verisinden (gölgelendiricideki iki klip karesi ve geçiş karışımıyla aynı). */
 const ROWS = new Float32Array(12);
 function boneMatrix(bones: BoneTexture, a: { f0: number; f1: number; frac: number }, b: { f0: number; f1: number; frac: number } | null, fade: number, bone: number, out: Matrix4): Matrix4 {
@@ -126,10 +148,11 @@ interface Member {
   group: Group;
   row: number;
   placement: CharacterPlacement;
+  hands: HandRig | null;
   // Klip geçişi.
-  clip: YoldasClip | null;
+  clip: string | null;
   clipTime: number;
-  prev: YoldasClip | null;
+  prev: string | null;
   prevTime: number;
   switchedAt: number;
   pose: YoldasPose | undefined;
@@ -174,7 +197,7 @@ function build(characters: readonly Character[], models: ReadonlyMap<YoldasBody,
 
     const byTier = new Map<FollowerTier, Character[]>();
     for (const c of list) {
-      const tier: FollowerTier = body === "buyucu" ? "efsanevi" : (kitChoice(c, resolveLook(c)).model ?? "efsanevi");
+      const tier: FollowerTier = BODY_SPECS[body].singleTier ? "efsanevi" : (kitChoice(c, resolveLook(c)).model ?? "efsanevi");
       byTier.set(tier, [...(byTier.get(tier) ?? []), c]);
     }
     for (const [tier, tierList] of byTier) {
@@ -182,7 +205,7 @@ function build(characters: readonly Character[], models: ReadonlyMap<YoldasBody,
       const animA = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
       const animB = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
       const meta = new InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(DynamicDrawUsage);
-      const group: Group = { key: `${body}:${tier}`, meshes: [], animA, animB, meta, count: 0, bow: body === "okyeli" ? bowRig(model, tier) : null };
+      const group: Group = { key: `${body}:${tier}`, meshes: [], animA, animB, meta, count: 0, bow: BODY_SPECS[body].archer ? bowRig(model, tier) : null };
       for (const { geometry, glow: isGlow } of tierGeometries(model, tier, (id) => PART_BY_ID.get(id)?.glow ?? false)) {
         geometry.setAttribute("aAnimA", animA);
         geometry.setAttribute("aAnimB", animB);
@@ -208,6 +231,7 @@ function build(characters: readonly Character[], models: ReadonlyMap<YoldasBody,
           group,
           row: list.indexOf(c),
           placement: placements.get(c.id)!,
+          hands: handRig(model),
           clip: null,
           clipTime: 0,
           prev: null,
@@ -262,7 +286,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
     const list = Array.from({ length: CARRIERS }, () => {
       const group = new ThreeGroup();
       const slot = new ThreeGroup();
-      slot.position.set(0, 3.31, -0.23);
+      slot.position.copy(DEER_SLOT);
       group.add(slot);
       group.visible = false;
       return { group, slot, ready: false, dispose: () => {} };
@@ -289,6 +313,8 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       p0: new Vector3(),
       p1: new Vector3(),
       p2: new Vector3(),
+      act: { clip: "hazir", clipTime: 0, turn: 0, ahead: 0, catchUp: 0 } as PerformanceFrame,
+      body: { x: 0, z: 0, yaw: 0, clip: "bosta", clipTime: 0, lift: 0, hidden: false } as StagePose,
     }),
     [],
   );
@@ -312,6 +338,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
     const t = uniforms.uTime.value;
     const seconds = story.seconds;
     const { frustum, matrix, sphere, position, quaternion, scale, up, frames, prevFrames, wave, handL, handR, p0, p1, p2 } = scratch;
+    const toCamera = (px: number, pz: number) => Math.atan2(camera.position.x - px, camera.position.z - pz);
     let carrier = 0;
     fx.begin();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -345,24 +372,53 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
           mask: 0,
           moving: false,
           activity: "ates" as const,
+          lift: 0,
+          hidden: false,
         });
       }
-      let clip = pose.clip;
-      let clipTime = pose.clipTime;
-      let yaw = pose.yaw;
+      // Yetenek gösterisi (çekmecedeki "Göster"): yeri ve yönü başlarken bir kez seçilir, oraya koşar, oynar, işine döner.
+      const body = scratch.body;
+      const perf = story.performances.get(m.id);
+      let phase: GuestPhase | null = null;
+      if (perf) {
+        const stage: GuestStage = {
+          grid: sites.grid,
+          // İki ocağın da dibi kapalı (Konuk obası ve yoldaş kampı): efekt ateşe düşmesin.
+          fires: sites.yoldas ? [sites.center, sites.yoldas.fire] : [sites.center],
+          front: pose.hidden ? (plan?.members.get(m.id)?.yurtFront ?? null) : null,
+          groundY: (px, pz) => groundY(terrain, { x: px, y: pz }),
+          toCamera,
+          scale: placement.scale,
+        };
+        phase = guestPerformance(perf, t, pose, stage, body, scratch.act);
+        if (phase === "bitti") story.performances.delete(m.id);
+      } else {
+        body.x = pose.x;
+        body.z = pose.z;
+        body.yaw = pose.yaw;
+        body.clip = pose.clip;
+        body.clipTime = pose.clipTime;
+        body.lift = pose.lift;
+        body.hidden = pose.hidden;
+      }
+      const { x, z, lift, hidden } = body;
+      let { clip, clipTime, yaw } = body;
+      const acting = phase === "gosteri" || phase === "donus";
+      const performing = acting || phase === "kosu";
       // Seçilince: kameraya dönüp el sallar (yürüyorsa durur).
-      if (wave.id === m.id && t - wave.at < WAVE_SECONDS) {
+      if (!performing && wave.id === m.id && t - wave.at < WAVE_SECONDS) {
         clip = "selam";
         clipTime = t - wave.at;
         const dir = position.set(0, 0, -1).applyQuaternion(camera.quaternion);
         yaw = Math.atan2(-dir.x, -dir.z);
       }
-      const y = groundY(terrain, { x: pose.x, y: pose.z });
-      track.x = pose.x;
+      // Kulenin tepesinde yerden yukarıda; çadırında uyurken görünmez.
+      const y = groundY(terrain, { x, y: z }) + lift;
+      track.x = x;
       track.y = y;
-      track.z = pose.z;
-      track.hidden = false;
-      if (!inView) continue;
+      track.z = z;
+      track.hidden = hidden;
+      if (!inView || hidden) continue;
 
       if (clip !== m.clip) {
         m.prev = m.clip;
@@ -374,27 +430,41 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       const bones = m.model.bones;
       const info = bones.clips.get(clip) ?? bones.clips.get("bosta");
       if (!info) continue;
-      clipFrames(info, clipTime, !YOLDAS_ONE_SHOT.has(clip), frames);
+      clipFrames(info, clipTime, !ONE_SHOT.has(clip), frames);
       const fade = m.prev ? 1 - smooth((t - m.switchedAt) / FADE) : 0;
       const prevInfo = m.prev && fade > 0 ? bones.clips.get(m.prev) : undefined;
-      if (prevInfo && m.prev) clipFrames(prevInfo, m.prevTime, !YOLDAS_ONE_SHOT.has(m.prev), prevFrames);
+      if (prevInfo && m.prev) clipFrames(prevInfo, m.prevTime, !ONE_SHOT.has(m.prev), prevFrames);
 
       const g = m.group;
       const k = g.count++;
-      position.set(pose.x, y, pose.z);
+      position.set(x, y, z);
       quaternion.setFromAxisAngle(up, yaw);
       scale.setScalar(placement.scale);
       matrix.compose(position, quaternion, scale);
       for (const mesh of g.meshes) mesh.setMatrixAt(k, matrix);
       g.animA.setXYZW(k, frames.f0, frames.f1, frames.frac, prevInfo ? fade : 0);
       g.animB.setXYZW(k, prevInfo ? prevFrames.f0 : 0, prevInfo ? prevFrames.f1 : 0, prevInfo ? prevFrames.frac : 0, 0);
-      // Okyeli: yay okçuluk kliplerinin dışında sırtta; nişanda elde ok, kiriş çekilince V çizerek gerilir.
-      let mask = pose.mask;
+      // Gösteride ellerin dünyadaki yeri: ok, mühür ve ışık buradan çıkar.
+      if (perf && acting && m.hands) {
+        for (const side of ["L", "R"] as const) {
+          const hand = m.hands[side];
+          boneMatrix(bones, frames, prevInfo ? prevFrames : null, fade, hand.bone, handL).premultiply(matrix);
+          const w = p0.copy(hand.rest).applyMatrix4(handL);
+          const out = perf.hands[side];
+          out.x = w.x;
+          out.y = w.y;
+          out.z = w.z;
+        }
+      }
+      // Okçular: yay okçuluk kliplerinin dışında sırtta; nişanda elde ok, kiriş çekilince V çizerek gerilir.
+      // Gösteride elinde iş eşyası yok (okçunun yayı elinde).
+      const work = performing ? 0 : pose.mask;
+      let mask = work;
       const bow = g.bow;
       if (bow) {
         if (!BOW_IN_HAND.has(clip)) mask |= BACK_MASK;
         else {
-          const phase = bowPhase(clip, clipTime, YOLDAS_ONE_SHOT.has(clip) ? null : info.length);
+          const phase = bowPhase(clip, clipTime, ONE_SHOT.has(clip) ? null : info.length);
           if (phase.drawn) mask |= KIRIS_BIT;
           if (phase.arrow) {
             const s = placement.scale;
@@ -413,7 +483,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
         if (mask & 1) mask |= KIRIS_BIT;
       }
       g.meta.setXY(k, m.row, mask);
-      if ((pose.mask & DEER_BIT) !== 0 && carrier < carriers.length) {
+      if ((work & DEER_BIT) !== 0 && carrier < carriers.length) {
         const c = carriers[carrier++];
         if (!c.ready) {
           const model = world.animalModels().get("geyik");
@@ -429,7 +499,10 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
           }
         }
         c.group.visible = c.ready;
-        c.group.position.set(pose.x, y, pose.z);
+        // Omuzdaki geyik gövdenin ölçüsüne göre (kişiye özel gövdelerde aşağıda ve geride).
+        const shift = BODY_SPECS[m.model.body].props?.chest;
+        c.slot.position.set(0, DEER_SLOT.y + (shift?.[1] ?? 0), DEER_SLOT.z + (shift?.[2] ?? 0));
+        c.group.position.set(x, y, z);
         c.group.rotation.set(0, yaw, 0);
         c.group.scale.setScalar(placement.scale);
       }

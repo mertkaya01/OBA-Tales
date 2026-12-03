@@ -7,6 +7,7 @@ import {
   CONSTELLATION,
   fxEndOf,
   HERO_KIT,
+  isHeroActor,
   performanceFrame,
   placeAt,
   shakeAt,
@@ -24,6 +25,7 @@ const field: Field = { origin: { x: 1000, z: 500 }, yaw: Math.PI / 2 };
 /** İsabetin talim meydanındaki yeri (kahramanın gösteriye başladığı yer ve yönden). */
 function impactOnField(skillId: keyof typeof SKILLS, i: number) {
   const skill = SKILLS[skillId];
+  if (!isHeroActor(skill.hero)) throw new Error(`${skillId} kahramanın değil`);
   const stand = trainingStand(field, skill.hero, skill);
   const h = skill.impacts[i];
   const p = placeAt({ x: stand.x, y: 0, z: stand.z, yaw: stand.yaw }, h.ahead, h.left, h.up);
@@ -68,9 +70,11 @@ describe("kahraman yetenekleri", () => {
 
   it("saldırıların her isabeti talim meydanında kahramanın kendi şeridindeki bir hedefe düşer", () => {
     for (const s of all) {
+      const hero = s.hero;
+      if (!isHeroActor(hero)) continue;
       s.impacts.forEach((_, i) => {
         const p = impactOnField(s.id, i);
-        expect(nearestProp(s.hero, p), `${s.id} isabet ${i}`).toBeLessThan(HIT_RADIUS);
+        expect(nearestProp(hero, p), `${s.id} isabet ${i}`).toBeLessThan(HIT_RADIUS);
       });
     }
     // Saldırı yetenekleri bir şeye değer.
@@ -201,5 +205,38 @@ describe("gösterinin yeri", () => {
 
   it("donanım kahramanların kendi silahı", () => {
     expect(HERO_KIT).toEqual({ mhellingtr: "yay", egetunce: "kilic", bintas: "ates" });
+  });
+});
+
+describe("konuk yoldaşın yetenekleri: utkumataraci", () => {
+  const list = skillsOf("utkumataraci");
+
+  it("mhellingtr'nin okçu setinin sade kardeşi: dört yetenek, bir imza, dövüş en sonda, adları kendine", () => {
+    expect(list.map((s) => s.name)).toEqual(["Fener Oku", "Davul Kubbesi", "Altın Yağmur", "Av Dizisi"]);
+    expect(list.filter((s) => s.kind === "imza")).toHaveLength(1);
+    expect(list[list.length - 1].kind).toBe("dovus");
+    const mine = new Set(skillsOf("mhellingtr").map((s) => s.name));
+    for (const s of list) expect(mine.has(s.name), s.name).toBe(false);
+    // Aynı klipler, aynı vuruş anları (aynı okçu iskeleti).
+    expect(SKILLS["fener-oku"].steps.map((s) => s.clip)).toEqual(SKILLS["yildiz-oku"].steps.map((s) => s.clip));
+    expect(SKILLS["altin-yagmur"].steps.map((s) => s.clip)).toEqual(SKILLS["takimyildiz-atisi"].steps.map((s) => s.clip));
+  });
+
+  it("bütün renkler fener sarısı; abartısız (kubbe ve mühürler mhellingtr'ninkinden küçük)", () => {
+    for (const s of list) {
+      for (const e of s.fx) {
+        if (e.kind === "toz") continue;
+        expect("ramp" in e ? e.ramp : null, `${s.id} ${e.kind}`).toBe("fener");
+      }
+    }
+    const radius = (id: keyof typeof SKILLS) => SKILLS[id].fx.flatMap((e) => (e.kind === "kubbe" ? [e.radius] : []))[0];
+    expect(radius("davul-kubbesi")).toBeLessThan(radius("gok-kubbe"));
+    const seals = (id: keyof typeof SKILLS) => Math.max(...SKILLS[id].fx.flatMap((e) => (e.kind === "muhur" ? [e.size] : [])));
+    expect(seals("altin-yagmur")).toBeLessThan(seals("takimyildiz-atisi"));
+  });
+
+  it("geri sıçrama kısa bacağın kök kaymasıyla aynı (Blender loc_scale 0,64)", () => {
+    const mine = SKILLS["seri-atis"].dashes[0].distance;
+    expect(SKILLS["av-dizisi"].dashes[0].distance).toBeCloseTo(mine * 0.64, 5);
   });
 });

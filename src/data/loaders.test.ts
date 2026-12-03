@@ -41,7 +41,8 @@ const world: WorldState = {
   socialLinks: { instagram: null, tiktok: null, youtube: null },
   supportUrl: null,
   revealedIslands: [],
-  story: { day: 1, arrivals: [{ id: "mhellingtr", at: iso }, { id: "egetunce", at: iso }], welcome: "uclu" },
+  story: { day: 1, arrivals: [{ id: "mhellingtr", at: iso }, { id: "egetunce", at: iso }], welcome: "uclu", openings: [] },
+  growth: [],
   updatedAt: iso,
 };
 

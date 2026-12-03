@@ -351,8 +351,8 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
           ))}
         </div>
         <p className="mt-2 text-xs text-buz-400">
-          Obadaki işi: {JOB_LABEL[yoldasJob({ class: original.class, rarity: form.rarity })]}
-          {nextJob({ class: original.class, rarity: form.rarity }) && ` · bir kademe yükselince: ${JOB_LABEL[nextJob({ class: original.class, rarity: form.rarity })!]}`}
+          Obadaki işi: {JOB_LABEL[yoldasJob({ id: original.id, roleType: original.roleType, class: original.class, rarity: form.rarity })]}
+          {nextJob({ id: original.id, roleType: original.roleType, class: original.class, rarity: form.rarity }) && ` · bir kademe yükselince: ${JOB_LABEL[nextJob({ class: original.class, rarity: form.rarity })!]}`}
         </p>
       </Field>
 

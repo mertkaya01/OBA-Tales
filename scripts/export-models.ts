@@ -14,6 +14,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CAST } from "../src/content/cast";
+import { SPECIAL_MODEL_IDS } from "../src/content/specialFollowers";
 import { resolveLook } from "../src/game/sprites/composeSprite";
 import { createStarterCharacter } from "../src/lib/rules";
 import type { Character, Platform, Rarity } from "../src/types";
@@ -103,6 +104,8 @@ for (const [body, platform] of [["kalkaneri", "instagram"], ["okyeli", "tiktok"]
   exportParts(`yoldas-${body}`, owner, PARTS.filter((p) => p.id.startsWith(`${body}-`) && !FAR.test(p.id)));
 }
 exportParts("yoldas-buyucu", sample("youtube", "efsanevi", { wizard: true }, "follower"), PARTS.filter((p) => p.id.startsWith("buyucu-")));
+// Kişiye özel yoldaşlar (content/specialFollowers.ts): kendi modelleri, kendi renkleri (npm run model:ozel).
+for (const model of SPECIAL_MODEL_IDS) exportParts(`yoldas-${model}`, sample("instagram", "efsanevi", {}, "follower"), PARTS.filter((p) => p.id.startsWith(`${model}-`)));
 
 // ── Blender kiti: bütün parçalar tek dosyada (npm run blender:kit bunu .blend dosyasına çevirir) ──
 const GROUPS: Record<string, string[]> = {

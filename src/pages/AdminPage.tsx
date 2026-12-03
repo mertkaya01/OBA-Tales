@@ -63,6 +63,13 @@ interface StorySummary {
   regions: { id: string; name: string; open: boolean }[];
   islands: { id: string; name: string; open: boolean }[];
   welcome: WelcomeMode;
+  growth: {
+    followers: number;
+    stages: { id: string; name: string; threshold: number; open: boolean; at: string | null }[];
+    next: { id: string; name: string; threshold: number; missing: number } | null;
+    bridge: number;
+    pusluadaReady: boolean;
+  };
 }
 
 function Card({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
@@ -358,6 +365,38 @@ export default function AdminPage() {
                   className="w-20 rounded-lg border border-white/15 bg-gece-950/80 px-2 py-1 text-buz-50"
                 />
               </label>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm">
+              <p className="font-display text-buz-100">
+                Oba büyümesi · {status.story.growth.followers} takipçi
+                {status.story.growth.next && (
+                  <span className="ml-2 text-xs text-buz-300">
+                    sıradaki: {status.story.growth.next.name} ({status.story.growth.next.threshold}'de, {status.story.growth.next.missing} kişi kaldı)
+                  </span>
+                )}
+              </p>
+              <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                {status.story.growth.stages.map((s) => (
+                  <li key={s.id} className={s.open ? "text-zumrut-200" : "text-buz-400"}>
+                    {s.open ? "✓" : "·"} {s.threshold} · {s.name}
+                    {s.id === "kemer-onarimi" && s.open && <span className="text-xs text-buz-300"> (köprü %{Math.round(status.story.growth.bridge * 100)})</span>}
+                    {s.at && <span className="text-xs text-buz-400"> · {new Date(s.at).toLocaleDateString("tr-TR")}</span>}
+                  </li>
+                ))}
+              </ul>
+              {status.story.growth.pusluadaReady && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gunozu-400/50 bg-gunozu-400/10 p-3">
+                  <p className="text-gunozu-100">Kadim Kemer karşı kıyıya ulaştı: Pusluada açılmaya hazır. Açınca ziyaretçiler açılış sinemasını bir kez izler.</p>
+                  <button
+                    type="button"
+                    className={`${button} bg-gunozu-400 text-gece-950 hover:bg-gunozu-300`}
+                    disabled={busy}
+                    onClick={() => run(async () => (await api<{ message: string }>("/hikaye", { islem: "bolge", id: "pusluada", acik: true })).message)}
+                  >
+                    Pusluada'yı aç
+                  </button>
+                </div>
+              )}
             </div>
             <details className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm">
               <summary className="cursor-pointer font-display text-buz-100">Adaları aç / kapat ({status.story.regions.filter((r) => r.open).length + status.story.islands.filter((i) => i.open).length} açık)</summary>

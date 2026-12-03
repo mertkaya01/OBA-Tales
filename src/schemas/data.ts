@@ -8,6 +8,7 @@
  * scripts/validate-data.ts içinde src/content ile birlikte yapılır.
  */
 import { z } from 'zod';
+import { GROWTH_STAGE_IDS } from '../content/growth';
 import { ISLAND_IDS } from '../content/islands';
 import { ARRIVAL_ORDER, WELCOME_MODES, arrivalsInOrder } from '../content/story';
 import {
@@ -275,8 +276,12 @@ export const worldStateSchema = z
         day: z.number().int().min(1),
         arrivals: z.array(z.object({ id: z.enum(ARRIVAL_ORDER), at: isoDateTime })),
         welcome: z.enum(WELCOME_MODES).default('uclu'),
+        /** Panelden açılan bölgelerin açılış anı (açılış sineması bunu okur). */
+        openings: z.array(z.object({ region: regionIdSchema, at: isoDateTime })).default([]),
       })
-      .default({ day: 1, arrivals: [], welcome: 'uclu' }),
+      .default({ day: 1, arrivals: [], welcome: 'uclu', openings: [] }),
+    /** Oba büyümesi: aşamaların açılış anları (content/growth.ts). */
+    growth: z.array(z.object({ stage: z.enum(GROWTH_STAGE_IDS), at: isoDateTime })).default([]),
     updatedAt: isoDateTime,
   })
   .superRefine((world, ctx) => {
@@ -288,6 +293,12 @@ export const worldStateSchema = z
     }
     if (hasDuplicates(world.revealedRegions)) {
       ctx.addIssue({ code: 'custom', path: ['revealedRegions'], message: 'Aynı bölge iki kez yazılmış' });
+    }
+    if (hasDuplicates(world.growth.map((g) => g.stage))) {
+      ctx.addIssue({ code: 'custom', path: ['growth'], message: 'Aynı büyüme aşaması iki kez yazılmış' });
+    }
+    if (hasDuplicates(world.story.openings.map((o) => o.region))) {
+      ctx.addIssue({ code: 'custom', path: ['story', 'openings'], message: 'Aynı bölgenin açılışı iki kez yazılmış' });
     }
     if (hasDuplicates(world.namedPlaces.map((p) => p.place))) {
       ctx.addIssue({ code: 'custom', path: ['namedPlaces'], message: 'Aynı yere iki ad verilmiş' });

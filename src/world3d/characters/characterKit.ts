@@ -32,8 +32,10 @@ import { BoxGeometry, BufferGeometry, ConeGeometry, CylinderGeometry, Float32Buf
 import type { SpriteLook } from "../../game/sprites/composeSprite";
 import { hashString } from "../../lib/random";
 import type { Character, Rarity } from "../../types";
-import { alevKadini } from "./models/alevKadini";
+import { alevKadini, type ModelPart } from "./models/alevKadini";
 import { buyucuSifaci } from "./models/buyucuSifaci";
+import { utkumataraci } from "./models/utkumataraci";
+import { specialFollower } from "../../content/specialFollowers";
 import { FOLLOWER_TIERS, TAKIPCI_MODELLERI, type FollowerBody, type FollowerTier } from "./models/takipciler";
 
 export interface PartContext {
@@ -120,7 +122,7 @@ export interface KitChoice {
   strap: boolean;
   /** Büyücü-şifacı modeli (efsanevi Ocakcan, Dede Toygar). */
   wizard: boolean;
-  /** Özel kahraman: ortak gövde yerine kendi parçaları (egetunce, mhellingtr, BinTaş). */
+  /** Kendi modelini giyen kahraman ya da kişiye özel yoldaş: ortak gövde yerine kendi parçaları (BinTaş, utkumataraci). */
   hero: HeroId | null;
   /** Takipçi modeli kademesi (sınıfın savaşçı / okçu / büyücü modeli); kadroda ve büyücü-şifacıda null. */
   model: FollowerTier | null;
@@ -183,6 +185,11 @@ export function kitChoice(c: Character, look: SpriteLook): KitChoice {
   };
   const override = c.roleType !== "follower" ? CAST_KIT[c.id] : undefined;
   if (override) Object.assign(choice, override);
+  // Kişiye özel yoldaş (content/specialFollowers.ts): kendi modelini giyer, rastgele seçimler ona işlemez.
+  const special = specialFollower(c);
+  if (special) {
+    Object.assign(choice, { hero: special.model, model: null, wizard: false, hat: null, beard: null, bangs: false, braids: false, weapon: null, kopuz: false, pouch: false, nazar: false, strap: false });
+  }
   if (cls === "okyeli") choice.hat = null; // Okyeli her zaman tüylü başlığını takar.
   if (choice.hat) choice.bangs = false;
   choice.plume ||= choice.hat === "tolga" && isRich(c.rarity);
@@ -403,7 +410,7 @@ const BASE_PARTS: readonly PartSpec[] = [
 // ── Büyücü-şifacı (modeller/kaynak/buyucu-sifaci.obj) ─────────────
 
 function modelGeometry(part: { readonly p: readonly number[]; readonly i: readonly number[] } | undefined, id: string): BufferGeometry {
-  if (!part) throw new Error(`Büyücü-şifacı modelinde "${id}" parçası yok`);
+  if (!part) throw new Error(`Modelde "${id}" parçası yok`);
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(part.p as number[], 3));
   geometry.setIndex(part.i as number[]);
@@ -483,8 +490,8 @@ const WIZARD_PARTS: readonly PartSpec[] = [
 // Ortak gövde yerine kendi parçalarını giyerler; renkler composeSprite'taki sabit kadro renklerinden gelir
 // (2D portreyle aynı). Parça kimlikleri kahramanın adıyla başlar: "egetunce-kilic", "mhellingtr-yay" …
 
-/** Kendi modelini giyen kahramanlar (BinTaş: kullanıcının alev kadını). Öteki kahramanlar insansı gövdededir. */
-export type HeroId = "bintas";
+/** Kendi modelini giyenler: BinTaş (kullanıcının alev kadını) ve kişiye özel yoldaşlar. Öteki kahramanlar insansı gövdededir. */
+export type HeroId = "bintas" | "utkumataraci";
 
 type HeroPart = readonly [name: string, geometry: BufferGeometry, color: Paint, flags: Flags];
 const GLASS = "#15121c";
@@ -529,18 +536,50 @@ const BINTAS_FLAGS: Readonly<Record<string, Flags>> = {
   "kure-cekirdegi": { arms: true, glow: true },
   "kor-parcalari": { arms: true, glow: true, detail: true },
 };
-const BINTAS_PARTS: readonly HeroPart[] = Object.entries(alevKadini).map(([name, part]) => [
-  name,
-  modelGeometry(part, name),
-  () => part.c ?? "#ffffff",
-  BINTAS_FLAGS[name] ?? {},
-]);
+/** Kendi modelinin parçaları: renkler modeldeki gibi. */
+const ownModel = (model: Readonly<Record<string, ModelPart>>, flags: Readonly<Record<string, Flags>>): readonly HeroPart[] =>
+  Object.entries(model).map(([name, part]) => [name, modelGeometry(part, name), () => part.c ?? "#ffffff", flags[name] ?? {}]);
+const BINTAS_PARTS = ownModel(alevKadini, BINTAS_FLAGS);
+
+// utkumataraci: kullanıcının Blender'da karakter kitinin parçalarıyla kurduğu kişiye özel yoldaş (modeller/kaynak/ozel,
+// npm run model:ozel). Kutu gövdesi ortak kitle aynı ölçüde (kollar ve bacaklar onun eklemleriyle döner). Fener kemerinde
+// asılı ve madalyonla birlikte kendi ışığıyla parlar; yay sol elinde (oyunda yürürken sırtında, nişanda elde).
+const UTKU_FLAGS: Readonly<Record<string, Flags>> = {
+  bacaklar: { legs: true },
+  cizmeler: { legs: true },
+  govde: { core: true, shadow: true },
+  kafa: { core: true, shadow: true },
+  sac: { core: true },
+  kalpak: { core: true, shadow: true },
+  "kalpak-tepesi": { core: true },
+  atki: { core: true },
+  "uzun-pelerin": { core: true, shadow: true },
+  davul: { shadow: true },
+  kollar: { arms: true, shadow: true },
+  eller: { arms: true, detail: true },
+  yay: { arms: true, shadow: true },
+  "yay-kabzasi": { arms: true, detail: true },
+  "yay-uclari": { arms: true, detail: true },
+  "yay-kirisi": { arms: true, detail: true },
+  fener: { glow: true },
+  madalyon: { glow: true, detail: true },
+  gozler: { detail: true },
+  kaslar: { detail: true },
+  burun: { detail: true },
+  kulaklar: { detail: true },
+  toka: { detail: true },
+  nakis: { detail: true },
+  kese: { detail: true },
+  "davul-tokmaklari": { detail: true },
+};
+const UTKU_PARTS = ownModel(utkumataraci, UTKU_FLAGS);
 /** Alev saçının üstünde kalsın diye kendi akın işareti olan kahramanlar. */
 const OWN_RAID_MARKER: ReadonlySet<HeroId> = new Set(["bintas"]);
 const BINTAS_RAID_MARKER = place(new OctahedronGeometry(0.3, 0), { at: [0, 5.6, 0] });
 
 const HERO_KITS: Readonly<Record<HeroId, readonly HeroPart[]>> = {
   bintas: BINTAS_PARTS,
+  utkumataraci: UTKU_PARTS,
 };
 
 const HERO_PARTS: readonly PartSpec[] = [

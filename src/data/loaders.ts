@@ -10,6 +10,7 @@ import { createVisibility, type LandVisibility } from "../game/visibility";
 import { EPISODES } from "../content/episodes";
 import { DATA_SCHEMAS, formatDataError, type DataFileName } from "../schemas/data";
 import { withDevFollowers } from "./devFollowers";
+import { REGION_IDS } from "../types";
 import type {
   Character,
   Episode,
@@ -153,6 +154,21 @@ export interface LoadGameDataOptions {
 }
 
 /**
+ * Geliştirmede ?acilis=pusluada: bölge az önce açılmış sayılır (açılış sinemasını world.json'a dokunmadan denemek
+ * için). Yayında yok sayılır.
+ */
+function withDevOpening(world: WorldState): WorldState {
+  if (!import.meta.env.DEV || typeof window === "undefined") return world;
+  const region = new URLSearchParams(window.location.search).get("acilis") as RegionId | null;
+  if (!region || !(REGION_IDS as readonly string[]).includes(region) || world.revealedRegions.includes(region)) return world;
+  return {
+    ...world,
+    revealedRegions: [...world.revealedRegions, region],
+    story: { ...world.story, openings: [...(world.story.openings ?? []), { region, at: new Date().toISOString() }] },
+  };
+}
+
+/**
  * Üç dosyayı paralel yükler ve birleştirir. Aynı istek tekrar gelirse aynı sonucu paylaşır;
  * hata olursa önbellekten silinir, böylece "Tekrar dene" yeniden yükler.
  */
@@ -162,7 +178,7 @@ export function loadGameData({ rosterUrl, devFollowers = 0 }: LoadGameDataOption
   if (hit) return hit;
 
   const promise = Promise.all([loadDataFile("roster", rosterUrl), loadDataFile("season"), loadDataFile("world")]).then(
-    ([roster, season, world]) => buildGameData(withDevFollowers(roster, devFollowers), season, world),
+    ([roster, season, world]) => buildGameData(withDevFollowers(roster, devFollowers), season, withDevOpening(world)),
   );
   cache.set(key, promise);
   promise.catch(() => cache.delete(key));

@@ -14,6 +14,10 @@
  *     kampın kenarında nöbette kalır).
  *   Okçular (bütün Okyeliler) 15:30–16:50 av vaktinde birlikte avlanır (aşağıda "Av vakti").
  *
+ *   Konuklar (kişiye özel yoldaşlar, content/specialFollowers.ts) kampta değil Konuk obasında kalır: kahramanlara
+ *   kalmayan bir çadırda uyur, kahramanların yüz yıkadığı yerde yıkanır, yemeği ve akşamı ateş başında kahramanlarla
+ *   geçirir; gündüz işine gider. Yer kalmazsa (çadır ya da oturak) kampta yaşar.
+ *
  *   · Nitelikler işe yansır: Güç ağacı daha az vuruşta devirir, Çeviklik yürüyüşü hızlandırır, Dayanıklılık
  *     molaları kısaltır.
  *   · Herkes aynı anda aynı şeyi görür: çizelge tarihten ve kimlikten kurulur. İş yeri (istasyon) kimlikten seçilir,
@@ -26,15 +30,17 @@
 import { attributesOf } from "../../lib/attributes";
 import { createRng, hashString, seedFrom, type Rng } from "../../lib/random";
 import { yoldasJob, type YoldasJob } from "../../lib/yoldasJobs";
+import { specialFollower } from "../../content/specialFollowers";
 import type { Character, Coordinates } from "../../types";
 import { CHARACTER_SIZE } from "../characters/instanceData";
 import { RUN_CLIP_SPEED, WALK_CLIP_SPEED } from "./heroMotion";
-import { yawTo, type KutadaSites, type WorkSpot } from "./kutadaSites";
+import { yawTo, type GuestSites, type KutadaSites, type WorkSpot } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
 import { findWalk, isWalkable } from "./walkGrid";
 import { animalKey, ANIMALS, markReturn, type AnimalEvent, type AnimalKind } from "./animals";
 import { BODY_HEIGHT, huntScene, type HuntActor, type Kill, type Shot } from "./huntScenes";
-import type { YoldasCamp } from "./yoldasSites";
+import { YURT_SLEEPERS, type YoldasCamp } from "./yoldasSites";
+import type { GrowthStageId } from "../../content/growth";
 
 // ── İşler (tablo lib/yoldasJobs.ts içinde: çekmece ve yönetim paneli de kullanır) ──
 
@@ -73,6 +79,7 @@ export const YOLDAS_CLIP_LENGTH = {
   kopuz: 2.0,
   nobet: 6.0,
   tuzak: 2.4,
+  cekic: 1.1,
   saldiri1: 1.0,
   saldiri2: 1.25,
 } as const;
@@ -105,6 +112,8 @@ export const MASK = {
   sepetOt: (1 << 0) | (1 << 9),
   /** Omzunda geyik (çizimde ayrı nesne: YoldasCrowd). */
   geyik: (1 << 0) | (1 << 10),
+  /** Çekiç (demirci, köprü, yapı). */
+  cekic: (1 << 0) | (1 << 12),
 } as const;
 
 // ── Çizelge ────────────────────────────────────────────────────────
@@ -128,7 +137,10 @@ export type YoldasActivity =
   | "ot"
   | "kazan"
   | "kopuz"
-  | "sifa";
+  | "sifa"
+  | "demirci"
+  | "kopru"
+  | "yapi";
 
 export const ACTIVITY_LABEL: Readonly<Record<YoldasActivity, string>> = {
   uyku: "yatağında uyuyor",
@@ -149,6 +161,9 @@ export const ACTIVITY_LABEL: Readonly<Record<YoldasActivity, string>> = {
   kazan: "kazanı karıştırıyor",
   kopuz: "kopuz çalıyor",
   sifa: "kut ateşi töreninde",
+  demirci: "örste demir dövüyor",
+  kopru: "Kadim Kemer'i onarıyor",
+  yapi: "yeni yapıyı kuruyor",
 };
 
 interface SegmentBase {
@@ -157,6 +172,11 @@ interface SegmentBase {
   clip: YoldasClip;
   mask: number;
   activity: YoldasActivity;
+  /** Yerden yükseklik (gözcü kulesinin tepesi); yürüyüşte başından sonuna doğru değişir (merdiven). */
+  lift?: number;
+  lift1?: number;
+  /** Görünmez (çadırında uyuyor). */
+  hidden?: boolean;
 }
 interface StaySegment extends SegmentBase {
   kind: "stay";
@@ -181,6 +201,9 @@ export interface YoldasPose {
   mask: number;
   moving: boolean;
   activity: YoldasActivity;
+  /** Yerden yükseklik (dünya birimi). */
+  lift: number;
+  hidden: boolean;
 }
 
 /** Bir takipçinin hayatı için gereken her şey (kimlik, iş, yatak, tempo). */
@@ -188,8 +211,16 @@ export interface YoldasMember {
   id: string;
   name: string;
   job: YoldasJob;
-  /** Yatağı (ayak ucu, ocağa dönük). */
+  /** Nerede kalır: yoldaş kampında ya da (konuklar) Konuk obasında. */
+  home: "kamp" | "konuk";
+  /** Yatağı (ayak ucu, ocağa dönük); ikinci ocak açıkken yarısı orada. Konukta ateş başındaki oturağı. */
   bed: WorkSpot;
+  /** Yatağının ocağı (ateşe odun atarken). */
+  fire: Coordinates;
+  /** Keçe çadırlar açıksa gece uyuduğu çadır (kapısı). Konukta Konuk obasındaki çadırı. */
+  yurt: WorkSpot | null;
+  /** Konuk çadırının kapısının önü (çadıra oradan eğilip girer, sabah oraya çıkar); kamptakilerde null. */
+  yurtFront: Coordinates | null;
   /** Aynı yerde çalışanlar yan yana kaysın diye −2…2. */
   lane: number;
   /** Yürüyüş hızı çarpanı (Çeviklik) ve iş süresi çarpanı (Güç), mola çarpanı (Dayanıklılık). */
@@ -197,6 +228,16 @@ export interface YoldasMember {
   work: number;
   rest: number;
 }
+
+/** Oba büyümesinin o günkü hâli (content/growth.ts; StoryLayer kurar). */
+export interface YoldasGrowth {
+  open: ReadonlySet<GrowthStageId>;
+  /** Yapımdaki aşamalar (açıldıktan sonraki ilk saatler): kurucular çalışır. */
+  building: ReadonlySet<GrowthStageId>;
+  /** Kadim Kemer onarımı sürüyor (açık ve Pusluada henüz açılmadı). */
+  bridgeWork: boolean;
+}
+export const NO_GROWTH: YoldasGrowth = { open: new Set(), building: new Set(), bridgeWork: false };
 
 /** Ağacın devrilişi ve yarılışı (worldMarks.ts → treeStateAt ile okunur; ağaç numarası kampın korusundan). */
 export interface CampChop {
@@ -243,6 +284,41 @@ export interface YoldasPlan {
    */
   herdEvents: Map<AnimalKind, { source: string; order: number; events: AnimalEvent[] }[]>;
   kills: Kill[];
+  /** Oba büyümesi ve getirdiği işler: kim kulede, kim örste, kim köprüde, kim yapımda. */
+  growth: YoldasGrowth;
+  growthJobs: ReadonlyMap<string, GrowthJob>;
+}
+
+// ── Oba büyümesinin işleri ─────────────────────────────────────────
+
+/** Büyümenin getirdiği iş: kule nöbeti, demircilik, köprü onarımı ya da yapımdaki bir yapıda kuruculuk. */
+export type GrowthJob = { kind: "kule" } | { kind: "demirci" } | { kind: "kopru" } | { kind: "kurucu"; stage: GrowthStageId };
+
+/** Demirci, köprü işçisi ve yapı başına kurucu sayısı. */
+const SMITHS = 2;
+const BRIDGE_CREW = 4;
+const BUILDERS = 3;
+
+/**
+ * İşleri dağıtır (kimlik sırasıyla, her gün aynı): ilk destansı Kalkaneri kulede nöbet tutar, ilk iki nadir Kalkaneri
+ * örste demir döver, ilk dört sıradan Kalkaneri köprüyü onarır; yapımdaki her yapıya, işi olmayan Kalkanerilerden
+ * (yoksa kimden olursa) üç kurucu.
+ */
+export function growthJobs(members: ReadonlyMap<string, YoldasMember>, growth: YoldasGrowth): Map<string, GrowthJob> {
+  const out = new Map<string, GrowthJob>();
+  const sorted = [...members.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const take = (job: YoldasJob, count: number, value: GrowthJob) => sorted.filter((m) => m.job === job && !out.has(m.id)).slice(0, count).forEach((m) => out.set(m.id, value));
+  if (growth.open.has("kule")) take("nobet", 1, { kind: "kule" });
+  if (growth.open.has("demirci")) take("odun-kes", SMITHS, { kind: "demirci" });
+  if (growth.bridgeWork) take("odun-tasi", BRIDGE_CREW, { kind: "kopru" });
+  const kalkaneri: ReadonlySet<YoldasJob> = new Set(["odun-tasi", "odun-kes", "talim", "nobet"]);
+  for (const stage of growth.building) {
+    if (stage === "pusluada") continue;
+    const free = sorted.filter((m) => !out.has(m.id) && !isArcher(m));
+    const pick = [...free.filter((m) => kalkaneri.has(m.job)), ...free.filter((m) => !kalkaneri.has(m.job))].slice(0, BUILDERS);
+    for (const m of pick) out.set(m.id, { kind: "kurucu", stage });
+  }
+  return out;
 }
 
 // ── Av vakti ───────────────────────────────────────────────────────
@@ -373,6 +449,8 @@ class Builder {
   t = 0;
   pos: Coordinates;
   yaw: number;
+  /** Yerden yükseklik (kulenin tepesindeyken). */
+  lift = 0;
   readonly sites: KutadaSites;
   readonly pace: number;
 
@@ -383,16 +461,16 @@ class Builder {
     this.pace = pace;
   }
 
-  stay(duration: number, clip: YoldasClip, activity: YoldasActivity, mask = 0, yaw = this.yaw): this {
+  stay(duration: number, clip: YoldasClip, activity: YoldasActivity, mask = 0, yaw = this.yaw, hidden = false): this {
     if (duration <= 0.01) return this;
-    this.segments.push({ kind: "stay", t0: this.t, t1: this.t + duration, clip, mask, activity, at: this.pos, yaw });
+    this.segments.push({ kind: "stay", t0: this.t, t1: this.t + duration, clip, mask, activity, at: this.pos, yaw, ...(this.lift ? { lift: this.lift } : {}), ...(hidden ? { hidden } : {}) });
     this.t += duration;
     this.yaw = yaw;
     return this;
   }
 
-  stayUntil(time: number, clip: YoldasClip, activity: YoldasActivity, mask = 0, yaw = this.yaw): this {
-    return this.stay(time - this.t, clip, activity, mask, yaw);
+  stayUntil(time: number, clip: YoldasClip, activity: YoldasActivity, mask = 0, yaw = this.yaw, hidden = false): this {
+    return this.stay(time - this.t, clip, activity, mask, yaw, hidden);
   }
 
   walk(to: Coordinates, clip: YoldasClip, activity: YoldasActivity, mask = 0): this {
@@ -403,7 +481,7 @@ class Builder {
     if (length < 0.05) return this;
     const stride = (CLIP_GROUND[clip] ?? WALK_CLIP_SPEED) * CHARACTER_SIZE;
     const speed = stride * PACE * this.pace;
-    this.segments.push({ kind: "walk", t0: this.t, t1: this.t + length / speed, clip, mask, activity, path, cum, speed, stride });
+    this.segments.push({ kind: "walk", t0: this.t, t1: this.t + length / speed, clip, mask, activity, path, cum, speed, stride, ...(this.lift ? { lift: this.lift } : {}) });
     this.t += length / speed;
     this.pos = to;
     this.yaw = yawTo(path[path.length - 2], to);
@@ -426,6 +504,20 @@ class Builder {
     return this;
   }
 
+  /** Merdivenden çıkar ya da iner: düz bir çizgide, verilen sürede, yüksekliği lift1'e varır. */
+  climb(to: Coordinates, lift1: number, duration: number, clip: YoldasClip, activity: YoldasActivity): this {
+    const length = Math.hypot(to.x - this.pos.x, to.y - this.pos.y);
+    const path = [this.pos, to];
+    const time = Math.max(0.3, duration);
+    const stride = (CLIP_GROUND[clip] ?? WALK_CLIP_SPEED) * CHARACTER_SIZE;
+    this.segments.push({ kind: "walk", t0: this.t, t1: this.t + time, clip, mask: 0, activity, path, cum: [0, Math.max(0.05, length)], speed: Math.max(0.05, length) / time, stride, lift: this.lift, lift1 });
+    this.t += time;
+    if (length > 0.05) this.yaw = yawTo(this.pos, to);
+    this.pos = to;
+    this.lift = lift1;
+    return this;
+  }
+
   /** Başka bir kurucuda (av vakti) hazırlanmış parçaları sona ekler; çizelge oradan sürer. */
   append(segments: readonly YoldasSegment[]): this {
     const last = segments[segments.length - 1];
@@ -434,6 +526,7 @@ class Builder {
     const pose = poseInSegment(last, last.t1);
     this.pos = { x: pose.x, y: pose.z };
     this.yaw = pose.yaw;
+    this.lift = pose.lift;
     this.t = last.t1;
     return this;
   }
@@ -452,8 +545,9 @@ class Builder {
       const pose = poseInSegment(last, last.t1);
       this.pos = { x: pose.x, y: pose.z };
       this.yaw = pose.yaw;
+      this.lift = pose.lift;
       this.t = last.t1;
-      if (this.t < time) this.stay(time - this.t, last.kind === "stay" ? last.clip : "bosta", last.activity, last.mask, this.yaw);
+      if (this.t < time) this.stay(time - this.t, last.kind === "stay" ? last.clip : "bosta", last.activity, last.mask, this.yaw, last.hidden);
     }
     this.t = time;
     return this;
@@ -476,10 +570,12 @@ function pointAlong(seg: WalkSegment, d: number): Coordinates {
 }
 
 function poseInSegment(seg: YoldasSegment, time: number, out?: YoldasPose): YoldasPose {
-  const pose = out ?? { x: 0, z: 0, yaw: 0, clip: "bosta" as YoldasClip, clipTime: 0, mask: 0, moving: false, activity: "yol" as YoldasActivity };
+  const pose = out ?? { x: 0, z: 0, yaw: 0, clip: "bosta" as YoldasClip, clipTime: 0, mask: 0, moving: false, activity: "yol" as YoldasActivity, lift: 0, hidden: false };
   pose.clip = seg.clip;
   pose.mask = seg.mask;
   pose.activity = seg.activity;
+  pose.hidden = seg.hidden ?? false;
+  pose.lift = seg.lift ?? 0;
   if (seg.kind === "walk") {
     const total = seg.cum[seg.cum.length - 1];
     const d = Math.min(total, Math.max(0, (time - seg.t0) * seg.speed));
@@ -491,6 +587,7 @@ function poseInSegment(seg: YoldasSegment, time: number, out?: YoldasPose): Yold
     pose.yaw = yawTo(behind, ahead);
     pose.clipTime = d / seg.stride;
     pose.moving = true;
+    if (seg.lift1 !== undefined) pose.lift = (seg.lift ?? 0) + (seg.lift1 - (seg.lift ?? 0)) * (total > 0 ? d / total : 1);
   } else {
     pose.x = seg.at.x;
     pose.z = seg.at.y;
@@ -522,29 +619,92 @@ export function yoldasPoseAt(timeline: readonly YoldasSegment[], seconds: number
 /**
  * Takipçileri yoldaşa çevirir: işi, yatağı, şeridi ve temposu. Yataklar içten dışa dolar (kalabalık azken herkes
  * ateşe yakın); yatak kimlikten seçilir, doluysa sıradakine geçilir.
+ * Oba büyüdükçe: ikinci ocak açıksa yoldaşların yarısı (kimlikten) onun halkasında yatar; keçe çadırlar açıksa her
+ * ocağın yoldaşları altışar altışar kendi ocağının çevresindeki çadırlara yerleşir (gece çadırında uyur).
  */
-export function yoldasMembers(camp: YoldasCamp, characters: readonly Character[]): Map<string, YoldasMember> {
+export function yoldasMembers(camp: YoldasCamp, characters: readonly Character[], growth: YoldasGrowth = NO_GROWTH, guests: GuestSites | null = null): Map<string, YoldasMember> {
   const out = new Map<string, YoldasMember>();
-  const used = new Set<number>();
-  const pool = Math.min(camp.beds.length, Math.max(18, Math.ceil(characters.length * 1.25)));
-  const ordered = [...characters].sort((a, b) => (hashString(a.id) >>> 0) - (hashString(b.id) >>> 0) || a.id.localeCompare(b.id));
+  const sorted = [...characters].sort((a, b) => (hashString(a.id) >>> 0) - (hashString(b.id) >>> 0) || a.id.localeCompare(b.id));
+  // Konuklar: çadır başına bir (yetmezse iki); oturak ya da çadır kalmayan kampa.
+  const guestList = guests ? sorted.filter((c) => specialFollower(c)) : [];
+  const perYurt = guests && guestList.length > guests.yurts.length ? 2 : 1;
+  const lodged = guests ? guestList.slice(0, Math.min(guests.seats.length, guests.yurts.length * perYurt)) : [];
+  const lodgedIds = new Set(lodged.map((c) => c.id));
+  const ordered = sorted.filter((c) => !lodgedIds.has(c.id));
+  const second = growth.open.has("ikinci-ocak") && camp.growth.camp2.beds.length > 0;
+  const inSecond = new Set(second ? ordered.filter((c) => (hashString(`ocak:${c.id}`) >>> 0) % 2 === 1).slice(0, camp.growth.camp2.beds.length).map((c) => c.id) : []);
+  const place = (list: readonly Character[], beds: readonly WorkSpot[]) => {
+    const used = new Set<number>();
+    const pool = Math.min(beds.length, Math.max(Math.min(18, beds.length), Math.ceil(list.length * 1.25)));
+    return new Map(
+      list.map((c) => {
+        let bed = (hashString(`yatak:${c.id}`) >>> 0) % Math.max(1, pool);
+        for (let k = 0; k < beds.length && used.has(bed); k++) bed = (bed + 1) % beds.length;
+        used.add(bed);
+        return [c.id, bed] as const;
+      }),
+    );
+  };
+  const firstList = ordered.filter((c) => !inSecond.has(c.id));
+  const secondList = ordered.filter((c) => inSecond.has(c.id));
+  const firstBeds = place(firstList, camp.beds);
+  const secondBeds = place(secondList, camp.growth.camp2.beds);
+  // Çadırlar: ocağın yoldaşları yatak sırasıyla altışar altışar, ocağın çevresindeki çadırlara (yakından uzağa).
+  const yurtOf = new Map<string, WorkSpot>();
+  if (growth.open.has("cadirlar")) {
+    for (const [list, beds, campNo] of [
+      [firstList, firstBeds, 1],
+      [secondList, secondBeds, 2],
+    ] as const) {
+      const yurts = camp.growth.yurts.filter((y) => y.camp === campNo);
+      [...list].sort((a, b) => beds.get(a.id)! - beds.get(b.id)!).forEach((c, i) => {
+        const yurt = yurts[Math.floor(i / YURT_SLEEPERS)];
+        if (yurt) yurtOf.set(c.id, yurt.door);
+      });
+    }
+  }
   for (const c of ordered) {
-    let bed = (hashString(`yatak:${c.id}`) >>> 0) % Math.max(1, pool);
-    for (let k = 0; k < camp.beds.length && used.has(bed); k++) bed = (bed + 1) % camp.beds.length;
-    used.add(bed);
-    const a = attributesOf(c).values;
+    const two = inSecond.has(c.id);
+    const beds = two ? camp.growth.camp2.beds : camp.beds;
+    const bed = beds[(two ? secondBeds : firstBeds).get(c.id) ?? 0] ?? camp.beds[0];
     out.set(c.id, {
       id: c.id,
       name: c.displayName,
       job: yoldasJob(c),
-      bed: camp.beds[bed] ?? camp.beds[0],
-      lane: Math.floor(unit(`serit:${c.id}`) * 5) - 2,
-      pace: 0.9 + (Math.min(99, a.ceviklik) / 99) * 0.22,
-      work: 1.25 - (Math.min(99, a.guc) / 99) * 0.45,
-      rest: 1.3 - (Math.min(99, a.dayaniklilik) / 99) * 0.6,
+      home: "kamp",
+      bed,
+      fire: two ? camp.growth.camp2.fire : camp.fire,
+      yurt: yurtOf.get(c.id) ?? null,
+      yurtFront: null,
+      ...tempo(c),
     });
   }
+  lodged.forEach((c, i) => {
+    const yurt = guests!.yurts[Math.floor(i / perYurt)];
+    out.set(c.id, {
+      id: c.id,
+      name: c.displayName,
+      job: yoldasJob(c),
+      home: "konuk",
+      bed: guests!.seats[i],
+      fire: guests!.seats[i].target,
+      yurt: yurt.door,
+      yurtFront: yurt.front,
+      ...tempo(c),
+    });
+  });
   return out;
+}
+
+/** Şerit ve nitelik çarpanları (Çeviklik yürüyüş, Güç iş, Dayanıklılık mola). */
+function tempo(c: Character): Pick<YoldasMember, "lane" | "pace" | "work" | "rest"> {
+  const a = attributesOf(c).values;
+  return {
+    lane: Math.floor(unit(`serit:${c.id}`) * 5) - 2,
+    pace: 0.9 + (Math.min(99, a.ceviklik) / 99) * 0.22,
+    work: 1.25 - (Math.min(99, a.guc) / 99) * 0.45,
+    rest: 1.3 - (Math.min(99, a.dayaniklilik) / 99) * 0.6,
+  };
 }
 
 /** Çizelgeleri kurulma sırası: önce ağaç kesenler (taşıyanlar onların yardığı odunlara gider). */
@@ -572,6 +732,7 @@ export function createYoldasPlan(
   day: number,
   avoid: { kind: AnimalKind; index: number } | null = null,
   heroHerd: readonly AnimalEvent[] = [],
+  growth: YoldasGrowth = NO_GROWTH,
 ): YoldasPlan {
   const queue = [...members.values()].sort((a, b) => BUILD_ORDER[a.job] - BUILD_ORDER[b.job] || a.id.localeCompare(b.id)).map((m) => m.id);
   const { parties, ring } = huntParties(members, day, avoid);
@@ -591,6 +752,8 @@ export function createYoldasPlan(
     huntEvents: new Map(),
     herdEvents: new Map(),
     kills: [],
+    growth,
+    growthJobs: growthJobs(members, growth),
   };
 }
 
@@ -633,10 +796,16 @@ function buildOne(plan: YoldasPlan, sites: KutadaSites, m: YoldasMember): Yoldas
 
   // Gece yarısından uykuya: dünkü akşamın devamı (ateş başı ya da nöbet).
   evening(b, plan, sites, m, sleepAt, createRng(seedFrom("yoldas-gece", plan.day, m.id)));
-  b.walk(m.bed.at, "yuru", "yol").stayUntil(wakeAt, "uyu", "uyku", 0, m.bed.yaw);
-  // Uyanış: gerinir, derede yüz yıkar, yatağının ucunda kahvaltı.
-  b.stay(YOLDAS_CLIP_LENGTH.esne, "esne", "sabah", 0, m.bed.yaw);
-  const water = beside(camp.waters[(hashString(`yika:${m.id}`) >>> 0) % camp.waters.length], m.lane, 1.4);
+  // Keçe çadırı varsa kapısından girer, sabaha kadar içeride uyur (görünmez); yoksa yatağında. Konuk çadırına önünden
+  // eğilip girer, sabah önüne çıkar.
+  const sleep = m.yurt ?? m.bed;
+  if (m.yurtFront) b.walk(m.yurtFront, "yuru", "yol").climb(sleep.at, 0, 1.1, "sinsi", "uyku");
+  else b.walk(sleep.at, "yuru", "yol");
+  b.stayUntil(wakeAt, "uyu", "uyku", 0, sleep.yaw, m.yurt !== null);
+  if (m.yurtFront) b.climb(m.yurtFront, 0, 1.1, "sinsi", "sabah");
+  // Uyanış: gerinir (çadırının kapısında ya da yatağında), derede yüz yıkar, yatağının ucunda kahvaltı.
+  b.stay(YOLDAS_CLIP_LENGTH.esne, "esne", "sabah", 0, m.yurt ? m.yurt.yaw + Math.PI : m.bed.yaw);
+  const water = m.home === "konuk" ? beside(sites.water, m.lane, 1.4) : beside(camp.waters[(hashString(`yika:${m.id}`) >>> 0) % camp.waters.length], m.lane, 1.4);
   b.work(water, between(rng, 50, 90), "yika", "sabah").walk(m.bed.at, "yuru", "yol").stayUntil(workAt, "otur", "yemek", 0, m.bed.yaw);
   b.cutAt(workAt);
 
@@ -683,9 +852,9 @@ function evening(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMemb
       continue;
     }
     b.stay(between(rng, 60, 150), "otur", "ates", 0, m.bed.yaw).stay(between(rng, 30, 80), "sohbet", "ates", 0, m.bed.yaw);
-    // Kimi zaman ateşe odun atar.
-    if (rng.next() < 0.12 && b.t + 60 < until) {
-      const fire = beside({ at: towardPoint(camp.fire, m.bed.at, 4.4), target: camp.fire, yaw: yawTo(m.bed.at, camp.fire) }, 0);
+    // Kimi zaman ateşe odun atar (kamptakiler; Konuk obasının ateşine BinTaş bakar).
+    if (rng.next() < 0.12 && b.t + 60 < until && m.home === "kamp") {
+      const fire = beside({ at: towardPoint(m.fire, m.bed.at, 4.4), target: m.fire, yaw: yawTo(m.bed.at, m.fire) }, 0);
       b.work(camp.stackSpot, 3, "topla", "ates").walk(fire.at, "tasi", "ates", MASK.odun).stay(3, "topla", "ates", 0, fire.yaw);
       plan.feeds.push(b.t - 1.5);
       b.walk(m.bed.at, "yuru", "yol");
@@ -701,6 +870,13 @@ const towardPoint = (from: Coordinates, to: Coordinates, d: number): Coordinates
 
 /** Sabah ya da öğleden sonra işi (until'e kadar). */
 function doWork(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMember, half: "sabah" | "ogle", until: number, rng: Rng) {
+  // Oba büyümesinin işleri öğleden sonra (kule nöbeti bütün gün, guard içinde).
+  const growthJob = plan.growthJobs.get(m.id);
+  if (growthJob && half === "ogle") {
+    if (growthJob.kind === "demirci") return smith(b, plan, sites, m, until, rng);
+    if (growthJob.kind === "kopru") return bridgeWork(b, sites, m, until, rng);
+    if (growthJob.kind === "kurucu") return growthJob.stage === "kemer-onarimi" ? bridgeWork(b, sites, m, until, rng) : build(b, plan, sites, m, growthJob.stage, until, rng);
+  }
   switch (m.job) {
     case "odun-tasi":
       return carryWood(b, plan, sites, m, until, rng);
@@ -708,10 +884,10 @@ function doWork(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMembe
       return chopWood(b, plan, sites, m, until, rng);
     case "nobet":
       if (half === "ogle") {
-        guard(b, sites, m, at(16, 30) + between(rng, -300, 300), rng, "kamp");
+        guard(b, plan, sites, m, at(16, 30) + between(rng, -300, 300), rng, "kamp");
         return drill(b, sites, m, until, rng);
       }
-      return guard(b, sites, m, until, rng, "kapi");
+      return guard(b, plan, sites, m, until, rng, "kapi");
     case "talim":
       return drill(b, sites, m, until, rng);
     // Okçular: ikindi av vakti (huntDay), öncesinde ve sonrasında kendi işleri.
@@ -803,8 +979,9 @@ function chopWood(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMem
 }
 
 /** Nöbet: Kut Kapısı'nın çevresinde ya da kampın kenarında yerden yere dolaşır, her yerde bir süre bakınır. */
-function guard(b: Builder, sites: KutadaSites, m: YoldasMember, until: number, rng: Rng, where: "kapi" | "kamp") {
+function guard(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMember, until: number, rng: Rng, where: "kapi" | "kamp") {
   const camp = sites.yoldas!;
+  if (plan.growthJobs.get(m.id)?.kind === "kule") return towerWatch(b, camp, until, rng);
   const portalPosts = camp.posts.slice(0, Math.max(1, camp.posts.length - 6));
   const posts = where === "kapi" ? portalPosts : camp.posts.slice(-Math.max(1, Math.min(6, camp.posts.length)));
   let k = (hashString(`nobet:${m.id}:${where}`) >>> 0) % posts.length;
@@ -814,6 +991,97 @@ function guard(b: Builder, sites: KutadaSites, m: YoldasMember, until: number, r
   }
   b.cutAt(until);
 }
+
+// ── Oba büyümesinin işleri ─────────────────────────────────────────
+
+/** Gözcü kulesi: merdivenden çıkar, tepede ufku kollar (nöbet), arada iner, ayağını uzatır, yeniden çıkar. */
+function towerWatch(b: Builder, camp: YoldasCamp, until: number, rng: Rng) {
+  const { tower } = camp.growth;
+  while (b.t < until - 40) {
+    b.walk(tower.base.at, "yuru", "nobet").climb(tower.top.at, tower.height, 5.5, "yuru", "nobet");
+    b.stay(Math.max(5, Math.min(until - b.t - 8, between(rng, 600, 1200))), "nobet", "nobet", 0, tower.top.yaw);
+    b.climb(tower.base.at, 0, 5, "yuru", "nobet");
+    if (b.t < until - 60) b.stay(between(rng, 10, 25), "bosta", "nobet", 0, tower.base.yaw);
+  }
+  // Kalan kısa vakit kulenin dibinde nöbet (boş beklemez).
+  if (b.t < until && b.lift === 0) b.stayUntil(until, "nobet", "nobet", 0, tower.base.yaw);
+  b.cutAt(until);
+}
+
+/** Demirci: ilki örste demir döver, ikincisi körüğü basar ve ocağa odun taşır. */
+function smith(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMember, until: number, rng: Rng) {
+  const camp = sites.yoldas!;
+  const { smithy } = camp.growth;
+  const smiths = [...plan.growthJobs].filter(([, j]) => j.kind === "demirci").map(([id]) => id).sort();
+  const side = Math.atan2(smithy.anvil.y - smithy.forge.y, smithy.anvil.x - smithy.forge.x) + Math.PI / 2;
+  const at = polarPoint(smithy.forge, side, 3.4);
+  const forgeSpot: WorkSpot = { at, target: smithy.forge, yaw: yawTo(at, smithy.forge) };
+  const hammer = smiths.indexOf(m.id) <= 0;
+  let n = 0;
+  while (b.t < until) {
+    if (hammer) {
+      b.work(smithy.smith, between(rng, 25, 45) * m.work, "cekic", "demirci", MASK.cekic);
+      b.stay(between(rng, 4, 8), "topla", "demirci", 0, smithy.smith.yaw);
+    } else {
+      b.work(forgeSpot, between(rng, 20, 35) * m.work, "kazan", "demirci");
+      if (++n % 3 === 0) b.work(camp.stackSpot, 3, "topla", "demirci").walk(forgeSpot.at, "tasi", "demirci", MASK.odun).stay(3, "topla", "demirci", 0, forgeSpot.yaw);
+    }
+    if (rng.next() < 0.15) b.stay(between(rng, 8, 16) * m.rest, "bosta", "demirci", 0, b.yaw);
+  }
+  b.cutAt(until);
+}
+
+/** Kadim Kemer onarımı: köprü başındaki yığından kalas alır, döşer, çakar. */
+function bridgeWork(b: Builder, sites: KutadaSites, m: YoldasMember, until: number, rng: Rng) {
+  const { bridge } = sites.yoldas!.growth;
+  const pile = beside(bridge.pileSpot, m.lane, 1.4);
+  const head = beside(bridge.head, m.lane, 1.4);
+  while (b.t < until) {
+    b.work(pile, 3, "topla", "kopru").walk(head.at, "tasi", "kopru", MASK.odun).stay(3, "topla", "kopru", 0, head.yaw);
+    b.stay(between(rng, 10, 18) * m.work, "cekic", "kopru", MASK.cekic, head.yaw);
+    if (rng.next() < 0.2) b.stay(between(rng, 8, 14) * m.rest, "bosta", "kopru", 0, head.yaw);
+  }
+  b.cutAt(until);
+}
+
+/** Yapının çevresinde çalışma yerleri (yapıya dönük). */
+export function buildSpots(camp: YoldasCamp, stage: GrowthStageId): WorkSpot[] {
+  const { tower, smithy, camp2, yurts } = camp.growth;
+  const around = (c: Coordinates, r: number, start: number) =>
+    [0, 1, 2].map((k) => {
+      const at = polarPoint(c, start + (k - 1) * 0.9, r);
+      return { at, target: c, yaw: yawTo(at, c) };
+    });
+  const towardFire = (c: Coordinates) => Math.atan2(camp.fire.y - c.y, camp.fire.x - c.x);
+  switch (stage) {
+    case "kule":
+      return around(tower.center, 5, towardFire(tower.center));
+    case "demirci":
+      return around(smithy.forge, 4.6, towardFire(smithy.forge) + Math.PI / 2);
+    case "ikinci-ocak":
+      return around(camp2.fire, 5.2, towardFire(camp2.fire));
+    case "cadirlar":
+      return yurts.slice(0, 3).map((y) => y.door);
+    default:
+      return [];
+  }
+}
+
+/** Kurucu: istiften odun taşır, yapının yanında çakar; yapı bitene kadar (açıldıktan sonraki ilk saatler). */
+function build(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMember, stage: GrowthStageId, until: number, rng: Rng) {
+  const camp = sites.yoldas!;
+  const spots = buildSpots(camp, stage);
+  if (spots.length === 0) return carryWood(b, plan, sites, m, until, rng);
+  const spot = beside(spots[(hashString(`kurucu:${m.id}`) >>> 0) % spots.length], 0);
+  while (b.t < until) {
+    b.work(camp.stackSpot, 3, "topla", "yapi").walk(spot.at, "tasi", "yapi", MASK.odun).stay(3, "topla", "yapi", 0, spot.yaw);
+    b.stay(between(rng, 20, 35) * m.work, "cekic", "yapi", MASK.cekic, spot.yaw);
+    if (rng.next() < 0.2) b.stay(between(rng, 8, 14) * m.rest, "bosta", "yapi", 0, spot.yaw);
+  }
+  b.cutAt(until);
+}
+
+const polarPoint = (c: Coordinates, angle: number, r: number): Coordinates => ({ x: c.x + Math.cos(angle) * r, y: c.y + Math.sin(angle) * r });
 
 /** Talim: talim meydanının kenarında ısınır, kılıçla vuruş dizileri çalışır, arada soluklanır. */
 function drill(b: Builder, sites: KutadaSites, m: YoldasMember, until: number, rng: Rng) {

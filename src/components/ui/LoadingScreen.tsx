@@ -11,7 +11,7 @@ interface LoadingScreenProps {
   fullScreen?: boolean;
 }
 
-export function LoadingScreen({ message = "Harita hazırlanıyor…", fullScreen = true }: LoadingScreenProps) {
+export function LoadingScreen({ message = "Oba hazırlanıyor…", fullScreen = true }: LoadingScreenProps) {
   return (
     <div
       role="status"

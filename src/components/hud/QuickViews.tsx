@@ -24,7 +24,7 @@ export function QuickViews({ views, className }: { views: readonly QuickView[]; 
           onClick={v.go}
           title={v.title}
           className={cn(
-            "px-3 py-2 font-display text-xs text-buz-100 transition-colors hover:bg-white/10 hover:text-gunozu-200 max-md:h-9 max-md:px-2.5 sm:text-sm",
+            "px-3 py-2 font-display text-xs text-buz-100 transition-colors hover:bg-white/10 hover:text-gunozu-200 max-md:h-11 max-md:min-w-11 max-md:px-2.5 sm:text-sm",
             i > 0 && "border-l border-white/10",
             v.wide && "max-md:hidden",
           )}

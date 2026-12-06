@@ -48,7 +48,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-gece-900/80 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-        <Link to="/" className="flex items-center gap-2" onClick={closeMenu}>
+        <Link to="/" className="flex min-h-11 items-center gap-2" onClick={closeMenu}>
           <Logo size={34} />
           <span className="font-display text-xl text-gunozu-300">{WORLD.name}</span>
         </Link>
@@ -75,7 +75,7 @@ export function Header() {
 
         <button
           type="button"
-          className="ml-auto rounded-lg p-2 text-buz-100 hover:bg-white/10 sm:ml-2 md:hidden"
+          className="ml-auto rounded-lg p-2.5 text-buz-100 hover:bg-white/10 sm:ml-2 md:hidden"
           aria-expanded={menuOpen}
           aria-controls={menuId}
           aria-label={menuOpen ? "Menüyü kapat" : "Menüyü aç"}

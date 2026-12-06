@@ -6,7 +6,8 @@ import { isWet, sampleTerrain } from "../../game/terrain";
 import { createVisibility, isHiddenAt } from "../../game/visibility";
 import { pointInPolygon } from "../../lib/geometry";
 import { SKILLS } from "./combat";
-import { dayPlan, DRILLS, poseAt, segmentAt, SLEEP_AT, WAKE_AT, type Activity } from "./daySchedule";
+import { dayPlan, DRILLS, poseAt, segmentAt, SLEEP_AT, WAKE_AT, WATCH_AT, type Activity } from "./daySchedule";
+import { LEISURE_CLIPS } from "./leisure";
 import { kutadaSites } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
 
@@ -48,6 +49,32 @@ describe("gün düzeni", () => {
     expect(clips("mhellingtr").has("gozlem")).toBe(true);
     expect(clips("bintas").has("alev-dansi")).toBe(true);
     for (const seg of full.timelines.get("mhellingtr")!) if (seg.clip === "gozlem") expect(seg.t0 >= at(21) || seg.t0 < at(4)).toBe(true);
+  });
+
+  it("bir haftada her kahraman bütün boş vakit uğraşlarını oynar; kamp klipleri de günde yerini bulur", () => {
+    const seen = new Map<ArrivalHeroId, Set<string>>(ALL.map((id) => [id, new Set<string>()]));
+    for (let d = DAY; d < DAY + 7; d++) for (const [id, tl] of dayPlan(sites, ALL, d).timelines) for (const seg of tl) seen.get(id)!.add(seg.clip);
+    for (const id of ALL) for (const clip of LEISURE_CLIPS) expect(seen.get(id)!.has(clip), `${id} ${clip}`).toBe(true);
+    // BinTaş kazanı karıştırır; egetunce tuzak kurar, kuklanın kazığını çakar, gece nöbet tutar.
+    expect(seen.get("bintas")!.has("kazan")).toBe(true);
+    for (const clip of ["tuzak", "cekic", "nobet"]) expect(seen.get("egetunce")!.has(clip), clip).toBe(true);
+    // Elde tutulan eşya klibine uyar: kopuzda kopuz, kazanda kepçe, çekiçte çekiç.
+    const carry = { kopuz: "kopuz", kazan: "kepce", cekic: "cekic" } as const;
+    for (const tl of full.timelines.values()) for (const seg of tl) if (seg.clip in carry) expect(seg.props.carry, seg.clip).toBe(carry[seg.clip as keyof typeof carry]);
+  });
+
+  it("egetunce gece Kut Kapısı'nda nöbet tutar, uykudan önce çadırına döner; uyuklama ve gözlem saatine uyar", () => {
+    const tl = full.timelines.get("egetunce")!;
+    expect(poseAt(tl, WATCH_AT + 600).activity).toBe("nobet");
+    expect(poseAt(tl, at(0, 20)).clip).toBe("nobet");
+    const watch = poseAt(tl, at(0, 20));
+    expect(Math.hypot(watch.x - sites.center.x, watch.z - sites.center.y)).toBeGreaterThan(60);
+    for (const plan of [full, dayPlan(sites, ALL, DAY + 1), dayPlan(sites, ALL, DAY + 2)]) {
+      for (const seg of [...plan.timelines.values()].flat()) {
+        if (seg.clip === "uyu" && seg.activity === "ates") expect(seg.t0 >= at(22) || seg.t0 < at(4)).toBe(true);
+        if (seg.clip === "gozlem") expect(seg.t0 >= at(21) || seg.t0 < at(4)).toBe(true);
+      }
+    }
   });
 
   it("gelen her kahramanın bir günü var; gelmeyenin yok", () => {
@@ -133,8 +160,8 @@ describe("gün düzeni", () => {
     expect(solo.chops.every((c) => c.hero === "mhellingtr")).toBe(true);
     const axe = solo.timelines.get("mhellingtr")!.some((s) => s.props.axe && s.clip === "balta");
     expect(axe).toBe(true);
-    // egetunce varken mhellingtr balta tutmaz.
-    expect(full.timelines.get("mhellingtr")!.some((s) => s.props.axe)).toBe(false);
+    // egetunce varken mhellingtr ağaç kesmez (baltası yalnızca ateş başında bileme için elinde).
+    expect(full.timelines.get("mhellingtr")!.some((s) => s.props.axe && s.clip !== "bileme")).toBe(false);
   });
 
   it("toplama, av ve ateş izleri plana yazılır", () => {

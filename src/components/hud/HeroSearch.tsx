@@ -93,7 +93,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
         aria-autocomplete="list"
         aria-activedescendant={expanded ? `${listId}-${activeIndex}` : undefined}
         value={query}
-        placeholder={wide ? "Kahramanını bul: ad ya da unvan" : "Kahramanını bul"}
+        placeholder={wide ? "Kahramanını bul: ad ya da unvan" : "Kahraman ara"}
         autoComplete="off"
         spellCheck={false}
         ref={inputRef}
@@ -107,7 +107,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         className={cn(
-          "w-full rounded-xl border border-white/15 bg-gece-900/90 py-2.5 pl-9 pr-9 text-buz-50 shadow-lg backdrop-blur placeholder:text-buz-300/70 focus:border-gunozu-400/70 max-md:h-11",
+          "w-full rounded-xl border border-white/15 bg-gece-900/90 py-2.5 pl-9 pr-11 text-buz-50 shadow-lg backdrop-blur placeholder:text-buz-300/70 focus:border-gunozu-400/70 max-md:h-11",
           hint && "border-gunozu-300 ring-4 ring-gunozu-300/40 motion-safe:animate-pulse",
         )}
       />
@@ -150,7 +150,7 @@ export function HeroSearch({ matches, className }: HeroSearchProps) {
         <button
           type="button"
           onClick={() => setQuery("")}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-buz-300 hover:bg-white/10 hover:text-buz-50"
+          className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-buz-300 transition-colors hover:bg-white/10 hover:text-buz-50"
           aria-label="Aramayı temizle"
         >
           <X aria-hidden className="size-4" />

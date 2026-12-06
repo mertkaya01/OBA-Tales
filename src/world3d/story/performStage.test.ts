@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { getTerrain } from "../../game/terrainCache";
 import { groundY } from "../worldScale";
-import { SKILLS } from "./combat";
+import { CLASS_IDS } from "../../types";
+import { CLASS_SKILLS, SKILLS } from "./combat";
 import { kutadaSites } from "./kutadaSites";
 import { FIRE_CLEAR, guestPerformance, stageOpen, type GuestPhase, type GuestStage, type StagePose } from "./performStage";
 import { newPerformance } from "./storyRuntime";
@@ -29,8 +30,8 @@ function stage(front: { x: number; y: number } | null): GuestStage {
 const order = (clips: string[]) => clips.filter((c, i) => c !== clips[i - 1]);
 
 /** Gösteriyi baştan sona oynatır; her karenin evresi ve duruşu. */
-function play(skill: keyof typeof SKILLS, pose: StagePose, front: { x: number; y: number } | null) {
-  const perf = newPerformance("utkumataraci", skill, 0.9);
+function play(skill: keyof typeof SKILLS, pose: StagePose, front: { x: number; y: number } | null, performer = "utkumataraci") {
+  const perf = newPerformance(performer, skill, 0.9, performer === "utkumataraci" ? null : "nadir");
   const frames: { t: number; phase: GuestPhase; pose: StagePose }[] = [];
   for (let t = 0; t < 30; t += 1 / 30) {
     const out = { ...pose };
@@ -94,5 +95,33 @@ describe("konuk yoldaşın gösterisi (utkumataraci)", () => {
     const moved = (end.x - a.x) * Math.sin(a.yaw) + (end.z - a.z) * Math.cos(a.yaw);
     expect(moved).toBeCloseTo(SKILLS["av-dizisi"].dashes[0].distance, 3);
     expect(moved).toBeLessThan(0);
+  });
+});
+
+describe("takipçinin gösterisi (sınıf seti)", () => {
+  it("her sınıftan bir takipçi bütün setini işinin başında baştan sona oynar, sonra işine döner", () => {
+    const meadow = sites.meadow.center;
+    const working: StagePose = { x: meadow.x, z: meadow.y, yaw: 0.4, clip: "topla", clipTime: 0, lift: 0, hidden: false };
+    for (const classId of CLASS_IDS) {
+      for (const skill of CLASS_SKILLS[classId]) {
+        const { perf, frames } = play(skill.id, working, null, `t_${classId}`);
+        expect(perf.tint).toBe("nadir");
+        const phases = [...new Set(frames.map((f) => f.phase))];
+        expect(phases[0], skill.id).toBe("bekliyor");
+        expect(phases, skill.id).toContain("gosteri");
+        expect(phases[phases.length - 1], skill.id).toBe("bitti");
+        // Gösteride yeteneğin klipleri sırayla, gösterinin uzunluğu kadar; yer açık.
+        const show = frames.filter((f) => f.phase === "gosteri");
+        expect(order(show.map((f) => f.pose.clip)), skill.id).toEqual(order(skill.steps.map((s) => s.clip)));
+        // Kareler 1/30 sn arayla: süre bir iki kare oynayabilir.
+        expect(Math.abs(show[show.length - 1].t - show[0].t - skill.length), skill.id).toBeLessThan(0.07);
+        const a = perf.anchor!;
+        expect(stageOpen(sites.grid, fires)(a.x, a.z), skill.id).toBe(true);
+        // Dönüşün sonunda işinin yerinde.
+        const back = frames.filter((f) => f.phase === "donus");
+        const last = back[back.length - 1].pose;
+        expect(Math.hypot(last.x - working.x, last.z - working.z), skill.id).toBeLessThan(0.5);
+      }
+    }
   });
 });

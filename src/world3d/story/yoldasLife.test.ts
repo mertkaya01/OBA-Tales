@@ -7,7 +7,8 @@ import { at, DAY_SECONDS } from "./storyClock";
 import { isWalkable } from "./walkGrid";
 import { animalPose } from "./animals";
 import { growthView } from "./growthState";
-import { createYoldasPlan, HUNT_FROM, HUNT_UNTIL, isArcher, nextJob, NO_GROWTH, yoldasJob, yoldasMembers, yoldasPoseAt, yoldasTimeline, type YoldasSegment } from "./yoldasLife";
+import { createYoldasPlan, HUNT_FROM, HUNT_UNTIL, isArcher, nextJob, NO_GROWTH, onWatch, yoldasJob, yoldasMembers, yoldasPoseAt, yoldasTimeline, type YoldasSegment } from "./yoldasLife";
+import { LEISURE_CLIPS } from "./leisure";
 
 const SEED = 20261124;
 const terrain = getTerrain(SEED);
@@ -88,12 +89,45 @@ describe("konuklar (kişiye özel yoldaşlar) Konuk obasında kalır", () => {
     expect(night.hidden).toBe(true);
     expect(Math.hypot(night.x - me.yurt!.at.x, night.z - me.yurt!.at.y)).toBeLessThan(0.5);
     const evening = yoldasPoseAt(tl, at(21, 30));
-    expect(["otur", "sohbet"]).toContain(evening.clip);
+    expect(["otur", "sohbet", "yuru", ...LEISURE_CLIPS]).toContain(evening.clip);
     expect(Math.hypot(evening.x - sites.fire.x, evening.z - sites.fire.y)).toBeLessThan(16);
     const hunt = yoldasPoseAt(tl, at(16));
     expect(hunt.activity).toBe("av");
     // Kampın ateşine odun atmaz.
     expect(tl.some((seg) => seg.activity === "ates" && seg.clip === "topla")).toBe(false);
+  });
+});
+
+describe("günlük hareketlerin hepsi takipçilerde de", () => {
+  const utku = follower("utkumataraci", "instagram", "efsanevi");
+  const members = yoldasMembers(camp, [utku, ...ROSTER], NO_GROWTH, sites.guests);
+  const week = Array.from({ length: 7 }, (_, d) => createYoldasPlan(members, 20 + d));
+  const clipsOf = (id: string) => new Set(week.flatMap((plan) => yoldasTimeline(plan, sites, id)!.map((s) => s.clip)));
+
+  it("bir haftada herkes (konuk da) bütün boş vakit uğraşlarını oynar: bileme, gözlem, alev dansı, kopuz, uyuklama", () => {
+    for (const id of members.keys()) {
+      const seen = clipsOf(id);
+      for (const clip of LEISURE_CLIPS) expect(seen.has(clip), `${id} ${clip}`).toBe(true);
+    }
+  });
+
+  it("nöbet sırayla: nöbetçi haftada dört gece nöbette, üç gece ateş başında", () => {
+    const guards = [...members.values()].filter((m) => m.job === "nobet");
+    expect(guards.length).toBeGreaterThan(0);
+    for (const m of guards) expect(Array.from({ length: 7 }, (_, d) => onWatch(m, 20 + d)).filter(Boolean).length).toBe(4);
+  });
+
+  it("Kalkaneriler sabah kılıcını biler; okçu baltasını biler; çadıra eğilerek girer", () => {
+    const kalkaneri = [...members.values()].filter((m) => m.blade);
+    expect(kalkaneri.length).toBeGreaterThan(0);
+    expect(kalkaneri.some((m) => week.some((plan) => yoldasTimeline(plan, sites, m.id)!.some((s) => s.clip === "bileme" && s.activity === "sabah")))).toBe(true);
+    for (const plan of week) {
+      for (const m of members.values()) {
+        for (const seg of yoldasTimeline(plan, sites, m.id)!) if (seg.clip === "bileme") expect(seg.mask, m.id).toBe(m.whet);
+      }
+    }
+    expect(members.get("utkumataraci")!.whet).not.toBe(0);
+    expect(clipsOf("utkumataraci").has("cadir")).toBe(true);
   });
 });
 

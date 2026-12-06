@@ -47,8 +47,8 @@ export function ActiveFilterBar({ resultCount, totalCount, className }: ActiveFi
         className,
       )}
     >
-      <span className="px-1 text-buz-300" aria-live="polite">
-        <span className="font-display text-buz-50">{formatNumber(resultCount)}</span> / {formatNumber(totalCount)}
+      <span className="px-1 tabular-nums text-buz-300" aria-live="polite">
+        <span className="font-display tabular-nums text-buz-50">{formatNumber(resultCount)}</span> / {formatNumber(totalCount)}
       </span>
       {pills.map((pill) => (
         <button

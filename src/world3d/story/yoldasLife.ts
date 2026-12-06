@@ -11,7 +11,10 @@
  *   Gün herkes için aynı iskelette (İstanbul saati, kişiden kişiye birkaç dakika kayar):
  *     00:30–05:30 yatağında uyur · uyanır, gerinir, derede yüz yıkar, yatağının ucunda kahvaltı · 07–12 sabah işi ·
  *     12–13 ateş başında yemek · 13–18:30 öğleden sonra işi · akşam ateş başında sohbet (aşçı kopuz çalar, nöbetçi
- *     kampın kenarında nöbette kalır).
+ *     kampın kenarında nöbette kalır; nöbet sırayla: dört gece nöbet, üç gece ateş başı).
+ *   Boş vakit herkes için ortak (leisure.ts, kahramanlarla aynı): akşam ateş başında ara ara silah bakımı, kopuz,
+ *   alev dansı, gece yıldız gözlemi, geç saatte uyuklama; bir haftada herkes hepsini oynar. Kalkaneriler sabah
+ *   kahvaltıda kılıçlarını biler; keçe çadıra ve konuk çadırına eğilerek (çadır klibi) girip çıkar.
  *   Okçular (bütün Okyeliler) 15:30–16:50 av vaktinde birlikte avlanır (aşağıda "Av vakti").
  *
  *   Konuklar (kişiye özel yoldaşlar, content/specialFollowers.ts) kampta değil Konuk obasında kalır: kahramanlara
@@ -41,6 +44,9 @@ import { animalKey, ANIMALS, markReturn, type AnimalEvent, type AnimalKind } fro
 import { BODY_HEIGHT, huntScene, type HuntActor, type Kill, type Shot } from "./huntScenes";
 import { YURT_SLEEPERS, type YoldasCamp } from "./yoldasSites";
 import type { GrowthStageId } from "../../content/growth";
+import { DAILY_CLIP_LENGTH, ONE_SHOT_CLIPS, type Clip, type DailyClip } from "./clips";
+import { COMBAT_LENGTH } from "./combat";
+import { pickLeisure, type LeisureClip } from "./leisure";
 
 // ── İşler (tablo lib/yoldasJobs.ts içinde: çekmece ve yönetim paneli de kullanır) ──
 
@@ -48,53 +54,14 @@ export { JOB_LABEL, nextJob, yoldasJob, type YoldasJob } from "../../lib/yoldasJ
 
 // ── Klipler ────────────────────────────────────────────────────────
 
-/** Yoldaş klipleri ve uzunlukları (saniye; Blender'daki kahraman_iskelet.py ile aynı, yoldasModel testleri denetler). */
-export const YOLDAS_CLIP_LENGTH = {
-  bosta: 2.4,
-  yuru: 1.0,
-  kos: 0.62,
-  balta: 1.3,
-  yay: 2.6,
-  topla: 2.2,
-  tasi: 1.1,
-  otur: 3.0,
-  sohbet: 3.0,
-  selam: 1.8,
-  esne: 3.0,
-  yika: 2.6,
-  sinsi: 1.6,
-  isinma: 3.2,
-  hazir: 1.6,
-  zafer: 2.0,
-  iz: 4.0,
-  "diz-nisan": 3.6,
-  "gok-nisan": 2.8,
-  "cabuk-atis": 1.3,
-  pusu: 2.4,
-  saygi: 3.0,
-  sirtla: 2.4,
-  as: 2.2,
-  uyu: 4.5,
-  kazan: 2.4,
-  kopuz: 2.0,
-  nobet: 6.0,
-  tuzak: 2.4,
-  cekic: 1.1,
-  saldiri1: 1.0,
-  saldiri2: 1.25,
-} as const;
-export type YoldasClip = keyof typeof YOLDAS_CLIP_LENGTH;
-/** Dövüş kliplerinin uzunluğu donanıma göre (kahraman_iskelet.py: Kalkaneri kılıç, Okyeli yay, Ocakcan asa). */
-export const YOLDAS_COMBAT_LENGTH = {
-  kilic: { saldiri1: 0.95, saldiri2: 1.25 },
-  yay: { saldiri1: 1.0, saldiri2: 1.9 },
-  asa: { saldiri1: 1.0, saldiri2: 1.7 },
-} as const;
+/** Yoldaş klipleri: her modelde aynı repertuvar (story/clips.ts); günlüklerin uzunluğu herkeste aynı. */
+export const YOLDAS_CLIP_LENGTH: Readonly<Record<DailyClip, number>> = DAILY_CLIP_LENGTH;
+export type YoldasClip = Clip;
 /** Bir kez oynayıp son karesinde kalan klipler. */
-export const YOLDAS_ONE_SHOT: ReadonlySet<YoldasClip> = new Set(["esne", "zafer", "sirtla", "as", "saldiri1", "saldiri2"]);
+export const YOLDAS_ONE_SHOT: ReadonlySet<YoldasClip> = ONE_SHOT_CLIPS;
 
 /** Klibin 1 hızında yerde aldığı yol (model birimi/sn): ayak kaymasın diye klip zamanı yoldan hesaplanır. */
-const CLIP_GROUND: Partial<Record<YoldasClip, number>> = { yuru: WALK_CLIP_SPEED, kos: RUN_CLIP_SPEED, tasi: 2.18, sinsi: 1.2 };
+const CLIP_GROUND: Partial<Record<YoldasClip, number>> = { yuru: WALK_CLIP_SPEED, kos: RUN_CLIP_SPEED, tasi: 2.18, sinsi: 1.2, cadir: 0.62 };
 const PACE = 0.95;
 
 // ── Eşyalar (yoldasRig.ts → PROP_BIT ile aynı sıra) ───────────────
@@ -221,6 +188,10 @@ export interface YoldasMember {
   yurt: WorkSpot | null;
   /** Konuk çadırının kapısının önü (çadıra oradan eğilip girer, sabah oraya çıkar); kamptakilerde null. */
   yurtFront: Coordinates | null;
+  /** Kılıç taşıyan (Kalkaneri): sabah kahvaltıda kılıcını biler. */
+  blade: boolean;
+  /** Silah bakımında elindeki eşya: okçular baltasını biler (yay sol elde kalır); kılıç ve asa kendi elinde. */
+  whet: number;
   /** Aynı yerde çalışanlar yan yana kaysın diye −2…2. */
   lane: number;
   /** Yürüyüş hızı çarpanı (Çeviklik) ve iş süresi çarpanı (Güç), mola çarpanı (Dayanıklılık). */
@@ -696,10 +667,14 @@ export function yoldasMembers(camp: YoldasCamp, characters: readonly Character[]
   return out;
 }
 
-/** Şerit ve nitelik çarpanları (Çeviklik yürüyüş, Güç iş, Dayanıklılık mola). */
-function tempo(c: Character): Pick<YoldasMember, "lane" | "pace" | "work" | "rest"> {
+/** Şerit ve nitelik çarpanları (Çeviklik yürüyüş, Güç iş, Dayanıklılık mola); elindeki silah. */
+function tempo(c: Character): Pick<YoldasMember, "lane" | "pace" | "work" | "rest" | "blade" | "whet"> {
   const a = attributesOf(c).values;
+  // Kişiye özel yoldaşlar okçu gövdesinde (content/specialFollowers.ts).
+  const archer = c.class.id === "okyeli" || specialFollower(c) !== null;
   return {
+    blade: !archer && c.class.id === "kalkaneri",
+    whet: archer ? MASK.balta : 0,
     lane: Math.floor(unit(`serit:${c.id}`) * 5) - 2,
     pace: 0.9 + (Math.min(99, a.ceviklik) / 99) * 0.22,
     work: 1.25 - (Math.min(99, a.guc) / 99) * 0.45,
@@ -799,14 +774,17 @@ function buildOne(plan: YoldasPlan, sites: KutadaSites, m: YoldasMember): Yoldas
   // Keçe çadırı varsa kapısından girer, sabaha kadar içeride uyur (görünmez); yoksa yatağında. Konuk çadırına önünden
   // eğilip girer, sabah önüne çıkar.
   const sleep = m.yurt ?? m.bed;
-  if (m.yurtFront) b.walk(m.yurtFront, "yuru", "yol").climb(sleep.at, 0, 1.1, "sinsi", "uyku");
+  if (m.yurtFront) b.walk(m.yurtFront, "yuru", "yol").climb(sleep.at, 0, 1.1, "cadir", "uyku");
   else b.walk(sleep.at, "yuru", "yol");
   b.stayUntil(wakeAt, "uyu", "uyku", 0, sleep.yaw, m.yurt !== null);
-  if (m.yurtFront) b.climb(m.yurtFront, 0, 1.1, "sinsi", "sabah");
+  if (m.yurtFront) b.climb(m.yurtFront, 0, 1.1, "cadir", "sabah");
   // Uyanış: gerinir (çadırının kapısında ya da yatağında), derede yüz yıkar, yatağının ucunda kahvaltı.
   b.stay(YOLDAS_CLIP_LENGTH.esne, "esne", "sabah", 0, m.yurt ? m.yurt.yaw + Math.PI : m.bed.yaw);
   const water = m.home === "konuk" ? beside(sites.water, m.lane, 1.4) : beside(camp.waters[(hashString(`yika:${m.id}`) >>> 0) % camp.waters.length], m.lane, 1.4);
-  b.work(water, between(rng, 50, 90), "yika", "sabah").walk(m.bed.at, "yuru", "yol").stayUntil(workAt, "otur", "yemek", 0, m.bed.yaw);
+  b.work(water, between(rng, 50, 90), "yika", "sabah").walk(m.bed.at, "yuru", "yol");
+  // Kalkaneriler kahvaltıdan önce kılıcının ağzını siler.
+  if (m.blade && rng.next() < 0.5) b.stay(between(rng, 50, 110), "bileme", "sabah", 0, m.bed.yaw);
+  b.stayUntil(workAt, "otur", "yemek", 0, m.bed.yaw);
   b.cutAt(workAt);
 
   // Sabah işi, öğle yemeği, öğleden sonra işi.
@@ -828,11 +806,18 @@ function buildOne(plan: YoldasPlan, sites: KutadaSites, m: YoldasMember): Yoldas
   return b.segments;
 }
 
-/** Akşam ve gece: yatağının ucunda oturur, sohbet eder; aşçı kopuz çalar; nöbetçi kampın kenarında nöbet tutar. */
+/** Nöbetçinin o gece nöbette mi (sırayla: dört gece nöbet, üç gece ateş başı; kimlikten). */
+export const onWatch = (m: YoldasMember, day: number) => m.job === "nobet" && ((((hashString(`nobet-sirasi:${m.id}`) >>> 0) + day) % 7) + 7) % 7 >= 3;
+
+/**
+ * Akşam ve gece: yatağının ucunda oturur, sohbet eder, ara ara bir boş vakit uğraşına dalar; aşçı kopuz çalar;
+ * nöbetçi (nöbet gecesiyse) kampın kenarında nöbet tutar. Gece yarısından sonrası bir önceki günün gecesidir.
+ */
 function evening(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMember, until: number, rng: Rng) {
   const camp = sites.yoldas!;
   if (b.t >= until) return;
-  if (m.job === "nobet") {
+  const night = until === DAY_SECONDS ? plan.day : plan.day - 1;
+  if (onWatch(m, night)) {
     const posts = camp.posts.slice(-Math.max(1, Math.min(6, camp.posts.length)));
     let k = (hashString(`gece-nobeti:${m.id}`) >>> 0) % posts.length;
     // Gece yarısına kadar nöbette, sonra yatağına.
@@ -849,9 +834,19 @@ function evening(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMemb
   while (b.t < until) {
     if (m.job === "asci") {
       b.stay(between(rng, 240, 420), "kopuz", "kopuz", MASK.kopuz, m.bed.yaw).stay(between(rng, 60, 120), "otur", "ates", 0, m.bed.yaw);
+      const roll = rng.next();
+      const pick = roll < 0.25 && b.t + 150 < until ? pickLeisure(m.id, plan.day, b.t, roll / 0.25) : null;
+      if (pick && pick !== "kopuz") pastime(b, m, pick, rng);
       continue;
     }
     b.stay(between(rng, 60, 150), "otur", "ates", 0, m.bed.yaw).stay(between(rng, 30, 80), "sohbet", "ates", 0, m.bed.yaw);
+    // Ara ara günün boş vakit uğraşlarından biri (saati uymayan atlanır).
+    const roll = rng.next();
+    const pick = roll < 0.2 && b.t + 150 < until ? pickLeisure(m.id, plan.day, b.t, roll / 0.2) : null;
+    if (pick) {
+      pastime(b, m, pick, rng);
+      continue;
+    }
     // Kimi zaman ateşe odun atar (kamptakiler; Konuk obasının ateşine BinTaş bakar).
     if (rng.next() < 0.12 && b.t + 60 < until && m.home === "kamp") {
       const fire = beside({ at: towardPoint(m.fire, m.bed.at, 4.4), target: m.fire, yaw: yawTo(m.bed.at, m.fire) }, 0);
@@ -861,6 +856,33 @@ function evening(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMemb
     }
   }
   b.cutAt(until);
+}
+
+/** Ateş başında bir boş vakit uğraşı (leisure.ts); sonunda yine yatağının (konukta oturağının) ucunda. */
+function pastime(b: Builder, m: YoldasMember, clip: LeisureClip, rng: Rng) {
+  const seat = m.bed;
+  switch (clip) {
+    case "bileme":
+      b.stay(between(rng, 90, 180), "bileme", "ates", m.whet, seat.yaw);
+      return;
+    case "gozlem":
+      b.stay(between(rng, 90, 180), "gozlem", "ates", 0, seat.yaw);
+      return;
+    case "kopuz":
+      b.stay(between(rng, 120, 300), "kopuz", "kopuz", MASK.kopuz, seat.yaw);
+      return;
+    case "alev-dansi":
+      b.walk(towardPoint(seat.at, m.fire, 1.6), "yuru", "ates").stay(between(rng, 40, 70), "alev-dansi", "ates", 0, seat.yaw).walk(seat.at, "yuru", "yol");
+      return;
+    case "uyu":
+      // Kamptaki yatağında uyuklar; konuk, kütüğünün önünde ateşe paralel uzanır.
+      if (m.home === "kamp") {
+        b.stay(between(rng, 180, 420), "uyu", "ates", 0, seat.yaw);
+        return;
+      }
+      b.walk(towardPoint(seat.at, m.fire, 1.3), "yuru", "ates").stay(between(rng, 180, 420), "uyu", "ates", 0, seat.yaw + Math.PI / 2).walk(seat.at, "yuru", "yol");
+      return;
+  }
 }
 
 const towardPoint = (from: Coordinates, to: Coordinates, d: number): Coordinates => {
@@ -1090,12 +1112,12 @@ function drill(b: Builder, sites: KutadaSites, m: YoldasMember, until: number, r
   b.work(spot, between(rng, 16, 26), "isinma", "talim");
   let k = 0;
   while (b.t < until) {
-    b.stay(YOLDAS_COMBAT_LENGTH.kilic.saldiri1, "saldiri1", "talim", 0, spot.yaw)
+    b.stay(COMBAT_LENGTH.kilic.saldiri1, "saldiri1", "talim", 0, spot.yaw)
       .stay(between(rng, 1.2, 2.4), "hazir", "talim", 0, spot.yaw)
-      .stay(YOLDAS_COMBAT_LENGTH.kilic.saldiri2, "saldiri2", "talim", 0, spot.yaw)
+      .stay(COMBAT_LENGTH.kilic.saldiri2, "saldiri2", "talim", 0, spot.yaw)
       .stay(between(rng, 2, 4), "hazir", "talim", 0, spot.yaw);
     k++;
-    if (k % 4 === 0) b.stay(YOLDAS_CLIP_LENGTH.zafer, "zafer", "talim", 0, spot.yaw).stay(between(rng, 12, 24) * m.rest, "bosta", "talim", 0, spot.yaw);
+    if (k % 4 === 0) b.stay(COMBAT_LENGTH.kilic.zafer, "zafer", "talim", 0, spot.yaw).stay(between(rng, 12, 24) * m.rest, "bosta", "talim", 0, spot.yaw);
   }
   b.cutAt(until);
 }
@@ -1157,7 +1179,7 @@ function ritual(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMembe
   while (b.t < until) {
     b.stay(between(rng, 4, 7), "hazir", "sifa", 0, stand.yaw);
     plan.rituals.push({ time: b.t + 0.85, at: camp.fire });
-    b.stay(YOLDAS_COMBAT_LENGTH.asa.saldiri2, "saldiri2", "sifa", 0, stand.yaw).stay(between(rng, 60, 140) * m.rest, "otur", "sifa", 0, stand.yaw);
+    b.stay(COMBAT_LENGTH.asa.saldiri2, "saldiri2", "sifa", 0, stand.yaw).stay(between(rng, 60, 140) * m.rest, "otur", "sifa", 0, stand.yaw);
   }
   b.cutAt(until);
 }

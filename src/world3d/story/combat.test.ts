@@ -1,20 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { CAST } from "../../content/cast";
 import { ARRIVAL_ORDER } from "../../content/story";
+import { CLASSES } from "../../content/classes";
+import { SPECIAL_MODEL_IDS } from "../../content/specialFollowers";
+import { CLASS_IDS, type Character, type ClassId, type Rarity } from "../../types";
+import { ALL_CLIPS } from "./clips";
 import {
+  canPerform,
   CATCH_UP,
+  CLASS_KIT,
+  CLASS_SKILLS,
   chooseYaw,
   CONSTELLATION,
   fxEndOf,
   HERO_KIT,
   isHeroActor,
   performanceFrame,
+  performanceTint,
   placeAt,
   shakeAt,
   skillByName,
   SKILLS,
+  skillsFor,
   skillsOf,
   starImpact,
+  tintFx,
   trainingStand,
 } from "./combat";
 import { EGETUNCE_LANE, HIT_RADIUS, LANE_PROPS, lanePoint, MHELLINGTR_LANE, type Field } from "./training";
@@ -238,5 +248,75 @@ describe("konuk yoldaşın yetenekleri: utkumataraci", () => {
   it("geri sıçrama kısa bacağın kök kaymasıyla aynı (Blender loc_scale 0,64)", () => {
     const mine = SKILLS["seri-atis"].dashes[0].distance;
     expect(SKILLS["av-dizisi"].dashes[0].distance).toBeCloseTo(mine * 0.64, 5);
+  });
+});
+
+describe("takipçilerin sınıf setleri", () => {
+  /** Yalnızca setin seçiminde kullanılan alanlarla bir takipçi. */
+  const follower = (classId: ClassId, rarity: Rarity = "siradan") =>
+    ({ id: `t_${classId}_${rarity}`, class: { id: classId, name: CLASSES[classId].name, archetype: CLASSES[classId].archetype }, rarity }) as Pick<Character, "id" | "class" | "rarity">;
+
+  it("her sınıfın seti: sınıfın üç yeteneği (adları sınıf kartındakiyle aynı) ve en sonda talim", () => {
+    for (const id of CLASS_IDS) {
+      const list = CLASS_SKILLS[id];
+      const names = CLASSES[id].abilities.map((a) => a.split(": ")[0]);
+      expect(list.map((s) => s.name)).toEqual([...names, list[3].name]);
+      expect(list).toHaveLength(4);
+      expect(list[3].kind).toBe("dovus");
+      for (const name of names) expect(skillByName(id, name)?.hero, name).toBe(id);
+    }
+  });
+
+  it("bütün klipler modelde var; dövüş klipleri sınıfın donanımının uzunluğunda", () => {
+    expect(CLASS_KIT).toEqual({ kalkaneri: "kilic", okyeli: "yay", ocakcan: "asa" });
+    for (const id of CLASS_IDS) {
+      for (const s of CLASS_SKILLS[id]) for (const step of s.steps) expect(ALL_CLIPS, `${s.id} ${step.clip}`).toContain(step.clip);
+    }
+  });
+
+  it("sade ve kısa: yetenek başına en çok üç efekt, renk varsayılanda sıradan gri", () => {
+    for (const id of CLASS_IDS) {
+      for (const s of CLASS_SKILLS[id]) {
+        expect(s.fx.length, s.id).toBeLessThanOrEqual(3);
+        expect(s.length, s.id).toBeLessThan(5);
+        for (const e of s.fx) if ("ramp" in e) expect(e.ramp, `${s.id} ${e.kind}`).toBe("siradan");
+      }
+    }
+  });
+
+  it("özel setler normal setlerden zengin: imza yalnızca onlarda, efekt sayısı her sınıf setinden fazla", () => {
+    const fxCount = (list: readonly { fx: readonly unknown[] }[]) => list.reduce((n, s) => n + s.fx.length, 0);
+    const richestClass = Math.max(...CLASS_IDS.map((id) => fxCount(CLASS_SKILLS[id])));
+    for (const id of [...ARRIVAL_ORDER, ...SPECIAL_MODEL_IDS]) {
+      const list = skillsOf(id);
+      expect(list.filter((s) => s.kind === "imza"), id).toHaveLength(1);
+      expect(fxCount(list), id).toBeGreaterThan(richestClass);
+    }
+    for (const id of CLASS_IDS) expect(CLASS_SKILLS[id].some((s) => s.kind === "imza"), id).toBe(false);
+  });
+
+  it("kim hangi seti oynar: kahraman ve kişiye özel yoldaş kendi setini, takipçi sınıfının setini", () => {
+    const hero = { id: "egetunce", class: follower("kalkaneri").class };
+    expect(skillsFor(hero)).toEqual(skillsOf("egetunce"));
+    expect(skillsFor({ id: "utkumataraci", class: follower("okyeli").class })).toEqual(skillsOf("utkumataraci"));
+    for (const id of CLASS_IDS) expect(skillsFor(follower(id))).toBe(CLASS_SKILLS[id]);
+    // Başkasının yeteneğini oynayamaz.
+    expect(canPerform(follower("kalkaneri"), "kalkan-duvari")).toBe(true);
+    expect(canPerform(follower("okyeli"), "kalkan-duvari")).toBe(false);
+    expect(canPerform(follower("kalkaneri"), "gun-kilici")).toBe(false);
+    expect(canPerform(hero, "gun-kilici")).toBe(true);
+    expect(canPerform(hero, "kalkan-duvari")).toBe(false);
+  });
+
+  it("renk nadirlikten: sıradan gri, efsanevi altın; özel setler kendi rengini korur", () => {
+    expect(performanceTint(follower("okyeli", "siradan"), "buz-oku")).toBe("siradan");
+    expect(performanceTint(follower("okyeli", "nadir"), "buz-oku")).toBe("nadir");
+    expect(performanceTint(follower("ocakcan", "efsanevi"), "fener-isigi")).toBe("efsanevi");
+    expect(performanceTint({ id: "mhellingtr", rarity: "goksel" }, "yildiz-oku")).toBeNull();
+    const tinted = tintFx(SKILLS["kalkan-duvari"].fx, "destansi");
+    expect(tinted.every((e) => !("ramp" in e) || e.ramp === "destansi")).toBe(true);
+    // Ateş ve kor okları alev rengini korur; boyasız gösteri olduğu gibi kalır.
+    expect(tintFx(SKILLS["kor-atisi"].fx, "nadir").filter((e) => e.kind === "ok").every((e) => e.kind === "ok" && e.ramp === undefined)).toBe(true);
+    expect(tintFx(SKILLS["kalkan-duvari"].fx, null)).toBe(SKILLS["kalkan-duvari"].fx);
   });
 });

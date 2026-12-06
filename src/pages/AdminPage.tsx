@@ -23,7 +23,7 @@ import { SectionTitle } from "../components/ui/SectionTitle";
 import { PLATFORM_LABELS } from "../content/classes";
 import { RARITY_INFO } from "../content/rarities";
 import { WELCOME_LABELS, WELCOME_MODES, type WelcomeMode } from "../content/story";
-import { formatNumber } from "../lib/text";
+import { formatNumber, withSuffix } from "../lib/text";
 import { PLATFORMS, type Platform, type Rarity } from "../types";
 
 interface Summary {
@@ -371,7 +371,7 @@ export default function AdminPage() {
                 Oba büyümesi · {status.story.growth.followers} takipçi
                 {status.story.growth.next && (
                   <span className="ml-2 text-xs text-buz-300">
-                    sıradaki: {status.story.growth.next.name} ({status.story.growth.next.threshold}'de, {status.story.growth.next.missing} kişi kaldı)
+                    sıradaki: {status.story.growth.next.name} ({withSuffix(status.story.growth.next.threshold, "de")}, {status.story.growth.next.missing} kişi kaldı)
                   </span>
                 )}
               </p>

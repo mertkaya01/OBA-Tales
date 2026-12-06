@@ -38,8 +38,8 @@ export default function CharactersPage() {
         description={
           <>
             {followers.length === 0
-              ? "Hikâye yeni başlıyor: ilk kahramanlar Kut Kapısı’ndan birer birer doğacak, ardından takipçiler gelecek. İlk gelenlerden olmak"
-              : `Kutada’ya ayak basan kahramanlar ve obaya katılan ${formatNumber(followers.length)} yoldaş. Sen de aralarında yer almak`}{" "}
+              ? "Hikâye yeni başlıyor: ilk kahramanlar Kut Kapısı'ndan birer birer doğacak, ardından takipçiler gelecek. İlk gelenlerden olmak"
+              : `Kutada'ya ayak basan kahramanlar ve obaya katılan ${formatNumber(followers.length)} yoldaş. Sen de aralarında yer almak`}{" "}
             istersen{" "}
             <Link to="/katil" className="text-gunozu-300 underline-offset-4 hover:underline">
               obaya katıl
@@ -63,7 +63,7 @@ export default function CharactersPage() {
           </h2>
           <EmptyState
             title="İlk yoldaşlar yakında"
-            message="Takip edenler Kut Kapısı’ndan doğup Kutada’ya yerleşecek. Obaya katıl, ilk gelenlerden ol!"
+            message="Takip edenler Kut Kapısı'ndan doğup Kutada'ya yerleşecek. Obaya katıl, ilk gelenlerden ol!"
           />
           <Link to="/katil" className="mt-4 inline-flex rounded-xl border border-gunozu-400/60 bg-gunozu-400/15 px-4 py-2 font-display text-gunozu-100 hover:bg-gunozu-400/25">
             Obaya katıl

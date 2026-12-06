@@ -32,13 +32,13 @@ export function SearchInput({ value, onChange, label, placeholder, showLabel = f
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
-          className="w-full rounded-xl border border-white/15 bg-gece-950/80 py-2 pl-9 pr-9 text-buz-50 placeholder:text-buz-300/60 focus:border-gunozu-400/70 [&::-webkit-search-cancel-button]:hidden"
+          className="min-h-11 w-full rounded-xl border border-white/15 bg-gece-950/80 py-2 pl-9 pr-11 text-buz-50 placeholder:text-buz-300/60 focus:border-gunozu-400/70 [&::-webkit-search-cancel-button]:hidden"
         />
         {value && (
           <button
             type="button"
             onClick={() => onChange("")}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-buz-300 hover:bg-white/10 hover:text-buz-50"
+            className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-buz-300 transition-colors hover:bg-white/10 hover:text-buz-50"
             aria-label="Aramayı temizle"
           >
             <X aria-hidden className="size-4" />

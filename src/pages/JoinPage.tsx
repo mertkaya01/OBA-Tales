@@ -20,7 +20,7 @@ import { SectionTitle } from "../components/ui/SectionTitle";
 import { BADGE_IDS } from "../types";
 import { followerCount, nextStage } from "../content/growth";
 import { WORLD } from "../content/world";
-import { formatNumber } from "../lib/text";
+import { formatNumber, withSuffix } from "../lib/text";
 import { useGameData } from "../data/useGameData";
 
 const STEPS = [
@@ -37,9 +37,9 @@ function GrowthLine({ count }: { count: number }) {
   const next = nextStage(count);
   return (
     <p className="mt-4 inline-flex flex-wrap items-center gap-x-2 rounded-xl border border-gunozu-400/40 bg-gunozu-400/10 px-3 py-2 text-sm text-gunozu-100">
-      <span className="font-display">Obamız {formatNumber(count)} yoldaş</span>
+      <span className="font-display tabular-nums">Obamız {formatNumber(count)} yoldaş</span>
       <span aria-hidden>·</span>
-      <span>{next ? (next.id === "pusluada" ? `${next.threshold}'de Kadim Kemer Pusluada'ya ulaşır` : `${next.threshold}'de ${next.name.toLocaleLowerCase("tr")} kurulur`) : "Kadim Kemer Pusluada'ya ulaştı"}</span>
+      <span>{next ? (next.id === "pusluada" ? `${withSuffix(next.threshold, "de")} Kadim Kemer Pusluada'ya ulaşır` : `${withSuffix(next.threshold, "de")} ${next.name.toLocaleLowerCase("tr")} kurulur`) : "Kadim Kemer Pusluada'ya ulaştı"}</span>
     </p>
   );
 }
@@ -63,7 +63,7 @@ export default function JoinPage() {
                   <Icon aria-hidden className="size-5" />
                 </span>
                 <span>
-                  <span className="block font-display text-lg text-buz-50">
+                  <span className="block font-display text-lg leading-snug text-buz-50">
                     {i + 1}. {title}
                   </span>
                   <span className="block text-sm text-buz-200">{text}</span>

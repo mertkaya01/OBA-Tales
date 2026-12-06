@@ -54,7 +54,7 @@ export function WorldClock({ seasonStart, weather }: WorldClockProps) {
       title={lapse ? "Hızlı zamanı kapat" : "Hızlı zaman: bir gün iki dakikada geçsin"}
       aria-label={`Adalar saati: ${DAY_PHASES[phase]} ${formatHour(hour)}. ${lapse ? "Hızlı zamanı kapat" : "Hızlı zamanı aç"}`}
       className={cn(
-        "absolute bottom-4 right-3 z-10 flex items-center gap-2 rounded-xl border border-white/15 bg-gece-900/90 px-3 py-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-gece-800/95 max-md:h-9 max-md:gap-1.5 max-md:px-2.5 md:right-16",
+        "absolute bottom-4 right-3 z-10 flex items-center gap-2 rounded-xl border border-white/15 bg-gece-900/90 px-3 py-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-gece-800/95 max-md:h-11 max-md:gap-1.5 max-md:px-2.5 md:right-16",
         lapse && "border-gunozu-400/70",
         drawerOpen && "md:right-[464px]",
       )}

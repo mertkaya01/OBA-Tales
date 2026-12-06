@@ -2,13 +2,14 @@ import { AnimationMixer, Matrix4, Vector3, type SkinnedMesh } from "three";
 import { describe, expect, it } from "vitest";
 import { PARTS } from "../characters/characterKit";
 import { KEY_OFFSET } from "./heroModel";
-import { YOLDAS_CLIP_LENGTH, YOLDAS_COMBAT_LENGTH } from "./yoldasLife";
+import { ALL_CLIPS, COMBAT_CLIPS, DAILY_CLIP_LENGTH } from "./clips";
+import { COMBAT_LENGTH, type Kit } from "./combat";
 import { createStarterCharacter } from "../../lib/rules";
 import { BAKE_FPS, BODY_SPECS, buildYoldasModel, clipFrames, partTiers, TEXELS_PER_BONE, YOLDAS_BODIES, yoldasBody, type YoldasBody } from "./yoldasModel";
 
 const { readFileSync } = (await import(/* @vite-ignore */ `node:${"fs"}`)) as { readFileSync: (path: string) => Uint8Array };
 const PART_IDS = new Set(PARTS.map((p) => p.id));
-const KIT: Record<YoldasBody, keyof typeof YOLDAS_COMBAT_LENGTH> = { kalkaneri: "kilic", okyeli: "yay", ocakcan: "asa", buyucu: "asa", utkumataraci: "yay" };
+const KIT: Record<YoldasBody, Kit> = { kalkaneri: "kilic", okyeli: "yay", ocakcan: "asa", buyucu: "asa", utkumataraci: "yay" };
 
 function readGlb(body: YoldasBody) {
   const bytes = readFileSync(`public/models/yoldas-${body}.glb`);
@@ -22,18 +23,14 @@ function readGlb(body: YoldasBody) {
 }
 
 describe("yoldaş modelleri (npm run blender:yoldaslar)", () => {
-  it.each(YOLDAS_BODIES)("%s: bütün yoldaş klipleri var, uzunlukları gün düzeniyle aynı, parçalar oyundaki listede", (body) => {
+  it.each(YOLDAS_BODIES)("%s: bütün klipler var (kahramanlarla aynı repertuvar), uzunluklar oyundakiyle aynı, parçalar listede", (body) => {
     const { json } = readGlb(body);
-    const names = new Set(json.animations.map((a) => a.name));
-    for (const clip of Object.keys(YOLDAS_CLIP_LENGTH)) expect(names.has(clip), clip).toBe(true);
+    expect(json.animations.map((a) => a.name).sort()).toEqual([...ALL_CLIPS].sort());
     const length = new Map(json.animations.map((a) => [a.name, Math.max(...a.samplers.map((s) => json.accessors[s.input].max?.[0] ?? 0)) - KEY_OFFSET]));
-    for (const [clip, seconds] of Object.entries(YOLDAS_CLIP_LENGTH)) {
-      if (clip === "saldiri1" || clip === "saldiri2") continue;
-      expect(Math.abs((length.get(clip) ?? 0) - seconds), clip).toBeLessThan(1 / 30 + 1e-6);
-    }
-    const combat = YOLDAS_COMBAT_LENGTH[KIT[body]];
-    expect(Math.abs((length.get("saldiri1") ?? 0) - combat.saldiri1)).toBeLessThan(1 / 30 + 1e-6);
-    expect(Math.abs((length.get("saldiri2") ?? 0) - combat.saldiri2)).toBeLessThan(1 / 30 + 1e-6);
+    // Blender kareye yuvarlar (30 kare/sn): en çok bir kare fark.
+    for (const [clip, seconds] of Object.entries(DAILY_CLIP_LENGTH)) expect(Math.abs((length.get(clip) ?? 0) - seconds), clip).toBeLessThan(1 / 30 + 1e-6);
+    const combat = COMBAT_LENGTH[KIT[body]];
+    for (const clip of COMBAT_CLIPS) expect(Math.abs((length.get(clip) ?? 0) - combat[clip]), clip).toBeLessThan(1 / 30 + 1e-6);
     expect(json.materials.map((m) => m.name).filter((n) => !PART_IDS.has(n))).toEqual([]);
   });
 

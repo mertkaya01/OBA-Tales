@@ -7,6 +7,26 @@ import { cn } from "../../lib/cn";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 
+const SCROLL_STORE = "react-router-scroll-positions";
+
+/**
+ * Adres yazılarak ya da bir bağlantıdan yeni açılan sayfa en üstten başlar: o sayfanın bu sekmede kalmış eski
+ * kaydırma yeri unutulur. Yenileme ve geri/ileri eski yere döner. Yönlendirici kayıtları okumadan önce çalışır.
+ */
+function forgetScrollOnFreshLoad() {
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const raw = sessionStorage.getItem(SCROLL_STORE);
+    if (nav?.type !== "navigate" || !raw) return;
+    const saved = JSON.parse(raw) as Record<string, number>;
+    delete saved[window.location.pathname];
+    sessionStorage.setItem(SCROLL_STORE, JSON.stringify(saved));
+  } catch {
+    // Kayıt okunamazsa (gizli sekme) yönlendiricinin olağan davranışı kalır.
+  }
+}
+forgetScrollOnFreshLoad();
+
 function isFullBleed(handle: unknown): boolean {
   return typeof handle === "object" && handle !== null && "fullBleed" in handle && handle.fullBleed === true;
 }
@@ -30,7 +50,9 @@ export function AppLayout() {
         <Outlet />
       </main>
       {!fullBleed && <Footer />}
-      <ScrollRestoration />
+      {/* Sayfa ilk açılışta her zaman "default" anahtarını taşır: anahtar yol olmazsa önceki sayfanın kaydırma yeri
+          yeni açılan sayfaya taşınır (Obaya Katıl'ın ortasında kalan kişi kadroyu ortasından açar). */}
+      <ScrollRestoration getKey={(location) => (location.key === "default" ? location.pathname : location.key)} />
     </div>
   );
 }

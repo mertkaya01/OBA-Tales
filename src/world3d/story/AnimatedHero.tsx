@@ -45,10 +45,11 @@ import { BOW_IN_HAND, BowFx, bowPhase } from "./bowDraw";
 import { BLINK, BLINK_FROM, blinkLead, CATCH_UP, chooseStage, performanceFrame, SKILLS, trainingStand, type PerformanceFrame } from "./combat";
 import { poseAt, type DayPlan, type HeroProps, type SchedulePose } from "./daySchedule";
 import { dressHero, KEY_OFFSET, ONE_SHOT_CLIPS, type HeroClip, type HeroModel } from "./heroModel";
-import { attachHeroProps, type HeroPropSet } from "./heroProps";
+import { attachHeroProps, HANDHELD, type HeroPropSet } from "./heroProps";
 import type { KutadaSites } from "./kutadaSites";
 import { reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
 import { alongRun, RUN_SPEED, sprint, stageOpen, stageRun } from "./performStage";
+import { clipRadius, WIDE_RADIUS, type PersonalSpace } from "./personalSpace";
 import { newPerformance, type StoryRuntime } from "./storyRuntime";
 import { SwordTrail } from "./swordTrail";
 
@@ -69,6 +70,7 @@ const SEATED: ReadonlySet<HeroClip> = new Set(["otur", "sohbet", "bileme", "gozl
 
 /** Gösteride elde eşya yok: kahramanın kendi silahı görünür. */
 const BARE: HeroProps = { axe: false, carry: null };
+const CARRY_KEYS = ["odun", "testi", "sepet", "av", "kopuz", "cekic", "kepce"] as const;
 
 const HIT_MATERIAL = new MeshBasicMaterial({ visible: false });
 const AURA_RING = new RingGeometry(1.15, 1.75, 14).rotateX(-Math.PI / 2).translate(0, 0.12, 0);
@@ -167,6 +169,8 @@ export interface HeroWorld {
   yesterday: () => DayPlan;
   /** Yüklenmiş hayvan modelleri (sırtlanan ve asılan av için). */
   animalModels: () => ReadonlyMap<AnimalKind, AnimalModel>;
+  /** Kişisel alan: kahramanlar ve kalabalık birbirinin içine girmez (personalSpace.ts). */
+  space: PersonalSpace;
 }
 
 interface AnimatedHeroProps {
@@ -216,6 +220,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
   const live = useRef<SchedulePose | null>(null);
   const reactionScratch = useRef<ReactionFrame | null>(null);
   const performScratch = useRef<PerformanceFrame | null>(null);
+  const spaced = useMemo(() => ({ x: 0, z: 0 }), []);
 
   // Yeni kopya gelince klip baştan seçilsin; kahraman kalkınca canlı yer bırakılır.
   useEffect(() => {
@@ -468,6 +473,17 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     } else s.yaw += wrapAngle(targetYaw - s.yaw) * Math.min(1, dt * TURN_RATE);
     s.x = x;
     s.z = z;
+    // Kişisel alan: başkasının içinde duruyorsa omuz omuza açılır (yürürken etrafından dolanır); gösteride ve sahnede
+    // yerinden kıpırdamaz, ötekiler ona yer açar.
+    if (hidden) world.space.leave(hero);
+    else {
+      const performing = act !== null && act.catchUp === 0;
+      const walking = running !== null || pose.moving || (frame !== null && frame.catchUp > 0) || (act !== null && act.catchUp > 0);
+      const mode = performing || staged || blinking ? "sabit" : walking ? "yuru" : "dur";
+      world.space.place(hero, t, { x, z, yaw: s.yaw, radius: performing ? WIDE_RADIUS : clipRadius(clip), mode }, spaced);
+      x = spaced.x;
+      z = spaced.z;
+    }
     const y = groundY(terrain, { x, y: z });
     group.position.set(x, y, z);
     model.rotation.y = s.yaw;
@@ -477,11 +493,11 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     const props = running || blinking || (act && act.catchUp < 0.5) ? BARE : pose.props;
     const { axe, carry, weapon, hideWhileCarrying } = rig.props;
     if (axe) axe.visible = props.axe;
-    for (const key of ["odun", "testi", "sepet", "av"] as const) {
+    for (const key of CARRY_KEYS) {
       const prop = carry[key];
       if (prop) prop.visible = props.carry === key;
     }
-    const hideWeapon = props.axe || ((props.carry === "odun" || props.carry === "av") && hideWhileCarrying.length > 0);
+    const hideWeapon = props.axe || HANDHELD.has(props.carry) || ((props.carry === "odun" || props.carry === "av") && hideWhileCarrying.length > 0);
     const bow = rig.props.bow;
     // Okçu: yay yalnızca okçuluk kliplerinde elde, öbür vakit sırtta (omzunda yük varken sırtta da görünmez).
     const inHand = !hideWeapon && (!bow || BOW_IN_HAND.has(clip));

@@ -12,31 +12,44 @@
  *   · Efekt yerleri kahramanın gösteriye başladığı yere ve yöne göredir (dünya birimi): ahead öne, left sola, up yukarı.
  *   · Kişiye özel yoldaşların da (content/specialFollowers.ts) yetenekleri olabilir: utkumataraci mhellingtr'nin okçu
  *     setinin fener sarısı bir kardeşini oynar (YoldasCrowd gösteriyi olduğu yerde, önü açık bir yerde yapar).
+ *   · Takipçilerin seti sınıflarından gelir (CLASS_SKILLS): sınıfın üç yeteneği ve bir talim, tek ve kısa efektlerle.
+ *     Renk takipçinin nadirliğinden (RARITY_RAMP → gösterinin tint'i). Özel setler (kahramanlar, kişiye özel yoldaşlar)
+ *     her zaman daha zengindir: imza yeteneği yalnızca onlarda. Kimin hangi seti oynadığını skillsFor söyler.
  *
  * Saf veri ve fonksiyonlardır; testleri combat.test.ts içinde.
  */
 import type { SpecialModelId } from "../../content/specialFollowers";
 import type { ArrivalHeroId } from "../../content/story";
+import type { Character, ClassId, Rarity } from "../../types";
 import type { CombatClip, HeroClip } from "./heroModel";
 import { BINTAS_LANE, EGETUNCE_LANE, lanePoint, MHELLINGTR_LANE, type Field, type ImpactKind, type LanePoint } from "./training";
 
 // ── Donanım ve klip uzunlukları ────────────────────────────────────
 
-/** Dövüş donanımı: egetunce kılıç ve lavanta, mhellingtr yay, BinTaş ateş. */
-export type Kit = "kilic" | "yay" | "ates";
+/** Dövüş donanımı: egetunce kılıç ve lavanta, mhellingtr yay, BinTaş ateş; takipçilerde Kalkaneri kılıç, Okyeli yay,
+ * Ocakcan ve büyücü-şifacı asa. */
+export type Kit = "kilic" | "yay" | "ates" | "asa";
 export const HERO_KIT: Readonly<Record<ArrivalHeroId, Kit>> = { mhellingtr: "yay", egetunce: "kilic", bintas: "ates" };
 /** Gösteri yapabilenler: kahramanlar ve yetenekli kişiye özel yoldaşlar. */
 export type ActorId = ArrivalHeroId | SpecialModelId;
 export const ACTOR_KIT: Readonly<Record<ActorId, Kit>> = { ...HERO_KIT, utkumataraci: "yay" };
 export const isActor = (id: string): id is ActorId => Object.hasOwn(ACTOR_KIT, id);
 /** Gösteriyi yapan bir kahraman mı (talim meydanında şeridi var)? */
-export const isHeroActor = (id: ActorId): id is ArrivalHeroId => Object.hasOwn(HERO_KIT, id);
+export const isHeroActor = (id: string): id is ArrivalHeroId => Object.hasOwn(HERO_KIT, id);
+/** Takipçi sınıflarının donanımı (Blender: kahraman_iskelet.py → YOLDASLAR; büyücü-şifacı da Ocakcan gibi asa). */
+export const CLASS_KIT: Readonly<Record<ClassId, Kit>> = { kalkaneri: "kilic", okyeli: "yay", ocakcan: "asa" };
+/** Yeteneğin sahibi: kahraman, kişiye özel yoldaş ya da sınıf (takipçilerin ortak seti). */
+export type SkillOwner = ActorId | ClassId;
+export const isClassOwner = (id: string): id is ClassId => Object.hasOwn(CLASS_KIT, id);
+const kitOf = (owner: SkillOwner): Kit => (isClassOwner(owner) ? CLASS_KIT[owner] : ACTOR_KIT[owner]);
 
 /** Dövüş kliplerinin uzunluğu donanıma göre (saniye; Blender'daki clip_* ile aynı, heroModel.test.ts denetler). */
 export const COMBAT_LENGTH: Readonly<Record<Kit, Readonly<Record<CombatClip, number>>>> = {
   kilic: { hazir: 1.6, kacis: 0.92, zafer: 2.0, saldiri1: 0.95, saldiri2: 1.25, yetenek: 2.6, koruma: 2.3 },
   yay: { hazir: 1.6, kacis: 0.92, zafer: 2.0, saldiri1: 1.0, saldiri2: 1.9, yetenek: 2.9, koruma: 2.4 },
   ates: { hazir: 1.6, kacis: 0.92, zafer: 2.0, saldiri1: 1.0, saldiri2: 1.7, yetenek: 2.9, koruma: 2.3 },
+  // Asa, Blender'da ateşle aynı kollarla oynar (sağ elde asa, sol el boş).
+  asa: { hazir: 1.6, kacis: 0.92, zafer: 2.0, saldiri1: 1.0, saldiri2: 1.7, yetenek: 2.9, koruma: 2.3 },
 };
 
 /**
@@ -71,12 +84,28 @@ export type SkillId =
   | "av-dizisi"
   | "fener-oku"
   | "davul-kubbesi"
-  | "altin-yagmur";
+  | "altin-yagmur"
+  // Sınıf setleri (takipçiler)
+  | "kalkan-duvari"
+  | "oba-narasi"
+  | "buz-kirici"
+  | "kilic-talimi"
+  | "halat-oku"
+  | "buz-oku"
+  | "kartal-gozu"
+  | "ok-talimi"
+  | "ocak-cayi"
+  | "oba-davulu"
+  | "fener-isigi"
+  | "asa-talimi";
 
 /** imza: kahramanın en büyük yeteneği · saldiri · savunma · destek · dovus: temel saldırı dizisi. */
 export type SkillKind = "imza" | "saldiri" | "savunma" | "destek" | "dovus";
 
-export type Ramp = "gunes" | "lavanta" | "yildiz" | "alev" | "fener";
+/** Efekt rengi (fxCatalog.ts → RAMPS): kahramanların kendi renkleri ve nadirlik renkleri (sınıf setleri). */
+export type Ramp = "gunes" | "lavanta" | "yildiz" | "alev" | "fener" | Rarity;
+/** Sınıf setinin rengi takipçinin nadirliğinden: sıradan gri, nadir mavi, destansı mor, efsanevi altın. */
+export const RARITY_RAMP: Readonly<Record<Rarity, Ramp>> = { siradan: "siradan", nadir: "nadir", destansi: "destansi", efsanevi: "efsanevi", ulu: "ulu", goksel: "goksel" };
 export type Hand = "L" | "R";
 
 /** Efekt yerinin çerçevesi: turn kahramanın başladığı yöne göre dönüş (radyan). */
@@ -110,7 +139,7 @@ export type FxEvent =
    */
   | { kind: "takimyildiz"; at: number; origin: { ahead: number; up: number }; up: number; targets: readonly Point3[]; ramp?: Ramp }
   /** Koruma kubbesi; ayaz tanecikleri kubbeye çarpıp söner. */
-  | { kind: "kubbe"; at: number; end: number; radius: number; ramp: "lavanta" | "yildiz" | "fener" }
+  | { kind: "kubbe"; at: number; end: number; radius: number; ramp: Ramp }
   /**
    * Lavanta Kalkanı: saldırının geldiği yönde kalkan biçiminde ışık duvarı (ahead önde). Değen mermi geri seker; her
    * çarpışmada (hits) duvarda halka ve kıvılcım.
@@ -159,8 +188,8 @@ export interface SkillStep {
 
 export interface Skill {
   id: SkillId;
-  /** Gösteriyi yapan (kahraman ya da kişiye özel yoldaş). */
-  hero: ActorId;
+  /** Yeteneğin sahibi: kahraman, kişiye özel yoldaş ya da sınıf (o sınıftan her takipçi oynar). */
+  hero: SkillOwner;
   /** Kadrodaki adıyla (content/cast.ts → specialAbilities). */
   name: string;
   kind: SkillKind;
@@ -211,7 +240,7 @@ type At = (step: number, t: number) => number;
 
 interface SkillSpec {
   id: SkillId;
-  hero: ActorId;
+  hero: SkillOwner;
   name: string;
   kind: SkillKind;
   line: string;
@@ -328,7 +357,7 @@ function clearanceOf(fx: readonly FxEvent[], dashes: readonly { distance: number
 }
 
 function buildSkill(spec: SkillSpec): Skill {
-  const kit = ACTOR_KIT[spec.hero];
+  const kit = kitOf(spec.hero);
   const steps: SkillStep[] = [];
   let t = 0;
   for (const s of spec.steps) {
@@ -407,6 +436,23 @@ const STAR_TARGETS: readonly Point3[] = [
   { ahead: M.leftDummy.ahead - 0.3, left: M.leftDummy.left - 0.5, up: BODY - 0.4 },
   { ahead: M.leftDummy.ahead + 0.3, left: M.leftDummy.left + 0.5, up: BODY + 0.6 },
 ];
+
+// Takipçilerin sınıf setleri: kukla yok, hedefler gösterinin başladığı yerden öne doğru (dünya birimi).
+/** Sınıf setlerinin varsayılan rengi; gösteride takipçinin nadirliği boyar (tintFx). */
+const CLASS_RAMP: Ramp = "siradan";
+/** Kılıcın ve asanın değdiği yer, okun hedefi, halat okunun vardığı yer. */
+const MELEE = 4.6;
+const STAFF_REACH = 3.4;
+const SHOT = 14;
+const LONG_SHOT = 20;
+/** Bedenin çevresinde yayılan halkalar biraz önde başlar (parlama bedeni örtmesin). */
+const RING_AHEAD = 1.1;
+/** Oba Narası: kılıç göğe kalkınca (zafer klibinde sıçrayışın tepesi). */
+const NARA = 0.5;
+/** Oba Davulu: kollar açıldıktan sonra üç vuruş (koruma klibinde). */
+const DRUM_BEATS = [0.6, 1.05, 1.5] as const;
+/** Asanın ucu elden yukarı (dünya birimi). */
+const STAFF_TIP = 2.2;
 
 const SPECS: readonly SkillSpec[] = [
   // ── egetunce: Gün Kılıcı (sağ elde), lavanta demeti (sol elde) ──
@@ -671,14 +717,206 @@ const SPECS: readonly SkillSpec[] = [
       { kind: "darbe", at: at(1, A.firlat) + flight(B.dummy.ahead, 30), ahead: B.dummy.ahead - 0.8, power: 1.8, ramp: "alev" },
     ],
   },
+
+  // ── Takipçilerin sınıf setleri: sınıfın üç yeteneği ve bir talim. Tek ve kısa efekt; renk takipçinin nadirliğinden
+  // (gösterinin tint'i, RARITY_RAMP). Kuklalar yok: hedefler gösterinin başladığı yerden öne doğru. ──
+
+  // Kalkaneri: sağ elde kılıç, sol kolda kalkan.
+  {
+    id: "kalkan-duvari",
+    hero: "kalkaneri",
+    name: "Kalkan Duvarı",
+    kind: "savunma",
+    line: "Kalkanını kaldırır; çevresinde rüzgârı ve buzu geçirmeyen bir kubbe belirir.",
+    facing: "on",
+    steps: [{ clip: "koruma" }, { clip: "hazir", dur: 0.35 }],
+    fx: () => [{ kind: "kubbe", at: K.demet, end: 1.95, radius: 5.2, ramp: CLASS_RAMP }],
+  },
+  {
+    id: "oba-narasi",
+    hero: "kalkaneri",
+    name: "Oba Narası",
+    kind: "destek",
+    line: "Kılıcını göğe kaldırıp seslenir; sesi yerde halka halka yayılır, korkanlara cesaret verir.",
+    facing: "on",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "zafer" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "darbe", at: at(1, NARA), ahead: RING_AHEAD, power: 0.75, ramp: CLASS_RAMP, soft: true },
+      { kind: "darbe", at: at(1, NARA + 0.45), ahead: RING_AHEAD, power: 1.1, ramp: CLASS_RAMP, soft: true },
+    ],
+  },
+  {
+    id: "buz-kirici",
+    hero: "kalkaneri",
+    name: "Buz Kırıcı",
+    kind: "saldiri",
+    line: "Kılıcını tepeden indirir; yolu kapatan buz kütlesi paramparça olur.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri2" }, { clip: "hazir", dur: 0.45 }],
+    fx: (at) => [
+      { kind: "darbe", at: at(1, K.tepeden), ahead: MELEE, power: 1.2, ramp: CLASS_RAMP },
+      { kind: "toz", at: at(1, K.tepeden), ahead: MELEE, size: 1.1 },
+    ],
+  },
+  {
+    id: "kilic-talimi",
+    hero: "kalkaneri",
+    name: "Kılıç Talimi",
+    kind: "dovus",
+    line: "Yandan bir kesik, ardından tepeden iniş.",
+    steps: [{ clip: "hazir", dur: 0.35 }, { clip: "saldiri1" }, { clip: "saldiri2" }, { clip: "hazir", dur: 0.45 }],
+    fx: (at) => [
+      { kind: "darbe", at: at(1, K.yatay), ahead: MELEE - 0.3, power: 0.55, ramp: CLASS_RAMP },
+      { kind: "darbe", at: at(2, K.tepeden), ahead: MELEE, power: 0.9, ramp: CLASS_RAMP },
+    ],
+  },
+
+  // Okyeli: yay sol elde, çeken el sağ.
+  {
+    id: "halat-oku",
+    hero: "okyeli",
+    name: "Halat Oku",
+    kind: "saldiri",
+    line: "Yayını sonuna kadar gerer; ok uzaktaki kıyıya saplanır, halat köprüsünün ucunu tutturur.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri2" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => {
+      const dur = flight(LONG_SHOT, 56);
+      return [
+        { kind: "ok", at: at(1, Y.guclu), dur, hand: "L", ahead: LONG_SHOT, up: 1.6, style: "ok", ramp: CLASS_RAMP },
+        { kind: "darbe", at: at(1, Y.guclu) + dur, ahead: LONG_SHOT - 0.4, power: 0.6, ramp: CLASS_RAMP, soft: true },
+      ];
+    },
+  },
+  {
+    id: "buz-oku",
+    hero: "okyeli",
+    name: "Buz Oku",
+    kind: "saldiri",
+    line: "Çabucak gerip bırakır; ok yolu kapatan sarkıtı kırar.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri1" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => {
+      const dur = flight(SHOT, 60);
+      return [
+        { kind: "ok", at: at(1, Y.hizli), dur, hand: "L", ahead: SHOT, up: TARGET, style: "ok", ramp: CLASS_RAMP },
+        { kind: "darbe", at: at(1, Y.hizli) + dur, ahead: SHOT - 0.6, power: 0.8, ramp: CLASS_RAMP, soft: true },
+      ];
+    },
+  },
+  {
+    id: "kartal-gozu",
+    hero: "okyeli",
+    name: "Kartal Gözü",
+    kind: "destek",
+    line: "Ufku tarar; görüşü halka halka genişler, sisin ve karın ardındaki patikayı görür.",
+    facing: "on",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "gozlem", dur: 2.6 }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "darbe", at: at(1, 0.7), ahead: RING_AHEAD, power: 0.7, ramp: CLASS_RAMP, soft: true },
+      { kind: "darbe", at: at(1, 1.5), ahead: RING_AHEAD, power: 1.1, ramp: CLASS_RAMP, soft: true },
+    ],
+  },
+  {
+    id: "ok-talimi",
+    hero: "okyeli",
+    name: "Ok Talimi",
+    kind: "dovus",
+    line: "Hedefe hızlı bir atış, ardından geri sıçrayış.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri1" }, { clip: "kacis" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "ok", at: at(1, Y.hizli), dur: flight(SHOT, 62), hand: "L", ahead: SHOT, up: TARGET, style: "ok", ramp: CLASS_RAMP },
+      { kind: "toz", at: at(2, KC.kon), ahead: -1.1, size: 0.9 },
+    ],
+    dashes: (at) => [hop(at, 2)],
+  },
+
+  // Ocakcan (ve büyücü-şifacı): asa sağ elde, sol el boş.
+  {
+    id: "ocak-cayi",
+    hero: "ocakcan",
+    name: "Ocak Çayı",
+    kind: "destek",
+    line: "Yere çömelip ocağı canlandırır; avucunda sıcak bir ışık toplanır, buharı çevresini ısıtır.",
+    facing: "on",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "yetenek" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "darbe", at: at(1, A.avuc), ahead: RING_AHEAD, power: 0.5, ramp: CLASS_RAMP, soft: true },
+      { kind: "toplama", at: at(1, 1.2), end: at(1, 2.3), hand: "R", ramp: CLASS_RAMP, size: 0.9 },
+    ],
+  },
+  {
+    id: "oba-davulu",
+    hero: "ocakcan",
+    name: "Oba Davulu",
+    kind: "destek",
+    line: "Kollarını açar; davulunun ritmi yerde halka halka yayılır, herkes aynı adımda buluşur.",
+    facing: "on",
+    steps: [{ clip: "koruma" }, { clip: "hazir", dur: 0.35 }],
+    fx: () => DRUM_BEATS.map((t, i): FxEvent => ({ kind: "darbe", at: t, ahead: RING_AHEAD, power: 0.6 + i * 0.2, ramp: CLASS_RAMP, soft: true })),
+  },
+  {
+    id: "fener-isigi",
+    hero: "ocakcan",
+    name: "Fener Işığı",
+    kind: "destek",
+    line: "Asasını göğe kaldırır; ucunda karanlığı dağıtan bir ışık küresi yanar.",
+    facing: "on",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "zafer" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "toplama", at: at(1, 0.45), end: at(1, 1.9), hand: "R", ramp: CLASS_RAMP, size: 1.3, tip: STAFF_TIP },
+      { kind: "darbe", at: at(1, 1.9), ahead: RING_AHEAD, power: 0.7, ramp: CLASS_RAMP, soft: true },
+    ],
+  },
+  {
+    id: "asa-talimi",
+    hero: "ocakcan",
+    name: "Asa Talimi",
+    kind: "dovus",
+    line: "Asayla dürter, ardından iki elle ağır bir vuruş indirir.",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "saldiri1" }, { clip: "saldiri2" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "darbe", at: at(1, A.kor), ahead: STAFF_REACH, power: 0.5, ramp: CLASS_RAMP },
+      { kind: "toplama", at: at(2, 0.1), end: at(2, A.firlat), hand: "R", ramp: CLASS_RAMP, size: 0.7 },
+      { kind: "darbe", at: at(2, A.firlat), ahead: STAFF_REACH + 0.6, power: 0.9, ramp: CLASS_RAMP },
+    ],
+  },
 ];
 
 export const SKILLS: Readonly<Record<SkillId, Skill>> = Object.fromEntries(SPECS.map((s) => [s.id, buildSkill(s)])) as Record<SkillId, Skill>;
 
-/** Kahramanın yetenekleri: önce kadrodaki sırayla yetenekleri, en sonda dövüş dizisi. */
-export function skillsOf(hero: ActorId): Skill[] {
-  const all = SPECS.filter((s) => s.hero === hero).map((s) => SKILLS[s.id]);
+/** Bir sahibin (kahraman, kişiye özel yoldaş ya da sınıf) yetenekleri: önce sırayla yetenekleri, en sonda dövüş dizisi. */
+export function skillsOf(owner: SkillOwner): Skill[] {
+  const all = SPECS.filter((s) => s.hero === owner).map((s) => SKILLS[s.id]);
   return [...all.filter((s) => s.kind !== "dovus"), ...all.filter((s) => s.kind === "dovus")];
+}
+
+/** Sınıfların ortak setleri (takipçiler): üç sınıf yeteneği ve en sonda talim. */
+export const CLASS_SKILLS: Readonly<Record<ClassId, readonly Skill[]>> = {
+  kalkaneri: skillsOf("kalkaneri"),
+  okyeli: skillsOf("okyeli"),
+  ocakcan: skillsOf("ocakcan"),
+};
+
+type SkillHolder = Pick<Character, "id" | "class">;
+
+/** Karakterin seti: kahramanlara ve kişiye özel yoldaşlara kendi özel setleri, diğer herkese sınıfının seti. */
+export function skillsFor(c: SkillHolder): readonly Skill[] {
+  return isActor(c.id) ? skillsOf(c.id) : CLASS_SKILLS[c.class.id];
+}
+
+/** Karakter bu yeteneği oynayabilir mi (kendi seti ya da sınıfının seti)? */
+export function canPerform(c: SkillHolder, skill: SkillId): boolean {
+  const owner = SKILLS[skill].hero;
+  return isActor(c.id) ? owner === c.id : owner === c.class.id;
+}
+
+/** Gösterinin rengi: sınıf setleri takipçinin nadirliğiyle boyanır; özel setlerin renkleri kendinden (null). */
+export function performanceTint(c: Pick<Character, "id" | "rarity">, skill: SkillId): Ramp | null {
+  return isClassOwner(SKILLS[skill].hero) && !isActor(c.id) ? RARITY_RAMP[c.rarity] : null;
+}
+
+/** Efektleri verilen renge boyar (ateş ve kor okları kendi alev rengini korur). */
+export function tintFx(fx: readonly FxEvent[], tint: Ramp | null | undefined): readonly FxEvent[] {
+  if (!tint) return fx;
+  return fx.map((e) => ("ramp" in e && !(e.kind === "ok" && (e.style === "ates" || e.style === "kor")) ? { ...e, ramp: tint } : e));
 }
 
 /** Kadrodaki yetenek adından ("Gün Kılıcı") yetenek. */
@@ -701,8 +939,11 @@ export interface Vec3Like {
 export interface Performance {
   /** Her gösterinin kendi numarası (efektler buna göre kurulur). */
   id: number;
-  hero: ActorId;
+  /** Gösteriyi yapan karakterin kimliği (kahraman, kişiye özel yoldaş ya da takipçi). */
+  hero: string;
   skill: SkillId;
+  /** Efektlerin rengi (sınıf setinde takipçinin nadirliği); null: yeteneğin kendi rengi. */
+  tint: Ramp | null;
   /** Başladığı an (dünya saati, saniye). Stüdyo her karede videonun saatine göre yeniden yazar. */
   start: number;
   /** Kahramanın gösteriye başladığı yer (y: zemin) ve yön; ilk karede AnimatedHero yazar. */

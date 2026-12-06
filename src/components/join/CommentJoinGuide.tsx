@@ -32,7 +32,7 @@ export function CommentJoinGuide() {
           Videolarımızın altına böyle yaz: kahramanın bu adla Kut Kapısı'ndan doğar. Adını değiştirmek istersen yeniden yaz; en son yazdığın geçer.
         </p>
         <p className="text-sm text-buz-300">
-          <span className="text-buz-100">adım Kara Şahin</span> ya da <span className="text-buz-100">#katıl Kara Şahin</span> da olur. Ad en çok {HERO_NAME_MAX} harf ve 4 sözcük olabilir;
+          <span className="text-buz-100">adım Kara Şahin</span> ya da <span className="text-buz-100">#katıl Kara Şahin</span> de olur. Ad en çok {HERO_NAME_MAX} harf ve 4 sözcük olabilir;
           küfürlü, bağlantılı ya da kadronun adını taşıyan adlar kabul edilmez.
         </p>
       </article>

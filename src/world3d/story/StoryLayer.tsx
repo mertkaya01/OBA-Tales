@@ -27,6 +27,8 @@ import { TrainingGround } from "./TrainingGround";
 import { KutadaSoundDirector } from "./KutadaSoundDirector";
 import { useAnimalModels } from "./animalModel";
 import { kutadaSites } from "./kutadaSites";
+import { PersonalSpace } from "./personalSpace";
+import { isWalkable } from "./walkGrid";
 import { storyTime } from "./storyClock";
 import { ARRIVAL_ORDER, type ArrivalHeroId } from "../../content/story";
 import { callHero } from "./storyRuntime";
@@ -98,6 +100,7 @@ export function StoryLayer({ scene, characters, models, yoldaslar, yoldasModels,
         return before.current.plan;
       },
       animalModels: () => animalRef.current,
+      space: new PersonalSpace((x, z) => isWalkable(sites.grid, { x, y: z })),
     }),
     // Kahraman listesi metin olarak karşılaştırılır: aynı kalınca dünya da aynı kalır, kahramanlar yeniden kurulmaz.
     [terrain, sites, story, motionUniforms, heroKey],

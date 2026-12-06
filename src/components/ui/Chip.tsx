@@ -24,7 +24,7 @@ export function Chip({ pressed, onToggle, children, icon, count, activeClassName
       aria-pressed={pressed}
       onClick={onToggle}
       className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
+        "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
         pressed
           ? (activeClassName ?? "border-gunozu-400 bg-gunozu-400/20 text-gunozu-100")
           : "border-white/15 text-buz-200 hover:border-white/30 hover:bg-white/5",

@@ -1,5 +1,5 @@
 /**
- * Nadirlik dizini — obada her nadirlikten kaç kahraman var? Bir kutuya tıklamak aşağıdaki ızgarayı o nadirliğe süzer.
+ * Nadirlik dizini — obada her nadirlikten kaç yoldaş var? Bir kutuya tıklamak aşağıdaki ızgarayı o nadirliğe süzer.
  */
 import { RARITY_INFO } from "../../content/rarities";
 import { cn } from "../../lib/cn";
@@ -56,7 +56,7 @@ export function RarityIndex({ shares, selected, onToggle }: RarityIndexProps) {
               </span>
               <span className="flex items-baseline gap-2">
                 <span className="font-display text-3xl tabular-nums text-buz-50">{formatNumber(count)}</span>
-                <span className="text-sm text-buz-300">kahraman · %{percent}</span>
+                <span className="text-sm tabular-nums text-buz-300">yoldaş · %{percent}</span>
               </span>
               <span className="h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
                 <span className={cn("block h-full rounded-full", BAR[rarity])} style={{ width: `${percent}%` }} />

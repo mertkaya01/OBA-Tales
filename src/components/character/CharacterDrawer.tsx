@@ -18,8 +18,8 @@ import { formatDate, formatNumber } from "../../lib/text";
 import { JOB_LABEL, nextJob, yoldasJob } from "../../lib/yoldasJobs";
 import { useAppStore } from "../../state/useAppStore";
 import type { Character } from "../../types";
-import { isActor, isHeroActor, skillByName, skillsOf, type Skill } from "../../world3d/story/combat";
-import { Badge, type BadgeTone } from "../ui/Badge";
+import { isActor, isHeroActor, skillByName, skillsFor, skillsOf, type Skill } from "../../world3d/story/combat";
+import { Badge } from "../ui/Badge";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
 import { AttributeBars } from "./AttributeBars";
@@ -28,16 +28,9 @@ import { ClassIcon } from "./ClassIcon";
 import { LivePortraitSlot } from "./LivePortraitSlot";
 import { PlatformIcon } from "./PlatformIcon";
 import { ShareButtons } from "./ShareButtons";
-import { RARITY_TEXT } from "./styles";
+import { RARITY_BADGE, RARITY_TEXT } from "./styles";
 
-const RARITY_TONE: Record<Character["rarity"], BadgeTone> = {
-  siradan: "neutral",
-  nadir: "green",
-  destansi: "purple",
-  efsanevi: "red",
-  ulu: "gold",
-  goksel: "ice",
-};
+
 
 export function CharacterDrawer() {
   const selectedId = useAppStore((s) => s.selectedId);
@@ -75,15 +68,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** "Göster": kahraman yeteneğini haritada oynar. Telefonda çekmece kapanır ki gösteri görünsün. */
-function ShowSkillButton({ skill, label, wide = false }: { skill: Skill; label: string; wide?: boolean }) {
+/** "Göster": karakter yeteneğini haritada oynar. Telefonda çekmece kapanır ki gösteri görünsün. */
+function ShowSkillButton({ performer, skill, label, wide = false }: { performer: string; skill: Skill; label: string; wide?: boolean }) {
   const showSkill = useAppStore((s) => s.showSkill);
   const select = useAppStore((s) => s.select);
   return (
     <button
       type="button"
       onClick={() => {
-        showSkill(skill.hero, skill.id);
+        showSkill(performer, skill.id);
         if (window.matchMedia("(max-width: 767px)").matches) select(null);
       }}
       title={`${skill.name}: ${skill.line}`}
@@ -102,10 +95,12 @@ function CharacterDetails({ character: c }: { character: Character }) {
   const setRegions = useAppStore((s) => s.setRegions);
   const view = useAppStore((s) => s.view);
   const { pathname } = useLocation();
-  // Yetenek gösterisi yalnızca 3D haritada: Kutada'nın kahramanları ve yetenekli konuk yoldaşlar (utkumataraci).
+  // Yetenek gösterisi yalnızca 3D haritada: kahramanlar, kişiye özel yoldaşlar (utkumataraci) ve Kutada'da yaşayan
+  // takipçiler (sınıflarının seti, rengi nadirliklerinden; combat.ts → skillsFor).
   const actor = isActor(c.id) ? c.id : null;
-  const canShow = pathname === "/" && view === "dunya" && actor !== null;
-  const fight = canShow && actor ? skillsOf(actor).find((s) => s.kind === "dovus") : undefined;
+  const classPerformer = !actor && c.roleType === "follower" && c.region === "kutada";
+  const canShow = pathname === "/" && view === "dunya" && (actor !== null || classPerformer);
+  const fight = canShow ? skillsFor(c).find((s) => s.kind === "dovus") : undefined;
   // Konuk yoldaşın yetenekleri kadroda yazılı değil: doğrudan gösterilerinden (combat.ts).
   const guestSkills = actor && !isHeroActor(actor) ? skillsOf(actor).filter((s) => s.kind !== "dovus") : [];
   const navigate = useNavigate();
@@ -122,7 +117,7 @@ function CharacterDetails({ character: c }: { character: Character }) {
         <p className="mt-3 text-sm text-buz-300">@{c.handle}</p>
         <p className={cn("font-display text-lg", RARITY_TEXT[c.rarity])}>{c.title}</p>
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">
-          <Badge tone={RARITY_TONE[c.rarity]}>
+          <Badge colorClassName={RARITY_BADGE[c.rarity]}>
             {rarity.label} · {rarity.title}
           </Badge>
           <Badge tone="ice" icon={<ClassIcon classId={c.class.id} className="size-3.5" />}>
@@ -187,7 +182,7 @@ function CharacterDetails({ character: c }: { character: Character }) {
                       <span className={cn("font-semibold", RARITY_TEXT[c.rarity])}>{name}</span>
                       {rest.length > 0 && <>: {rest.join(": ")}</>}
                     </p>
-                    {skill && <ShowSkillButton skill={skill} label="Göster" />}
+                    {skill && <ShowSkillButton performer={c.id} skill={skill} label="Göster" />}
                   </div>
                 </li>
               );
@@ -195,7 +190,7 @@ function CharacterDetails({ character: c }: { character: Character }) {
           </ul>
           {fight && (
             <div className="mt-2">
-              <ShowSkillButton skill={fight} label={`Dövüş gösterisi · ${fight.name}`} wide />
+              <ShowSkillButton performer={c.id} skill={fight} label={`Dövüş gösterisi · ${fight.name}`} wide />
             </div>
           )}
         </Section>
@@ -210,14 +205,14 @@ function CharacterDetails({ character: c }: { character: Character }) {
                   <p>
                     <span className={cn("font-semibold", RARITY_TEXT[c.rarity])}>{skill.name}</span>: {skill.line}
                   </p>
-                  {canShow && <ShowSkillButton skill={skill} label="Göster" />}
+                  {canShow && <ShowSkillButton performer={c.id} skill={skill} label="Göster" />}
                 </div>
               </li>
             ))}
           </ul>
           {fight && (
             <div className="mt-2">
-              <ShowSkillButton skill={fight} label={`Dövüş gösterisi · ${fight.name}`} wide />
+              <ShowSkillButton performer={c.id} skill={fight} label={`Dövüş gösterisi · ${fight.name}`} wide />
             </div>
           )}
         </Section>
@@ -227,11 +222,39 @@ function CharacterDetails({ character: c }: { character: Character }) {
         <p className="text-sm text-buz-100">
           <span className="font-semibold">{cls.name}</span> · {cls.role}
         </p>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-buz-300">
-          {cls.abilities.map((ability) => (
-            <li key={ability}>{ability}</li>
-          ))}
-        </ul>
+        {classPerformer ? (
+          // Takipçinin seti sınıfından: her yetenek haritada gösterilebilir, en sonda talim.
+          <>
+            <ul className="mt-2 space-y-1.5">
+              {cls.abilities.map((ability) => {
+                const [name, ...rest] = ability.split(": ");
+                const skill = canShow ? skillByName(c.class.id, name) : null;
+                return (
+                  <li key={ability} className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-sm text-buz-200">
+                    <div className="flex items-start justify-between gap-2">
+                      <p>
+                        <span className={cn("font-semibold", RARITY_TEXT[c.rarity])}>{name}</span>
+                        {rest.length > 0 && <>: {rest.join(": ")}</>}
+                      </p>
+                      {skill && <ShowSkillButton performer={c.id} skill={skill} label="Göster" />}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {fight && (
+              <div className="mt-2">
+                <ShowSkillButton performer={c.id} skill={fight} label={`Talim gösterisi · ${fight.name}`} wide />
+              </div>
+            )}
+          </>
+        ) : (
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-buz-300">
+            {cls.abilities.map((ability) => (
+              <li key={ability}>{ability}</li>
+            ))}
+          </ul>
+        )}
       </Section>
 
       <Section title="Platformlar">

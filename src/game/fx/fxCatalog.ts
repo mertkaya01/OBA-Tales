@@ -32,6 +32,8 @@ export const RAMPS = {
   ates: ["#4a1712", "#8a1f17", "#c9281f", "#f2561d", "#ff8a2a", "#ffc23d", "#ffe26b", "#fff3a6", "#ffffff"],
   isik: ["#1b2a4a", "#3f5f8f", "#7fa8d8", "#b8dcf6", "#d6f1ff", "#eef9ff", "#ffffff", "#ffffff"],
   // Nadirlik rampaları: sıradan gri · nadir mavi · destansı mor · efsanevi sarı · ulu kırmızı · göksel turkuaz
+  // (takipçilerin sınıf yetenekleri de bunlarla boyanır: combat.ts → RARITY_RAMP)
+  siradan: ["#15181d", "#2b3139", "#4b545f", "#77818d", "#a3acb7", "#c9d0d8", "#eceff3", "#ffffff"],
   destansi: ["#1a0f2e", "#341c5c", "#55308e", "#7a4cc0", "#9a6af0", "#bb98f2", "#e2d4ff", "#ffffff"],
   efsanevi: ["#3b2a08", "#7a5a10", "#c49a1a", "#ffc93c", "#ffe680", "#fff3b8", "#fffbe8", "#ffffff"],
   ulu: ["#2e0808", "#6e1414", "#b02222", "#ff4d4d", "#ff8a78", "#ffc2b4", "#ffe8e2", "#ffffff"],

@@ -6,8 +6,9 @@
  *     kendi sınıf ve kademelerinin çiziminin başına yazılır (kalanlar hiç çizilmez).
  *   · Klip değişince eski klip 0,25 sn içinde söner (ekran kartında iki karenin karışımı).
  *   · Seçilen yoldaş işini bırakıp kameraya döner, el sallar.
- *   · Yetenekli konuk yoldaş (utkumataraci) çekmecedeki "Göster" ile işini bırakır, yakında önü açık bir yere koşar,
- *     yeteneğini oynar (combat.ts; efektleri SkillFx), sonra işine döner. Ellerinin yeri efektler için yazılır.
+ *   · Her yoldaş çekmecedeki "Göster" ile işini bırakır, yakında önü açık bir yere koşar, yeteneğini oynar, sonra
+ *     işine döner (combat.ts; efektleri SkillFx). Kişiye özel yoldaş (utkumataraci) kendi setini, takipçi sınıfının
+ *     setini oynar (rengi nadirliğinden). Aynı anda tek takipçi gösteri yapar. Ellerinin yeri efektler için yazılır.
  *   · Avcı yoldaş vurduğu geyiği omzunda taşır (geyiğin donmuş kopyası, kahramandaki gibi).
  *   · Ad plakası, seçim halkası ve kamera izleme için canlı yer `placement.track`'e yazılır; tıklama görünmez
  *     kapsüllerle yakalanır.
@@ -43,6 +44,7 @@ import { ANIMALS } from "./animals";
 import { BOW_IN_HAND, BowFx, bowPhase, FINGER_REACH, GRIP_REACH, isBowString, stringEnds, type BowPoints } from "./bowDraw";
 import type { PerformanceFrame } from "./combat";
 import { guestPerformance, type GuestPhase, type GuestStage, type StagePose } from "./performStage";
+import { clipRadius, WIDE_RADIUS } from "./personalSpace";
 import { BODY_SPECS, clipFrames, yoldasBody, type BoneTexture, type YoldasBody, type YoldasModel } from "./yoldasModel";
 import { PROP_BIT, tierGeometries, yoldasDepthMaterial, yoldasMaterial, yoldasPalette, type YoldasUniforms } from "./yoldasRig";
 import { buildQueued, YOLDAS_ONE_SHOT, yoldasPoseAt, yoldasTimeline, type YoldasClip, type YoldasPlan, type YoldasPose } from "./yoldasLife";
@@ -315,6 +317,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       p2: new Vector3(),
       act: { clip: "hazir", clipTime: 0, turn: 0, ahead: 0, catchUp: 0 } as PerformanceFrame,
       body: { x: 0, z: 0, yaw: 0, clip: "bosta", clipTime: 0, lift: 0, hidden: false } as StagePose,
+      spaced: { x: 0, z: 0 },
     }),
     [],
   );
@@ -401,10 +404,19 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
         body.lift = pose.lift;
         body.hidden = pose.hidden;
       }
-      const { x, z, lift, hidden } = body;
-      let { clip, clipTime, yaw } = body;
+      const { lift, hidden } = body;
+      let { x, z, clip, clipTime, yaw } = body;
       const acting = phase === "gosteri" || phase === "donus";
       const performing = acting || phase === "kosu";
+      // Kişisel alan: başkasının içinde duruyorsa omuz omuza açılır (yürürken etrafından dolanır); gösteri yapan
+      // yerinden kıpırdamaz. Çadırında ya da kulenin tepesindeyken yer tutmaz.
+      if (hidden || lift > 0.5) world.space.leave(m.id);
+      else {
+        const mode = phase === "gosteri" ? "sabit" : phase === "kosu" || phase === "donus" || (!perf && pose.moving) ? "yuru" : "dur";
+        world.space.place(m.id, t, { x, z, yaw, radius: phase === "gosteri" ? WIDE_RADIUS : clipRadius(clip), mode }, scratch.spaced);
+        x = scratch.spaced.x;
+        z = scratch.spaced.z;
+      }
       // Seçilince: kameraya dönüp el sallar (yürüyorsa durur).
       if (!performing && wave.id === m.id && t - wave.at < WAVE_SECONDS) {
         clip = "selam";

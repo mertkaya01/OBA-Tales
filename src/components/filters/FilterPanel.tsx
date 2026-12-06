@@ -68,7 +68,7 @@ export function FilterPanel({ facets, resultCount }: FilterPanelProps) {
         aria-controls={panelId}
         onClick={() => setFilterPanelOpen(!open)}
         className={cn(
-          "flex items-center gap-2 rounded-xl border px-3 py-2 font-display text-sm shadow-lg backdrop-blur transition-colors max-md:h-11 max-md:px-3",
+          "flex items-center gap-2 rounded-xl border px-3 py-2 font-display text-sm shadow-lg backdrop-blur transition-colors max-md:h-11 max-md:min-w-11 max-md:justify-center max-md:px-3",
           open ? "border-gunozu-400/60 bg-gunozu-400/20 text-gunozu-100" : "border-white/15 bg-gece-900/90 text-buz-100 hover:bg-gece-800",
         )}
       >
@@ -90,7 +90,7 @@ export function FilterPanel({ facets, resultCount }: FilterPanelProps) {
             <button
               type="button"
               onClick={() => setFilterPanelOpen(false)}
-              className="rounded-lg p-1.5 text-buz-200 hover:bg-white/10"
+              className="-mr-2 grid size-11 place-items-center rounded-xl text-buz-200 transition-colors hover:bg-white/10"
               aria-label="Filtreleri kapat"
             >
               <X aria-hidden className="size-5" />
@@ -136,23 +136,23 @@ export function FilterPanel({ facets, resultCount }: FilterPanelProps) {
             <FilterGroup title="Özel durum" options={specialOptions} selected={filters.special} onToggle={toggleSpecial} />
           </div>
 
-          <footer className="flex items-center justify-between gap-2 border-t border-white/10 px-4 py-3">
+          <footer className="flex items-center justify-between gap-2 border-t border-white/10 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
             <button
               type="button"
               onClick={resetFilters}
               disabled={countActiveFilters(filters) === 0}
-              className="rounded-lg px-3 py-2 text-sm text-buz-200 underline decoration-dotted hover:text-buz-50 disabled:no-underline disabled:opacity-40"
+              className="-ml-3 min-h-11 rounded-lg px-3 py-2 text-sm text-buz-200 underline decoration-dotted hover:text-buz-50 disabled:no-underline disabled:opacity-40"
             >
               Hepsini temizle
             </button>
             <button
               type="button"
               onClick={() => setFilterPanelOpen(false)}
-              className="rounded-lg bg-gunozu-400 px-4 py-2 font-display text-sm text-gece-950 hover:bg-gunozu-300 md:hidden"
+              className="min-h-11 rounded-lg bg-gunozu-400 px-4 py-2 font-display text-sm tabular-nums text-gece-950 hover:bg-gunozu-300 md:hidden"
             >
               {formatNumber(resultCount)} kahramanı göster
             </button>
-            <span className="hidden text-sm text-buz-300 md:inline" aria-live="polite">
+            <span className="hidden text-sm tabular-nums text-buz-300 md:inline" aria-live="polite">
               {formatNumber(resultCount)} kahraman
             </span>
           </footer>

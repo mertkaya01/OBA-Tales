@@ -7,7 +7,12 @@
  *   12–15  toplama: mhellingtr meyve, egetunce ve BinTaş ot toplar
  *   15–19  av: mhellingtr çayırda iz sürer, günün avına göre pusu kurar (geyik, tavşan, kuş; huntScenes.ts);
  *          egetunce iz arar; BinTaş otları kurutur, ocağa bakar
- *   19–01  ateş başında oturur, sohbet eder; BinTaş ara ara ateşe odun atar
+ *   19–01  ateş başında oturur, sohbet eder; BinTaş ara ara ateşe odun atar. Ara ara bir uğraş: en sevdiği
+ *          (egetunce kılıç bakımı, mhellingtr yıldız gözlemi, BinTaş alev dansı) ya da günün boş vakit uğraşı
+ *          (leisure.ts: kopuz, bileme, gözlem, alev dansı, uyuklama; herkes bir haftada hepsini oynar).
+ *          egetunce 23.10'dan uykuya kadar Kut Kapısı'nda nöbet tutar.
+ *   Ayrıca: BinTaş kazanı kepçeyle karıştırır, egetunce iz sürerken tavşan tuzağı kurar, talimden önce kuklanın
+ *   kazığını çekiçle çakar.
  *
  *   · Her kahramanın günü bir kez, sıralı parçalar (yürü, dur, gizli) olarak kurulur; o andaki duruş bu çizelgeden
  *     okunur. Herkes aynı anda aynı şeyi görür (çeşitlilik tarihten gelir).
@@ -21,6 +26,7 @@ import { createRng, seedFrom, type Rng } from "../../lib/random";
 import type { Coordinates } from "../../types";
 import { CHARACTER_SIZE } from "../characters/instanceData";
 import type { HeroClip, ScheduleClip } from "./heroModel";
+import { DAILY_CLIP_LENGTH } from "./clips";
 import { SKILLS, type SkillId } from "./combat";
 import { RUN_CLIP_SPEED, WALK_CLIP_SPEED } from "./heroMotion";
 import { yawTo, type KutadaSites, type WorkSpot } from "./kutadaSites";
@@ -28,11 +34,13 @@ import { at, DAY_SECONDS } from "./storyClock";
 import { huntTarget, markReturn, type AnimalEvent, type AnimalKind } from "./animals";
 import { huntScene, type HuntActor, type Kill, type Shot } from "./huntScenes";
 import { findWalk } from "./walkGrid";
+import { leisureFits, pickLeisure, type LeisureClip } from "./leisure";
 
 export { ARROW_SPEED, arrowFlight, type Kill, type Shot } from "./huntScenes";
 
-export type Activity = "uyku" | "uyanis" | "sabah" | "odun" | "tasima" | "su" | "toplama" | "av" | "iz" | "kurutma" | "ates" | "talim" | "yol";
-export type Carry = "odun" | "testi" | "sepet" | "av" | null;
+export type Activity = "uyku" | "uyanis" | "sabah" | "odun" | "tasima" | "su" | "toplama" | "av" | "iz" | "kurutma" | "ates" | "talim" | "nobet" | "yol";
+/** Taşınan ya da elde tutulan eşya: sırtta odun, omuzda testi, belde sepet, sırtta av; elde kopuz, çekiç, kepçe. */
+export type Carry = "odun" | "testi" | "sepet" | "av" | "kopuz" | "cekic" | "kepce" | null;
 
 export interface HeroProps {
   /** Elinde balta (kılıcı ya da yayı o sırada görünmez). */
@@ -141,35 +149,8 @@ const CLIP_GROUND: Partial<Record<HeroClip, number>> = {
 /** Gerçek yürüyüş klibinin biraz altında: ayaklar kaymaz, adımlar rahat görünür. */
 const PACE = 0.95;
 
-/** Gün düzeni kliplerinin uzunluğu (saniye; Blender'daki CLIPS ile aynı, heroModel.test.ts denetler). */
-export const CLIP_LENGTH: Readonly<Record<ScheduleClip, number>> = {
-  bosta: 2.4,
-  yuru: 1.0,
-  kos: 0.62,
-  balta: 1.3,
-  yay: 2.6,
-  topla: 2.2,
-  tasi: 1.1,
-  otur: 3.0,
-  sohbet: 3.0,
-  selam: 1.8,
-  esne: 3.0,
-  cadir: 1.6,
-  yika: 2.6,
-  sinsi: 1.6,
-  isinma: 3.2,
-  bileme: 4.0,
-  gozlem: 4.0,
-  "alev-dansi": 3.6,
-  iz: 4.0,
-  pusu: 2.4,
-  "diz-nisan": 3.6,
-  "gok-nisan": 2.8,
-  "cabuk-atis": 1.3,
-  saygi: 3.0,
-  sirtla: 2.4,
-  as: 2.2,
-};
+/** Günlük kliplerin uzunluğu (saniye; her modelde aynı, story/clips.ts). */
+export const CLIP_LENGTH: Readonly<Record<ScheduleClip, number>> = DAILY_CLIP_LENGTH;
 
 /** Baltanın gövdeye indiği an (balta klibinde). */
 export const AXE_IMPACT = 0.62;
@@ -180,6 +161,9 @@ const WOOD: HeroProps = { axe: false, carry: "odun" };
 const JUG: HeroProps = { axe: false, carry: "testi" };
 const BASKET: HeroProps = { axe: false, carry: "sepet" };
 const CATCH: HeroProps = { axe: false, carry: "av" };
+const KOPUZ: HeroProps = { axe: false, carry: "kopuz" };
+const HAMMER: HeroProps = { axe: false, carry: "cekic" };
+const LADLE: HeroProps = { axe: false, carry: "kepce" };
 
 /**
  * Yay klibinde okun bırakıldığı an. Klip okçuluğun evreleriyle: sadaktan ok al (0,32), yaya yerleştir (0,62), kaldır
@@ -355,7 +339,15 @@ const TRAIN_AT: Readonly<Record<ArrivalHeroId, number>> = { mhellingtr: at(17, 3
 
 const between = (rng: Rng, a: number, b: number) => a + (b - a) * rng.next();
 
-/** Ateş başında: oturur, ara ara sohbet eder (BinTaş arada ateşe odun atar). */
+/** Kahramanın en sevdiği uğraş: ateş başında en sık bunu yapar. */
+const FAVOURITE: Readonly<Record<ArrivalHeroId, LeisureClip>> = { egetunce: "bileme", mhellingtr: "gozlem", bintas: "alev-dansi" };
+
+const toward = (from: Coordinates, to: Coordinates, d: number): Coordinates => {
+  const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  return { x: from.x + ((to.x - from.x) / len) * d, y: from.y + ((to.y - from.y) / len) * d };
+};
+
+/** Ateş başında: oturur, ara ara sohbet eder (BinTaş arada ateşe odun atar), arada bir uğraşa dalar. */
 function campfire(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: number, rng: Rng, plan: DayPlan) {
   const seat = sites.homes[id].seat;
   let nextFeed = b.t + between(rng, 900, 1500);
@@ -370,20 +362,56 @@ function campfire(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: numb
       continue;
     }
     b.stay(between(rng, 30, 90), "otur", "ates", NO_PROPS, seat.yaw).stay(between(rng, 15, 45), "sohbet", "ates", NO_PROPS, seat.yaw);
-    // Ara ara kendi uğraşı: egetunce kılıcının bakımını yapar, mhellingtr gece yıldızları gösterir, BinTaş ocağın
-    // başında alev dansı eder.
+    // Ara ara bir uğraş: en sevdiği ya da günün boş vakit uğraşlarından biri (saati uymayan atlanır).
     const roll = rng.next();
-    if (id === "egetunce" && roll < 0.35) b.stay(between(rng, 40, 80), "bileme", "ates", NO_PROPS, seat.yaw);
-    else if (id === "mhellingtr" && roll < 0.4 && isNight(b.t)) b.stay(between(rng, 50, 100), "gozlem", "ates", NO_PROPS, seat.yaw);
-    else if (id === "bintas" && roll < 0.25 && b.t + 120 < until) {
-      b.walk(sites.fireSpot.at, "yuru", "ates").stay(between(rng, 30, 50), "alev-dansi", "ates", NO_PROPS, sites.fireSpot.yaw).walk(seat.at, "yuru", "yol");
-    }
+    const favourite = FAVOURITE[id];
+    const pick = roll < 0.15 ? (leisureFits(favourite, b.t) ? favourite : null) : roll < 0.35 ? pickLeisure(id, plan.day, b.t, (roll - 0.15) / 0.2) : null;
+    if (pick && b.t + 150 < until) pastime(b, sites, id, pick, rng);
   }
   b.cutAt(until);
 }
 
-/** Gece mi (yıldız gözlemi için): 21.00'den sonra ya da gece yarısından uykuya kadar. */
-const isNight = (t: number) => t >= at(21) || t < at(4);
+/** Ateş başında bir uğraş; sonunda yine oturağında. */
+function pastime(b: Builder, sites: KutadaSites, id: ArrivalHeroId, clip: LeisureClip, rng: Rng) {
+  const seat = sites.homes[id].seat;
+  const fire = sites.fireSpot.target;
+  switch (clip) {
+    case "bileme":
+      // egetunce kılıcının, öbürleri baltasının ağzını siler.
+      b.stay(between(rng, 90, 180), "bileme", "ates", id === "egetunce" ? NO_PROPS : AXE, seat.yaw);
+      return;
+    case "gozlem":
+      b.stay(between(rng, 90, 180), "gozlem", "ates", NO_PROPS, seat.yaw);
+      return;
+    case "kopuz":
+      b.stay(between(rng, 120, 300), "kopuz", "ates", KOPUZ, seat.yaw);
+      return;
+    case "alev-dansi":
+      // BinTaş ocağın dibinde, öbürleri kütüğünün önünde.
+      if (id === "bintas") {
+        b.walk(sites.fireSpot.at, "yuru", "ates").stay(between(rng, 40, 70), "alev-dansi", "ates", NO_PROPS, sites.fireSpot.yaw).walk(seat.at, "yuru", "yol");
+        return;
+      }
+      b.walk(toward(seat.at, fire, 1.6), "yuru", "ates", NO_PROPS, true).stay(between(rng, 40, 70), "alev-dansi", "ates", NO_PROPS, seat.yaw).walk(seat.at, "yuru", "yol", NO_PROPS, true);
+      return;
+    case "uyu":
+      // Kütüğünün önünde, ateşe paralel yan uzanır, bir süre uyuklar.
+      b.walk(toward(seat.at, fire, 1.3), "yuru", "ates", NO_PROPS, true).stay(between(rng, 180, 420), "uyu", "ates", NO_PROPS, seat.yaw + Math.PI / 2).walk(seat.at, "yuru", "yol", NO_PROPS, true);
+      return;
+  }
+}
+
+/** egetunce'nin gece nöbeti: Kut Kapısı'nın çevresinde, kampa en yakın nöbet yeri (yoldaş kampı yoksa nöbet yok). */
+function nightPost(sites: KutadaSites): WorkSpot | null {
+  const camp = sites.yoldas;
+  if (!camp || camp.posts.length === 0) return null;
+  // Kapının çevresindekiler önde, kampın kenarındaki son altı nöbet yeri değil (yoldasLife.ts → guard).
+  const portal = camp.posts.slice(0, Math.max(1, camp.posts.length - 6));
+  const far = (p: WorkSpot) => Math.hypot(p.at.x - sites.center.x, p.at.y - sites.center.y);
+  return portal.reduce((best, p) => (far(p) < far(best) ? p : best));
+}
+/** Gece nöbetinin başladığı an. */
+export const WATCH_AT = at(23, 10);
 
 /** Talimde kahramanın sırayla denediği yetenekler (şeridin durulan yerinden; Alp Atılımı gerisinden başladığı için yok). */
 export const DRILLS: Readonly<Record<ArrivalHeroId, readonly SkillId[]>> = {
@@ -397,6 +425,12 @@ function train(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: number,
   const field = sites.training;
   if (!field || b.t > until - 300) return;
   const stand = field.stands[id];
+  // Önce kuklasının yerinden oynayan kazığını çekiçle çakar (egetunce her gün, öbürleri ara ara).
+  const dummy = field.props.find((p) => p.hero === id && p.kind === "kukla");
+  if (dummy && (id === "egetunce" || rng.next() < 0.4)) {
+    const spot = toward(dummy.at, stand.at, 1.7);
+    b.walk(spot, "yuru", "talim").stay(between(rng, 14, 24), "cekic", "talim", HAMMER, yawTo(spot, dummy.at));
+  }
   b.walk(stand.at, "yuru", "talim").stay(between(rng, 20, 30), "isinma", "talim", NO_PROPS, stand.yaw);
   const list = DRILLS[id];
   let k = Math.floor(rng.next() * list.length);
@@ -478,14 +512,15 @@ function carryWood(b: Builder, sites: KutadaSites, chops: readonly ChopEvent[], 
   b.cutAt(GATHER_START);
 }
 
-/** BinTaş sabah: dereden su taşır, kazana bakar. */
+/** BinTaş sabah: dereden su taşır, kazanı karıştırır. */
 function fetchWater(b: Builder, sites: KutadaSites, rng: Rng) {
   while (b.t < GATHER_START) {
     b.work(sites.water, 8, "topla", "su")
       .walk(sites.cauldronSpot.at, "tasi", "su", JUG)
       .stay(between(rng, 100, 140), "topla", "su", NO_PROPS, sites.cauldronSpot.yaw);
+    // Kazanı kepçeyle karıştırır, arada soluklanır.
     const until = b.t + between(rng, 1100, 1600);
-    while (b.t < until) b.stay(between(rng, 150, 260), "topla", "su", NO_PROPS, sites.cauldronSpot.yaw).stay(between(rng, 40, 80), "bosta", "su", NO_PROPS, sites.cauldronSpot.yaw);
+    while (b.t < until) b.stay(between(rng, 150, 260), "kazan", "su", LADLE, sites.cauldronSpot.yaw).stay(between(rng, 40, 80), "bosta", "su", NO_PROPS, sites.cauldronSpot.yaw);
   }
   b.cutAt(GATHER_START);
 }
@@ -568,14 +603,16 @@ function hunt(b: Builder, sites: KutadaSites, id: ArrivalHeroId, rng: Rng, plan:
   b.cutAt(HOME_AT);
 }
 
-/** İz sürmek: egetunce çayırın kenarında dolaşıp eğilip izlere bakar (hayvanları ürkütmez). */
+/** İz sürmek: egetunce çayırın kenarında dolaşıp eğilip izlere bakar; başta üç yere tavşan tuzağı kurar. */
 function track(b: Builder, sites: KutadaSites, rng: Rng, until: number) {
   const spots = sites.meadow.rim.length >= 4 ? sites.meadow.rim : sites.meadow.spots;
   let k = Math.floor(rng.next() * spots.length) + 4;
+  let n = 0;
   while (b.t < until) {
     const s = spots[k % spots.length];
-    b.walk(s.at, "yuru", "iz").stay(between(rng, 15, 30), "topla", "iz", NO_PROPS, s.yaw).stay(between(rng, 10, 25), "bosta", "iz", NO_PROPS, s.yaw);
+    b.walk(s.at, "yuru", "iz").stay(between(rng, 15, 30), n % 3 === 1 && n < 9 ? "tuzak" : "topla", "iz", NO_PROPS, s.yaw).stay(between(rng, 10, 25), "bosta", "iz", NO_PROPS, s.yaw);
     k += 2;
+    n++;
   }
   b.cutAt(until);
 }
@@ -595,18 +632,20 @@ function dryHerbs(b: Builder, sites: KutadaSites, rng: Rng, until: number) {
 function buildTimeline(sites: KutadaSites, id: ArrivalHeroId, heroes: readonly ArrivalHeroId[], plan: DayPlan, chopsByOther: readonly ChopEvent[], huntEvents: AnimalEvent[]): Segment[] {
   const rng = createRng(seedFrom("gun-duzeni", plan.day, id));
   const home = sites.homes[id];
-  const b = new Builder(sites, home.seat.at, home.seat.yaw);
+  const post = id === "egetunce" ? nightPost(sites) : null;
+  const b = post ? new Builder(sites, post.at, post.yaw) : new Builder(sites, home.seat.at, home.seat.yaw);
   const present = (h: ArrivalHeroId) => heroes.includes(h);
 
-  // Gece yarısından uykuya: ateş başı sürer.
-  campfire(b, sites, id, SLEEP_AT[id], createRng(seedFrom("gece-yarisi", plan.day, id)), plan);
+  // Gece yarısından uykuya: ateş başı (egetunce Kut Kapısı'nda nöbette; uykudan biraz önce çadırına döner).
+  if (post) b.stayUntil(SLEEP_AT[id] - 90, "nobet", "nobet", NO_PROPS, post.yaw);
+  else campfire(b, sites, id, SLEEP_AT[id], createRng(seedFrom("gece-yarisi", plan.day, id)), plan);
   goToSleep(b, sites, id, WAKE_AT[id]);
   wakeUp(b, sites, id);
 
   // Sabah: BinTaş önce ocağı yakar; herkes derede yüzünü yıkar, ateş başında kahvaltı eder.
   if (id === "bintas") b.work(sites.fireSpot, between(rng, 140, 200), "topla", "sabah");
   b.work(sites.water, between(rng, 70, 110), "yika", "sabah");
-  if (id === "bintas") b.work(sites.cauldronSpot, 1, "topla", "sabah").stayUntil(WORK_START, "topla", "sabah", NO_PROPS, sites.cauldronSpot.yaw);
+  if (id === "bintas") b.work(sites.cauldronSpot, 1, "topla", "sabah").stayUntil(WORK_START, "kazan", "sabah", LADLE, sites.cauldronSpot.yaw);
   else b.walk(home.seat.at, "yuru", "yol").stayUntil(WORK_START, "otur", "sabah", NO_PROPS, home.seat.yaw);
   b.cutAt(WORK_START);
 
@@ -634,9 +673,12 @@ function buildTimeline(sites: KutadaSites, id: ArrivalHeroId, heroes: readonly A
     train(b, sites, id, HOME_AT - 180, rng);
   }
 
-  // Akşam: ateş başı.
+  // Akşam: ateş başı; egetunce gece Kut Kapısı'na nöbete gider.
   b.walk(home.seat.at, "yuru", "yol");
-  campfire(b, sites, id, DAY_SECONDS, rng, plan);
+  if (post) {
+    campfire(b, sites, id, WATCH_AT, rng, plan);
+    b.walk(post.at, "yuru", "nobet").stayUntil(DAY_SECONDS, "nobet", "nobet", NO_PROPS, post.yaw);
+  } else campfire(b, sites, id, DAY_SECONDS, rng, plan);
   return b.segments;
 }
 

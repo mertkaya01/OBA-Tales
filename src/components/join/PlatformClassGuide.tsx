@@ -72,7 +72,7 @@ export function PlatformClassGuide({ socialLinks }: { socialLinks: SocialLinks }
                   href={link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gunozu-400/50 bg-gunozu-400/10 px-3 py-1.5 font-display text-gunozu-200 hover:bg-gunozu-400/20"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-gunozu-400/50 bg-gunozu-400/10 px-3 py-1.5 font-display text-gunozu-200 transition-colors hover:bg-gunozu-400/20"
                 >
                   {cls.platformLabel}
                   {SUFFIX[cls.platform].at} takip et

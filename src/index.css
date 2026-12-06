@@ -195,6 +195,23 @@
     background: var(--color-gunozu-400);
     color: var(--color-gece-950);
   }
+
+  /*
+   * Basma geri bildirimi (docs/arayuz-kurallari.md): düğme basılınca %97'ye küçülür, bırakınca döner. Ayrı "scale"
+   * özelliği kullanılır, düğmenin kendi transform'una karışmaz. Azaltılmış harekette yok.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    button,
+    [role="button"] {
+      transition-property: scale;
+      transition-duration: 120ms;
+      transition-timing-function: ease-out;
+    }
+    button:not(:disabled):active,
+    [role="button"]:not([aria-disabled="true"]):active {
+      scale: 0.97;
+    }
+  }
 }
 
 /*
@@ -293,8 +310,10 @@
   transition: fill-opacity 0.15s;
 }
 
-.kb-bolge:hover {
-  fill-opacity: 0.08;
+@media (hover: hover) {
+  .kb-bolge:hover {
+    fill-opacity: 0.08;
+  }
 }
 
 /* Leaflet'in varsayılan beyaz divIcon kutusunu kaldır. */
@@ -327,9 +346,13 @@
   image-rendering: pixelated;
 }
 
-.leaflet-marker-icon:hover .kb-pin,
 .leaflet-marker-icon:focus-visible .kb-pin {
   transform: translateY(-3px) scale(1.08);
+}
+@media (hover: hover) {
+  .leaflet-marker-icon:hover .kb-pin {
+    transform: translateY(-3px) scale(1.08);
+  }
 }
 
 .kb-pin.frame-destansi {
@@ -390,8 +413,10 @@
   transition: transform 0.12s ease-out;
 }
 
-.leaflet-marker-icon:hover .kb-kume {
-  transform: scale(1.06);
+@media (hover: hover) {
+  .leaflet-marker-icon:hover .kb-kume {
+    transform: scale(1.06);
+  }
 }
 
 .kb-kume__ic {
@@ -603,11 +628,16 @@
     opacity 160ms ease-out,
     translate 160ms ease-out;
 }
-.kb-gizli:hover .kb-gizli__ipucu,
 .kb-gizli:focus-visible .kb-gizli__ipucu,
 .kb-gizli:focus .kb-gizli__ipucu {
   opacity: 1;
   translate: var(--ipucu-x) 0;
+}
+@media (hover: hover) {
+  .kb-gizli:hover .kb-gizli__ipucu {
+    opacity: 1;
+    translate: var(--ipucu-x) 0;
+  }
 }
 /* Ekran kenarındaki işaretlerde ipucu içeri açılır (HiddenMark.tsx → data-yer). */
 .kb-gizli[data-yer~="sol"] .kb-gizli__ipucu {
@@ -693,18 +723,28 @@ button.kb-yer__koyan {
   transition: background-color 120ms;
 }
 
-button.kb-yer__koyan:hover,
 button.kb-yer__koyan:focus-visible {
   background: var(--color-gece-700);
   outline: none;
 }
+@media (hover: hover) {
+  button.kb-yer__koyan:hover {
+    background: var(--color-gece-700);
+  }
+}
 
 /* Boss plakası tıklanınca akın paneli açılır */
-button.kb-yer__ad:hover,
 button.kb-yer__ad:focus-visible {
   background: var(--color-gece-700);
   outline: 2px solid var(--color-gunozu-400);
   outline-offset: 1px;
+}
+@media (hover: hover) {
+  button.kb-yer__ad:hover {
+    background: var(--color-gece-700);
+    outline: 2px solid var(--color-gunozu-400);
+    outline-offset: 1px;
+  }
 }
 
 .kb-yer--boss .kb-yer__ad,

@@ -58,6 +58,7 @@ import { currentPosition, type CharacterPlacement } from "./living/placement";
 import { BOSS_HEIGHT } from "./living/raid";
 import { LabelProjector, RegionLabelLayer } from "./RegionLabels";
 import { useWorldScene } from "./useWorldScene";
+import { LoadingScreen } from "../components/ui/LoadingScreen";
 import { FrameMonitor, initialLevel, levelForced, renderLevels } from "./renderQuality";
 import { WorldContent } from "./WorldContent";
 import { groundY } from "./worldScale";
@@ -85,6 +86,23 @@ function PerformanceGuard({ active, onSlow }: { active: boolean; onSlow: () => v
   const monitor = useMemo(() => new FrameMonitor(), []);
   useFrame((_, delta) => {
     if (active && monitor.push(delta)) onSlow();
+  });
+  return null;
+}
+
+/**
+ * İlk kareler çizilince haber verir. Arazi kurulduktan sonra ilk karede gölgelendiriciler derlenir; o sırada ekran
+ * yalnızca koyu deniz rengidir. Örtü ("Oba yükleniyor…") bu ana kadar durur.
+ */
+function FirstFrame({ onDrawn }: { onDrawn: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    if (frames.current < 0) return;
+    frames.current += 1;
+    if (frames.current >= 3) {
+      frames.current = -1;
+      onDrawn();
+    }
   });
   return null;
 }
@@ -159,6 +177,14 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
   const toggleSound = useKutadaSound((s) => s.toggle);
   useEffect(() => () => useKutadaSound.getState().stop(), []);
   const { data, terrain, motionUniforms, boss, formation, placements, story, seed } = scene;
+  // İlk kare çizilene kadar örtü; sonra 300 ms'de söner (azaltılmış harekette hemen).
+  const [veil, setVeil] = useState<"acik" | "sonuyor" | "kapali">("acik");
+  const onFirstFrame = useCallback(() => setVeil("sonuyor"), []);
+  useEffect(() => {
+    if (veil !== "sonuyor") return;
+    const timer = window.setTimeout(() => setVeil("kapali"), 300);
+    return () => window.clearTimeout(timer);
+  }, [veil]);
 
   // Açılış sineması: ilk ziyarette karşılama (kahramanlar Kut Kapısı'ndan doğar), sonra yalnızca yeni gelişler.
   const [cinematic, setCinematic] = useState<OpeningCinematic | null>(() => initialCinematic(data));
@@ -319,18 +345,19 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
     if (placement) rigRef.current?.flyTo(positionOf(placement), CHARACTER_FOCUS_ZOOM);
   }, [focus, placements, positionOf]);
 
-  // Çekmecedeki "Göster": kamera kahramana yaklaşır, kahraman yeteneğini oynar.
+  // Çekmecedeki "Göster": kamera karaktere yaklaşır, karakter yeteneğini oynar (takipçi sınıfının setinden).
   const skillShow = useAppStore((s) => s.skillShow);
   useEffect(() => {
     if (!skillShow || !isSkillId(skillShow.skill)) return;
     const skill = SKILLS[skillShow.skill];
-    const placement = placements.get(skill.hero);
+    const performer = skillShow.hero;
+    const placement = placements.get(performer);
     if (!placement) return;
     const training = kutadaSites(scene.terrain, scene.seed).training;
-    // Kahraman talim meydanındaki şeridine gider; konuk yoldaş gösteriyi olduğu yerde yapar.
-    const lane = training && isHeroActor(skill.hero) ? lanePoint(training.field, skill.hero, { ahead: 9, left: 0 }) : null;
+    // Kahraman talim meydanındaki şeridine gider; yoldaşlar gösteriyi olduğu yerde yapar.
+    const lane = training && isHeroActor(performer) ? lanePoint(training.field, performer, { ahead: 9, left: 0 }) : null;
     rigRef.current?.flyTo(lane ? { x: lane.x, y: lane.z } : positionOf(placement), SKILL_FOCUS_ZOOM);
-    performSkill(scene, skill.hero, skill.id, 0.9);
+    performSkill(scene, performer, skill.id, 0.9);
     // scene her karede aynı nesne; yalnızca yeni istek tetiklesin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skillShow]);
@@ -491,6 +518,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           onGroundDoubleClick={onGroundDoubleClick}
         />
         <PerformanceGuard active={!forcedLevel && level < levels.length - 1} onSlow={slowerLevel} />
+        <FirstFrame onDrawn={onFirstFrame} />
         <SelectionMarker
           terrain={terrain}
           characterById={data.characterById}
@@ -520,6 +548,14 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       <RegionLabelLayer refs={labelRefs} revealedRegions={data.revealedRegions} counts={regionCounts} />
       <PlaceLabelLayer labels={placeLabels} refs={placeLabelRefs} onNamerClick={onNamerClick} />
       <CharacterLabelLayer refs={characterLabelRefs} characterById={data.characterById} visibleIds={visibleIds} />
+      {veil !== "kapali" && (
+        <div
+          aria-hidden={veil === "sonuyor"}
+          className={cn("absolute inset-0 z-[5] flex bg-gece-950 transition-opacity duration-300 ease-out motion-reduce:transition-none", veil === "sonuyor" && "pointer-events-none opacity-0")}
+        >
+          <LoadingScreen fullScreen={false} message="Oba yükleniyor…" />
+        </div>
+      )}
 
       {cinematic && welcome && arriving.length > 1 && (
         <WelcomeCinematic

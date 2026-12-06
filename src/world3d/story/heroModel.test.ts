@@ -27,7 +27,7 @@ function readGlb(id: string) {
 }
 
 describe("kahraman modelleri (npm run blender:kahramanlar)", () => {
-  it.each(ARRIVAL_ORDER)("%s: 21 klip, tek iskelet, her parça oyundaki listede", (id) => {
+  it.each(ARRIVAL_ORDER)("%s: 39 klip (yoldaşlarla aynı repertuvar), tek iskelet, her parça oyundaki listede", (id) => {
     const { json } = readGlb(id);
     expect(json.animations.map((a) => a.name).sort()).toEqual([...HERO_CLIPS].sort());
     expect(json.skins).toHaveLength(1);

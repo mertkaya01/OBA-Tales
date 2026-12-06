@@ -1,9 +1,9 @@
 /**
  * İSKELETLİ KAHRAMANLAR — `public/models/kahraman-<kimlik>.glb` (Blender: `npm run blender:kahramanlar`).
  *
- *   · Her dosyada tek bir iskeletli ağ ve 33 klip var (HERO_CLIPS): gün düzeninin 26 klibi (her kahramanda aynı
- *     uzunlukta) ve 7 dövüş klibi (kahramanın donanımına göre uzunluğu değişir; zamanları combat.ts). Klipler yerinde
- *     oynar; kahramanı dünyada yürüten AnimatedHero.tsx'tir.
+ *   · Her dosyada tek bir iskeletli ağ ve 39 klip var (HERO_CLIPS, story/clips.ts): 32 günlük klip (her modelde aynı
+ *     uzunlukta) ve 7 dövüş klibi (donanıma göre uzunluğu değişir; zamanları combat.ts). Klipler yerinde oynar;
+ *     kahramanı dünyada yürüten AnimatedHero.tsx'tir.
  *   · Ağın her alt parçasının malzeme adı oyundaki parça kimliğidir ("okyeli-kafa", "bintas-alev-kuresi"):
  *     renk ve parıltı oyundaki parça listesinden (characterKit.ts → PARTS) gelir, Blender'daki renk yalnızca yedektir.
  *   · Dosya yoksa ya da bozuksa kahraman eskisi gibi kalabalık çiziminde (FollowerInstances) kalır, hata gösterilmez.
@@ -22,25 +22,16 @@ import { resolveLook } from "../../game/sprites/composeSprite";
 import type { Character } from "../../types";
 import { PARTS } from "../characters/characterKit";
 import { isBowString } from "./bowDraw";
+import { ALL_CLIPS, DAILY_CLIPS, type Clip, type DailyClip } from "./clips";
 import { mergeSkinnedParts } from "./mergeSkinned";
 
-/** Gün düzeninin klipleri (scripts/blender/kahraman_iskelet.py → CLIPS): her kahramanda aynı uzunlukta (CLIP_LENGTH). */
-export const SCHEDULE_CLIPS = [
-  "bosta", "yuru", "kos", "balta", "yay", "topla", "tasi", "otur", "sohbet", "selam", "esne", "cadir", "yika", "sinsi",
-  // Boş vakit: talimden önce ısınma, ateş başında kılıç bakımı, gece yıldız gözlemi, ocak başında alev dansı.
-  "isinma", "bileme", "gozlem", "alev-dansi",
-  // Av: iz sürme, pusu, diz çöküp nişan (geyik), göğe nişan (kuş), hızlı atış (tavşan), avın başında saygı, sırtlama, asma.
-  "iz", "pusu", "diz-nisan", "gok-nisan", "cabuk-atis", "saygi", "sirtla", "as",
-] as const;
-/** Dövüş klipleri: hazır duruş, geri sıçrama, zafer, iki vuruş, imza ve savunma yeteneği (combat.ts). */
-export const COMBAT_CLIPS = ["hazir", "kacis", "zafer", "saldiri1", "saldiri2", "yetenek", "koruma"] as const;
-export const HERO_CLIPS = [...SCHEDULE_CLIPS, ...COMBAT_CLIPS] as const;
-export type ScheduleClip = (typeof SCHEDULE_CLIPS)[number];
-export type CombatClip = (typeof COMBAT_CLIPS)[number];
-export type HeroClip = ScheduleClip | CombatClip;
-
-/** Bir kez bitip son karesinde kalan klipler; diğerleri döngüdür. */
-export const ONE_SHOT_CLIPS: ReadonlySet<HeroClip> = new Set(["esne", "kacis", "zafer", "saldiri1", "saldiri2", "yetenek", "koruma", "sirtla", "as"]);
+// Klipler her modelde aynı (story/clips.ts): gün düzeni, boş vakit, av, kamp ve dövüş.
+export { COMBAT_CLIPS, ONE_SHOT_CLIPS, type CombatClip } from "./clips";
+/** Günlük klipler (her modelde aynı uzunlukta). */
+export const SCHEDULE_CLIPS = DAILY_CLIPS;
+export const HERO_CLIPS = ALL_CLIPS;
+export type ScheduleClip = DailyClip;
+export type HeroClip = Clip;
 
 /**
  * Blender anahtarları 1. kareden başlar: dosyadaki zaman klibin kendi zamanından bir kare (1/30 sn) ileridedir.

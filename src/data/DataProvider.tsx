@@ -58,7 +58,7 @@ export function DataProvider({ children, rosterUrl, devFollowers = 0, loading, r
   let content: ReactNode;
   if (state.status === "ready") content = children;
   else if (state.status === "error") content = (renderError ?? defaultError)(state.error, reload);
-  else content = loading ?? <p style={{ padding: 24, fontFamily: "system-ui, sans-serif" }}>Harita hazırlanıyor…</p>;
+  else content = loading ?? <p style={{ padding: 24, fontFamily: "system-ui, sans-serif" }}>Oba hazırlanıyor…</p>;
 
   return <GameDataContext value={value}>{content}</GameDataContext>;
 }

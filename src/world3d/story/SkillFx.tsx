@@ -7,7 +7,8 @@
  *     kuyruğa doğru incelir; düşecek yıldızların yeri önceden yerde halkayla belli olur.
  *   · Işıklar toplanır (additive): piksel hattı onları dünya pikseline oturtur, gece kendiliğinden parlar.
  *   · Renkler kahramanın kendi rampasından (fxCatalog.ts → RAMPS): Gün Kılıcı güneş, lavanta, yıldız, alev; konuk
- *     okçu utkumataraci aynı okçu efektlerini fener sarısıyla (olaydaki ramp) çizer.
+ *     okçu utkumataraci aynı okçu efektlerini fener sarısıyla (olaydaki ramp) çizer. Takipçilerin sınıf setleri
+ *     nadirliğin rengiyle boyanır (gösterinin tint'i → tintFx): sıradan gri, nadir mavi, destansı mor, efsanevi altın.
  *   · Vuruşlarda ekran sarsılır (screenShake → piksel hattı), hareket azaltma açıkken sarsıntı yok.
  *
  * Bir gösteri bitince (ve son efekti de sönünce) bileşenleri kalkar; sahnede gösteri yokken hiçbir şey çizilmez.
@@ -48,7 +49,7 @@ import { screenShake } from "../screenShake";
 import { merge } from "../geometryKit";
 import { groundY } from "../worldScale";
 import type { HeroWorld } from "./AnimatedHero";
-import { BLINK, CONSTELLATION, placeAt, shakeAt, SKILLS, starImpact, type FxEvent, type Performance, type Ramp } from "./combat";
+import { BLINK, CONSTELLATION, placeAt, shakeAt, SKILLS, starImpact, tintFx, type FxEvent, type Performance, type Ramp } from "./combat";
 import { activePerformances } from "./performanceList";
 import { Ribbon } from "./ribbon";
 import { findWalk } from "./walkGrid";
@@ -74,7 +75,11 @@ const hash = (i: number, k = 0) => {
   return s - Math.floor(s);
 };
 
-const ramp = (r: Ramp, i: number) => RAMPS[r][Math.min(RAMPS[r].length - 1, i)];
+/** Rampanın i. tonu (0 koyu – 7 açık); daha kısa rampalar (nadir) aynı aralığa yayılır. */
+const ramp = (r: Ramp, i: number) => {
+  const list = RAMPS[r];
+  return list[Math.min(list.length - 1, Math.round((i * (list.length - 1)) / 7))];
+};
 
 const glow = (color: string, opacity = 1, extra: Partial<ConstructorParameters<typeof MeshBasicMaterial>[0]> = {}) =>
   new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, ...extra });
@@ -199,13 +204,14 @@ export function SkillFx({ world, animate }: { world: HeroWorld; animate: boolean
 }
 
 function PerformanceFx({ perf, world }: { perf: Performance; world: HeroWorld }) {
+  // Sınıf setleri takipçinin nadirliğiyle boyanır (gösteri boyunca aynı kalır).
+  const fx = useMemo(() => tintFx(SKILLS[perf.skill].fx, perf.tint), [perf.skill, perf.tint]);
   const anchor = perf.anchor;
   if (!anchor) return null;
-  const skill = SKILLS[perf.skill];
   return (
     <>
       {(perf.blink || perf.blinkBack) && <KutBlink perf={perf} anchor={anchor} world={world} />}
-      {skill.fx.map((e, i) => (
+      {fx.map((e, i) => (
         <FxNode key={i} e={e} perf={perf} anchor={anchor} world={world} />
       ))}
     </>

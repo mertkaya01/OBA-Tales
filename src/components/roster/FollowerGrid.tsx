@@ -77,7 +77,7 @@ export function FollowerGrid({ followers, activeParticipantIds, rarities, onRari
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value as SortKey)}
-              className="rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50 focus:border-gunozu-400/70"
+              className="min-h-11 rounded-xl border border-white/15 bg-gece-950/80 px-3 py-2 text-buz-50 focus:border-gunozu-400/70"
             >
               {SORT_KEYS.map((key) => (
                 <option key={key} value={key}>
@@ -99,14 +99,14 @@ export function FollowerGrid({ followers, activeParticipantIds, rarities, onRari
             </Chip>
           ))}
           {hasFilters && (
-            <button type="button" onClick={reset} className="text-sm text-buz-300 underline-offset-4 hover:text-buz-50 hover:underline">
+            <button type="button" onClick={reset} className="min-h-11 px-1 text-sm text-buz-300 underline-offset-4 hover:text-buz-50 hover:underline">
               Süzgeçleri temizle
             </button>
           )}
         </div>
       </div>
 
-      <p className="mt-4 text-sm text-buz-300" aria-live="polite">
+      <p className="mt-4 text-sm tabular-nums text-buz-300" aria-live="polite">
         {formatNumber(results.length)} yoldaş{hasFilters ? ` (toplam ${formatNumber(followers.length)})` : ""}
       </p>
 
@@ -127,7 +127,7 @@ export function FollowerGrid({ followers, activeParticipantIds, rarities, onRari
           <button
             type="button"
             onClick={() => setVisible((n) => n + PAGE)}
-            className="rounded-xl border border-white/15 px-4 py-2 font-display text-buz-100 hover:bg-white/10"
+            className="min-h-11 rounded-xl border border-white/15 px-4 py-2 font-display tabular-nums text-buz-100 transition-colors hover:bg-white/10"
           >
             Daha fazla göster ({formatNumber(Math.min(PAGE, results.length - visible))} yoldaş daha)
           </button>

@@ -1,5 +1,6 @@
 /**
- * KAHRAMANIN ELİNDEKİLER — balta, sırtta odun bağı, su testisi, belde toplama sepeti.
+ * KAHRAMANIN ELİNDEKİLER — balta, sırtta odun bağı, su testisi, belde toplama sepeti; ateş başında kopuz, yapıda
+ * çekiç, kazan başında kepçe (yoldaşlarınkiyle aynı biçim: yoldasRig.ts).
  *
  *   · Her eşya iskeletin bir kemiğine bağlanır (balta sağ ele, odun ve testi göğse, sepet kalçaya); kemik
  *     oynadıkça eşya da onunla gider. Yeri model biriminde, duruş pozunda verilir; kemiğe göre yerel konuma
@@ -16,6 +17,7 @@ import {
   Matrix4,
   Mesh,
   MeshLambertMaterial,
+  OctahedronGeometry,
   Quaternion,
   Vector2,
   Vector3,
@@ -26,6 +28,9 @@ import {
 import type { ArrivalHeroId } from "../../content/story";
 import { backBowMatrix, FINGER_REACH, GRIP_REACH, stringEnds, type BowPoints } from "./bowDraw";
 import type { Carry } from "./daySchedule";
+
+/** Elde tutulan eşyalar: tutulurken kahramanın kendi silahı görünmez (kılıçla kopuz üst üste binmesin). */
+export const HANDHELD: ReadonlySet<Carry> = new Set<Carry>(["kopuz", "cekic", "kepce"]);
 
 export interface HeroPropSet {
   axe: Object3D | null;
@@ -48,9 +53,9 @@ export interface HeroBow extends BowPoints {
 }
 
 /** İskelet türüne göre eşyaların duruş pozundaki yeri (model birimi; ayak tabanı y = 0, yüz +z). */
-const ANCHORS: Readonly<Record<"takipci" | "bintas", { wood: [number, number, number]; jug: [number, number, number]; basketX: number; basketY: number }>> = {
-  takipci: { wood: [0, 3.36, -0.28], jug: [0.42, 3.2, -0.2], basketX: 0.66, basketY: 1.92 },
-  bintas: { wood: [0, 3.05, -0.42], jug: [0.48, 3.0, -0.3], basketX: 0.95, basketY: 1.72 },
+const ANCHORS: Readonly<Record<"takipci" | "bintas", { wood: [number, number, number]; jug: [number, number, number]; basketX: number; basketY: number; kopuz: [number, number, number] }>> = {
+  takipci: { wood: [0, 3.36, -0.28], jug: [0.42, 3.2, -0.2], basketX: 0.66, basketY: 1.92, kopuz: [0.05, 2.3, 0.62] },
+  bintas: { wood: [0, 3.05, -0.42], jug: [0.48, 3.0, -0.3], basketX: 0.95, basketY: 1.72, kopuz: [0.05, 2.1, 0.86] },
 };
 
 /** Sepet, toplama yapmayan elin tarafındaki kalçada: x > 0 sol taraf. */
@@ -160,9 +165,19 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
   const chest = boneOf(root, "chest");
   const hips = boneOf(root, "hips");
 
-  // ── Balta: sap kolun uzantısı gibi aşağı-öne; ağız öne bakar ──
+  // Sapı elden aşağı-öne uzanan eşyaların (balta, çekiç, kepçe) kavrayışı ve dönüşü.
+  const grip = hand ? new Vector3().setFromMatrixPosition(hand.matrixWorld).add(new Vector3(0, -0.24, 0.04)) : null;
+  const gripTurn = (() => {
+    const down = new Vector3(0, -1, 0.42).normalize(); // sapın gittiği yön
+    const y = down.clone().negate();
+    const z = new Vector3(0, 0.42, 1).normalize();
+    const x = new Vector3().crossVectors(y, z).normalize();
+    return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+  })();
+
+  // ── Balta: sap kolun uzantısı gibi aşağı-öne; ağız öne bakar (BinTaş'ta da: ateş başında baltasını biler) ──
   let axe: Object3D | null = null;
-  if (hand && hero !== "bintas") {
+  if (hand && grip) {
     const handle = new CylinderGeometry(0.065, 0.075, 1.4, 6).translate(0, -0.52, 0);
     const head = new BoxGeometry(0.09, 0.34, 0.5).translate(0, -1.08, 0.2);
     const edge = new BoxGeometry(0.05, 0.46, 0.12).translate(0, -1.08, 0.47);
@@ -171,14 +186,34 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
       [head, iron, [0, 0, 0]],
       [edge, iron, [0, 0, 0]],
     ]);
-    const wrist = new Vector3().setFromMatrixPosition(hand.matrixWorld);
-    const grip = wrist.clone().add(new Vector3(0, -0.24, 0.04));
-    const down = new Vector3(0, -1, 0.42).normalize(); // sapın gittiği yön
-    const y = down.clone().negate();
-    const z = new Vector3(0, 0.42, 1).normalize();
-    const x = new Vector3().crossVectors(y, z).normalize();
-    const rotation = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
-    attach(hand, axe, grip, rotation);
+    attach(hand, axe, grip, gripTurn);
+  }
+
+  // ── Çekiç (yapı iskelesi, kukla kazığı) ve kepçe (kazan başı): balta gibi elde ──
+  let hammer: Object3D | null = null;
+  let ladle: Object3D | null = null;
+  if (hand && grip) {
+    hammer = build(geometries, materials, [
+      [new CylinderGeometry(0.06, 0.07, 1.1, 6).translate(0, -0.38, 0), wood, [0, 0, 0]],
+      [new BoxGeometry(0.26, 0.26, 0.62).translate(0, -0.9, 0.08), lambert("#6d737b"), [0, 0, 0]],
+    ]);
+    attach(hand, hammer, grip, gripTurn);
+    ladle = build(geometries, materials, [
+      [new CylinderGeometry(0.045, 0.05, 1.7, 5).translate(0, -0.6, 0), lambert("#8a5a32"), [0, 0, 0]],
+      [new CylinderGeometry(0.2, 0.12, 0.16, 7).translate(0, -1.46, 0.08), lambert("#6d6f73"), [0, 0, 0]],
+    ]);
+    attach(hand, ladle, grip, gripTurn);
+  }
+
+  // ── Kopuz: oturunca kucağında, göğse bağlı (sol el sapta, sağ el tellerde) ──
+  let lute: Object3D | null = null;
+  if (chest) {
+    lute = build(geometries, materials, [
+      [new OctahedronGeometry(0.34, 0).scale(1, 1.25, 0.45).translate(0, -0.15, 0), lambert("#8a5a2b"), [0, 0, 0]],
+      [new BoxGeometry(0.1, 1.0, 0.08).translate(0, 0.62, 0), lambert("#3d2a1a"), [0, 0, 0]],
+      [new BoxGeometry(0.16, 0.18, 0.1).translate(0, 1.15, 0), lambert("#2b1d12"), [0, 0, 0]],
+    ]);
+    attach(chest, lute, new Vector3(...rig.kopuz), new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.75));
   }
 
   // ── Sırtta odun bağı: üç kütük, omuzların üstünde ──
@@ -236,10 +271,10 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
 
   const bow = hero === "mhellingtr" ? heroBow(root, chest, weapon, geometries) : null;
 
-  for (const o of [axe, woodBundle, jug, basket, catchSlot]) if (o) o.visible = false;
+  for (const o of [axe, woodBundle, jug, basket, catchSlot, hammer, ladle, lute]) if (o) o.visible = false;
   return {
     axe,
-    carry: { odun: woodBundle, testi: jug, sepet: basket, av: catchSlot },
+    carry: { odun: woodBundle, testi: jug, sepet: basket, av: catchSlot, kopuz: lute, cekic: hammer, kepce: ladle },
     weapon,
     hideWhileCarrying: hero === "mhellingtr" ? weapon : [],
     bow,

@@ -1,6 +1,7 @@
 /**
  * Kahramanlar bölümü — hikâyede sırayla gelen kahramanlar (content/story.ts → ARRIVAL_ORDER).
- * Gelenlerin kartında portre, lakap, sınıf, kısa hikâye ve imza sözü; tıklanınca karakter çekmecesi açılır.
+ * Gelenlerin kartında portre, lakap, sınıf, hikâyenin ilk cümlesi ve imza sözü; tıklanınca karakter çekmecesi
+ * (hikâyenin tamamı) açılır.
  * Henüz gelmeyenler koyu bir silüet ve "?" olarak durur: kim olduğu gelince belli olur.
  */
 import { CLASSES } from "../../content/classes";
@@ -14,6 +15,9 @@ import { CharacterPortrait } from "../character/CharacterPortrait";
 import { ClassIcon } from "../character/ClassIcon";
 import { RARITY_TEXT } from "../character/styles";
 import { Badge } from "../ui/Badge";
+
+/** Kartta hikâyenin ilk cümlesi: düşünce yarıda kesilmez, tamamı çekmecede. */
+const firstSentence = (text: string) => text.split(/(?<=[.!?…])\s+/)[0] ?? text;
 
 export function CoreCastSection() {
   const select = useAppStore((s) => s.select);
@@ -61,7 +65,7 @@ export function CoreCastSection() {
                   {CLASSES[member.class.id].name} ·{" "}
                   <span className={cn("font-semibold", RARITY_TEXT[member.rarity])}>{RARITY_INFO[member.rarity].label}</span>
                 </span>
-                <span className="line-clamp-3 text-sm text-buz-200">{member.bio}</span>
+                <span className="line-clamp-3 text-sm text-buz-200">{firstSentence(member.bio)}</span>
                 <span className="mt-auto text-sm italic text-yun-200">{member.signature}</span>
               </span>
             </button>

@@ -11,12 +11,12 @@ function LostTrail({ title, message, detail }: { title: string; message: string;
       <Logo size={64} animated={false} className="opacity-70 grayscale-[40%]" />
       <h1 className="text-3xl text-gunozu-300">{title}</h1>
       <p className="text-buz-200">{message}</p>
-      <Link to="/" className="rounded-lg bg-gunozu-400 px-4 py-2 font-display text-gece-950 hover:bg-gunozu-300">
-        Akınburnu'na dön
+      <Link to="/" className="inline-flex min-h-11 items-center rounded-lg bg-gunozu-400 px-4 py-2 font-display text-gece-950 transition-colors hover:bg-gunozu-300">
+        Haritaya dön
       </Link>
       {detail && (
         <details className="mt-4 w-full text-left text-sm text-buz-300">
-          <summary>Teknik ayrıntı</summary>
+          <summary className="min-h-11 cursor-pointer py-3">Teknik ayrıntı</summary>
           <pre className="mt-2 whitespace-pre-wrap">{detail}</pre>
         </details>
       )}
@@ -46,7 +46,7 @@ export function RouteErrorPage() {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="rounded-lg bg-gunozu-400 px-4 py-2 font-display text-gece-950 hover:bg-gunozu-300"
+          className="min-h-11 rounded-lg bg-gunozu-400 px-4 py-2 font-display text-gece-950 transition-colors hover:bg-gunozu-300"
         >
           Sayfayı yenile
         </button>
@@ -57,7 +57,7 @@ export function RouteErrorPage() {
   return (
     <LostTrail
       title="Bir fırtına koptu"
-      message="Bir şeyler ters gitti. Sayfayı yenilemeyi ya da limana dönmeyi dene."
+      message="Bir şeyler ters gitti. Sayfayı yenilemeyi ya da haritaya dönmeyi dene."
       detail={detail}
     />
   );

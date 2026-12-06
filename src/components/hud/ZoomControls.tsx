@@ -30,7 +30,7 @@ interface ZoomControlsProps {
 
 const groupClass = "flex flex-col overflow-hidden rounded-xl border border-white/15 bg-gece-900/90 shadow-lg backdrop-blur";
 const buttonClass =
-  "grid size-10 place-items-center text-buz-100 transition-colors hover:bg-white/10 hover:text-buz-50 focus-visible:relative";
+  "grid size-11 place-items-center text-buz-100 md:size-10 transition-colors hover:bg-white/10 hover:text-buz-50 focus-visible:relative";
 
 export function ZoomControls({ onZoomIn, onZoomOut, onReset, rotation, sound }: ZoomControlsProps) {
   const drawerOpen = useAppStore((s) => s.selectedId !== null);

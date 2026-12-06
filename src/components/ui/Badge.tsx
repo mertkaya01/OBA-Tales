@@ -20,11 +20,13 @@ interface BadgeProps {
   tone?: BadgeTone;
   icon?: ReactNode;
   className?: string;
+  /** Hazır tonların yerine kendi renkleri (ör. nadirlik rengi: RARITY_BADGE). */
+  colorClassName?: string;
 }
 
-export function Badge({ children, tone = "neutral", icon, className }: BadgeProps) {
+export function Badge({ children, tone = "neutral", icon, className, colorClassName }: BadgeProps) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold", TONES[tone], className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold", colorClassName ?? TONES[tone], className)}>
       {icon}
       {children}
     </span>

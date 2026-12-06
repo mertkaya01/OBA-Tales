@@ -2,7 +2,7 @@
 KAHRAMAN İSKELETİ VE ANİMASYONLARI — Blender'da (arka planda) çalışır: npm run blender:kahramanlar
 
 Girdi : modeller/referans/kadro-<kimlik>.obj (+ .mtl)  — oyundaki modelin parça adlı kopyası (npm run modeller)
-Çıktı : public/models/kahraman-<kimlik>.glb          — iskeletli (skinned) model ve 25 animasyon klibi
+Çıktı : public/models/kahraman-<kimlik>.glb          — iskeletli (skinned) model ve 39 animasyon klibi (her modelde aynı)
         modeller/kahramanlar/<kimlik>-onizleme.png    — kliplerden kareler (göz kontrolü için)
 
 Yöntem
@@ -13,8 +13,10 @@ Yöntem
      yakın kemik parçasına bağlanır, eklem çevresinde iki kemik arasında yumuşak geçiş (bükülünce yarık açılmasın).
   4. Klipler kodla anahtar karelerle yazılır (30 kare/sn, yerinde): bosta, yuru, kos, balta, yay, topla, tasi, otur,
      sohbet, selam, esne, cadir, yika; dövüş ve av: hazir, sinsi, kacis, zafer, saldiri1, saldiri2, yetenek, koruma
-     (kahramanın donanımına göre: kılıç, yay, ateş); boş vakit: isinma, bileme, gozlem, alev-dansi. Zamanlar oyunda
-     story/combat.ts ve daySchedule.ts ile aynı.
+     (kahramanın donanımına göre: kılıç, yay, ateş, asa); boş vakit: isinma, bileme, gozlem, alev-dansi; kamp: uyu,
+     kazan, kopuz, nobet, tuzak, cekic; av: iz, pusu, diz-nisan, gok-nisan, cabuk-atis, saygi, sirtla, as.
+     Her model (kahraman, kişiye özel yoldaş, takipçi) bütün klipleri taşır: günlük hareketlerin hepsi herkeste.
+     Zamanlar oyunda story/clips.ts ve combat.ts ile aynı.
      Dönüşler anlamlı eksenlerle verilir: "öne salla" (pitch), "yana kaldır" (side), "kendi ekseninde çevir" (twist);
      betik bunları her kemiğin kendi eksenine çevirir.
 """
@@ -56,9 +58,8 @@ YOLDASLAR = {
     "buyucu": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa"},
     # Kişiye özel yoldaş (content/specialFollowers.ts): utkumataraci kutu gövdeli (kısa bacak, iri kafa); yayı sol elinde.
     # parts: parça adı → sınıf (fener kemerde asılı, sırttaki davul ve tokmakları göğse bağlı). loc_scale: oturma, diz
-    # çökme gibi kök kaymaları kısa bacağa göre küçülür. combat: kahramanların gösteri klipleri de (yetenek, koruma,
-    # kacis; çekmecedeki "Göster" ile oynadığı okçu yetenekleri, combat.ts).
-    "utkumataraci": {"rig": "kutu", "wave": "R", "tool": "R", "bow": "L", "kit": "yay", "loc_scale": 0.64, "combat": True,
+    # çökme gibi kök kaymaları kısa bacağa göre küçülür.
+    "utkumataraci": {"rig": "kutu", "wave": "R", "tool": "R", "bow": "L", "kit": "yay", "loc_scale": 0.64,
                      "parts": {"fener": "hips", "davul": "chest", "madalyon": "chest", "kalpak": "head"}},
 }
 
@@ -1385,18 +1386,9 @@ CLIPS = {
     "cekic": clip_cekic,
 }
 
-# Yalnızca yoldaşların kamp klipleri ve yalnızca kahramanların dövüş ve boş vakit klipleri (dosyalar şişmesin).
-CAMP_CLIPS = {"uyu", "kazan", "kopuz", "nobet", "tuzak", "cekic"}
-HERO_ONLY_CLIPS = {"kacis", "yetenek", "koruma", "bileme", "gozlem", "alev-dansi", "cadir"}
-# Yetenek gösterisi yapan yoldaşların (profilde combat) ek klipleri.
-COMBAT_CLIPS = {"kacis", "yetenek", "koruma"}
-
-
 def clips_for(mode, hero=None):
-    skip = CAMP_CLIPS if mode == "kahraman" else HERO_ONLY_CLIPS
-    if hero is not None and hero.get("combat"):
-        skip = skip - COMBAT_CLIPS
-    return {name: build for name, build in CLIPS.items() if name not in skip}
+    """Bütün klipler: kahraman, kişiye özel yoldaş ya da takipçi, herkes aynı repertuvarı taşır (oyunda story/clips.ts)."""
+    return dict(CLIPS)
 
 
 def bake_clips(arm, hero, clips):
@@ -1437,12 +1429,15 @@ PREVIEW_SHOTS = [("bosta", 0.0), ("yuru", 0.25), ("kos", 0.15), ("balta", 0.45),
                  ("yay", 0.32), ("yay", 0.62), ("yay", 1.45), ("yay", 1.95), ("sinsi", 0.4), ("kacis", 0.32), ("zafer", 1.0),
                  ("saldiri1", 0.2), ("saldiri1", 0.34), ("saldiri2", 0.38), ("saldiri2", 0.52), ("yetenek", 0.9), ("yetenek", 1.55), ("yetenek", 1.76),
                  ("koruma", 0.3), ("koruma", 1.0), ("isinma", 0.4), ("isinma", 1.2), ("bileme", 1.0), ("gozlem", 1.0), ("alev-dansi", 0.9),
-                 ("iz", 0.6), ("iz", 2.6), ("diz-nisan", 2.0), ("gok-nisan", 1.6), ("cabuk-atis", 0.62), ("saygi", 1.0), ("sirtla", 1.6)]
-# Yoldaşlar: gün düzeni, kamp işleri ve av.
+                 ("iz", 0.6), ("iz", 2.6), ("diz-nisan", 2.0), ("gok-nisan", 1.6), ("cabuk-atis", 0.62), ("saygi", 1.0), ("sirtla", 1.6),
+                 ("uyu", 1.0), ("kazan", 0.6), ("kopuz", 0.4), ("nobet", 1.5), ("tuzak", 0.6), ("cekic", 0.0), ("cekic", 0.38)]
+# Yoldaşlar: gün düzeni, kamp işleri, av, boş vakit ve gösteri.
 FOLLOWER_SHOTS = [("bosta", 0.0), ("yuru", 0.25), ("kos", 0.15), ("balta", 0.45), ("topla", 0.6), ("tasi", 0.3), ("otur", 0.0),
                   ("sohbet", 0.5), ("selam", 0.45), ("yika", 1.5), ("yay", 1.45), ("hazir", 0.4), ("saldiri1", 0.34), ("saldiri2", 0.52),
                   ("uyu", 1.0), ("kazan", 0.6), ("kopuz", 0.4), ("nobet", 1.5), ("tuzak", 0.6), ("iz", 0.6), ("iz", 2.6),
-                  ("diz-nisan", 2.0), ("gok-nisan", 1.6), ("cabuk-atis", 0.62), ("saygi", 1.0), ("sirtla", 1.6), ("as", 1.2), ("sinsi", 0.4), ("cekic", 0.0), ("cekic", 0.38)]
+                  ("diz-nisan", 2.0), ("gok-nisan", 1.6), ("cabuk-atis", 0.62), ("saygi", 1.0), ("sirtla", 1.6), ("as", 1.2), ("sinsi", 0.4), ("cekic", 0.0), ("cekic", 0.38),
+                  ("cadir", 0.4), ("isinma", 0.4), ("bileme", 1.0), ("gozlem", 1.0), ("alev-dansi", 0.9), ("kacis", 0.32), ("zafer", 1.0),
+                  ("yetenek", 0.9), ("yetenek", 1.55), ("koruma", 1.0)]
 
 
 def render_preview(arm, body, hero_id, hero, shots=PREVIEW_SHOTS):

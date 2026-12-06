@@ -24,6 +24,7 @@ import { PARTS } from "../characters/characterKit";
 import { isBowString } from "./bowDraw";
 import { ALL_CLIPS, DAILY_CLIPS, type Clip, type DailyClip } from "./clips";
 import { mergeSkinnedParts } from "./mergeSkinned";
+import type { Hand } from "./weaponStow";
 
 // Klipler her modelde aynı (story/clips.ts): gün düzeni, boş vakit, av, kamp ve dövüş.
 export { COMBAT_CLIPS, ONE_SHOT_CLIPS, type CombatClip } from "./clips";
@@ -133,15 +134,18 @@ export function useHeroModels(ids: readonly string[]): ReadonlyMap<string, HeroM
 export function dressHero(root: Object3D, character: Character): Material[] {
   const look = resolveLook(character);
   const made: Material[] = [];
-  // Parçalar dört grupta birleşir (çizim başına bir grup): gövde, parlayanlar, silah (balta tutunca gizlenir) ve
-  // silahın parlayan kısmı. Renk köşelere yazılır (mergeSkinned.ts).
+  // Parçalar gruplarda birleşir (çizim başına bir grup): gövde, silah (balta tutunca gizlenir), silahtan başka elde
+  // tutulan (lavanta, ateş küresi: bırakıldığı klipte gizlenir) ve her birinin parlayan kısmı. Renk köşelere yazılır
+  // (mergeSkinned.ts).
   const meshes = mergeSkinnedParts(
     root,
     (name, source) => {
       const spec = PART_BY_ID.get(name);
       const weapon = WEAPON_PARTS.some((p) => name.startsWith(p));
+      const held = weapon ? undefined : Object.entries(HELD_PARTS).find(([p]) => name.startsWith(p))?.[1];
       // Yayın kirişi ayrı: çekilince gizlenir, yerine gerilen kiriş çizilir (bowDraw.ts).
-      const group = `${weapon ? (isBowString(name) ? "silah-kiris" : "silah") : "govde"}${spec?.glow ? "-parilti" : ""}`;
+      const base = weapon ? (isBowString(name) ? "silah-kiris" : "silah") : held ? `elde-${held}` : "govde";
+      const group = `${base}${spec?.glow ? "-parilti" : ""}`;
       return { group, color: spec ? new Color(spec.color(look, character)) : source.color.clone() };
     },
     (group) => {
@@ -157,3 +161,14 @@ export function dressHero(root: Object3D, character: Character): Material[] {
 
 /** Balta tutunca gizlenen silah parçaları (malzeme adının başı). */
 export const WEAPON_PARTS: readonly string[] = ["egetunce-kilic", "okyeli-yay", "mhellingtr-yay-uclari"];
+
+/** Kahramanın silahını (WEAPON_PARTS) tutan el: L +x yanı, R −x yanı (kahraman_iskelet.py ile aynı). */
+export const WEAPON_HAND: Readonly<Record<string, Hand>> = { egetunce: "R", mhellingtr: "L", bintas: "L" };
+
+/** Silahtan başka elde tutulanlar ve eli (malzeme adının başı): bırakıldığı klipte gizlenir (weaponStow.ts). */
+export const HELD_PARTS: Readonly<Record<string, Hand>> = {
+  "egetunce-lavanta": "L",
+  "bintas-alev-kuresi": "L",
+  "bintas-kure-cekirdegi": "L",
+  "bintas-kor-parcalari": "L",
+};

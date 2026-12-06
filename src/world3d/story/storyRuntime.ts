@@ -44,7 +44,7 @@ let performanceCount = 0;
 
 /** Yeni bir gösteri kaydı (yeri ve yönü kahramanın ilk karesinde belirlenir). tint: efektlerin rengi (sınıf setinde). */
 export function newPerformance(hero: string, skill: SkillId, start: number, tint: Ramp | null = null): Performance {
-  return { id: ++performanceCount, hero, skill, tint, start, anchor: null, hands: { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } }, run: null, blink: null, blinkBack: false, drill: null, lead: 0, back: CATCH_UP };
+  return { id: ++performanceCount, hero, skill, tint, start, anchor: null, hands: { L: { x: 0, y: 0, z: 0 }, R: { x: 0, y: 0, z: 0 } }, crown: 0, run: null, blink: null, blinkBack: false, drill: null, lead: 0, back: CATCH_UP };
 }
 
 /**

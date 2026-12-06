@@ -174,8 +174,8 @@ export function StoryLayer({ scene, characters, models, yoldaslar, yoldasModels,
   useEffect(
     () =>
       useAppStore.subscribe((s, prev) => {
-        if (s.selectedId && s.selectedId !== prev.selectedId && models.has(s.selectedId)) callHero(sceneRef.current, s.selectedId, 0.6);
-        else if (s.focus && s.focus !== prev.focus && models.has(s.focus.id)) callHero(sceneRef.current, s.focus.id, 0.6);
+        // Her tıklamada (aynı kahramana yeniden de) seslenir.
+        if (s.greet && s.greet !== prev.greet && models.has(s.greet.id)) callHero(sceneRef.current, s.greet.id, 0.6);
       }),
     [models],
   );

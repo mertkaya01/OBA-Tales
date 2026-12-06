@@ -1,23 +1,26 @@
 /**
- * SESLENİNCE EL SALLAMA — aranan ya da tıklanan kahraman seni fark eder.
+ * SESLENİNCE EL SALLAMA — aranan ya da tıklanan kahraman ya da takipçi seni fark eder (her tıklamada).
  *
  *   Uyanıkken: işini bırakır, kameraya döner, el sallar, bir söz söyler; sonra kaldığı yerden devam eder.
- *              (Ateş başında oturuyorsa kalkmaz: oturduğu yerden döner, el kol sallar.)
+ *              Oturuyorsa (ateş başı, bileme, gözlem) önce ayağa kalkar, selamdan sonra yerine oturur.
  *   Uyurken:   çadırından eğilerek çıkar, esner, kameraya döner ve el sallar ("Uyuyordum… Hoş geldin!"),
- *              sonra yine eğilerek çadırına girer.
+ *              sonra yine eğilerek çadırına girer. Çadırı yoksa (yatağında, açıkta) doğrulur, esner, el sallar,
+ *              yine uzanır.
  *
  * Tepki gün düzeninin üstüne geçici bir katmandır ve yalnızca arayanın ekranında oynar. Saf fonksiyonlardır;
  * testleri reactions.test.ts içinde.
  */
-import type { Coordinates } from "../../types";
+import { pickFollowerLine } from "../../content/followerLines";
+import type { ClassId, Coordinates } from "../../types";
 import type { HeroClip } from "./heroModel";
+import type { YoldasMember, YoldasPose } from "./yoldasLife";
 
 export interface Reaction {
   /** Başladığı an (dünya saati, saniye). */
   start: number;
   /** Uyurken mi seslenildi? */
   asleep: boolean;
-  /** Oturuyorsa kalkmadan döner. */
+  /** Oturuyor mu (önce ayağa kalkar)? */
   sitting: boolean;
   /** Tepki başladığında durduğu yer ve yön. */
   anchor: { x: number; z: number; yaw: number };
@@ -44,12 +47,22 @@ export interface ReactionFrame {
   catchUp: number;
 }
 
+/** Oturarak oynanan klipler: seslenince önce ayağa kalkar. */
+export const SEATED_CLIPS: ReadonlySet<HeroClip> = new Set(["otur", "sohbet", "bileme", "gozlem", "kopuz"]);
+
 // Uyanıkken (saniye)
-export const AWAKE = { turn: 0.35, wave: 3.0, hold: 0.55, catchUp: 1.1 } as const;
+export const AWAKE = { turn: 0.35, rise: 0.7, wave: 3.0, hold: 0.55, catchUp: 1.1 } as const;
 // Uyurken (saniye)
 export const ASLEEP = { exit: 2.8, yawn: 3.0, turn: 0.4, wave: 2.8, back: 0.4, enter: 2.8 } as const;
 
-export const awakeLength = () => AWAKE.turn + AWAKE.wave + AWAKE.hold + AWAKE.catchUp;
+/** Uyanık (ya da açıkta uyuyan) tepkinin evreleri: kalkış ya da dönüş, (uyuyorsa) esneme, selam, bekleyiş. */
+function awakePhases(r: Pick<Reaction, "sitting" | "asleep">) {
+  const rise = r.sitting || r.asleep ? AWAKE.rise : AWAKE.turn;
+  const yawn = r.asleep ? ASLEEP.yawn : 0;
+  return { rise, yawn, talking: rise + yawn + AWAKE.wave + AWAKE.hold };
+}
+
+export const awakeLength = (r: Pick<Reaction, "sitting" | "asleep"> = { sitting: false, asleep: false }) => awakePhases(r).talking + AWAKE.catchUp;
 export const asleepLength = () => ASLEEP.exit + ASLEEP.yawn + ASLEEP.turn + ASLEEP.wave + ASLEEP.back + ASLEEP.enter;
 
 const smooth = (x: number) => {
@@ -74,28 +87,24 @@ export function reactionFrame(r: Reaction, t: number, out?: ReactionFrame): Reac
   f.speech = null;
 
   if (!r.asleep || !r.door || !r.front || r.inYaw === undefined) {
-    const total = awakeLength();
-    if (u >= total) return null;
+    const { rise, yawn, talking } = awakePhases(r);
+    if (u >= talking + AWAKE.catchUp) return null;
     f.x = r.anchor.x;
     f.z = r.anchor.z;
-    const talking = AWAKE.turn + AWAKE.wave + AWAKE.hold;
-    f.speech = u >= 0.3 && u < talking ? r.line : null;
-    if (r.sitting) {
-      // Oturduğu yerden döner, el kol sallayarak konuşur.
-      f.yaw = u < talking ? null : r.anchor.yaw;
-      f.clip = "sohbet";
-      f.clipTime = u;
-      f.catchUp = u < talking ? 0 : smooth((u - talking) / AWAKE.catchUp) * 0.999 + 0.001;
-      return f;
-    }
-    if (u < AWAKE.turn) {
+    f.speech = u >= Math.max(0.3, rise + yawn * 0.6) && u < talking ? r.line : null;
+    if (u < rise) {
+      // Kameraya döner; oturuyor ya da yatıyorsa ayağa kalkar (duruşa yumuşak geçiş).
       f.yaw = null;
       f.clip = "bosta";
       f.clipTime = u;
-    } else if (u < AWAKE.turn + AWAKE.wave) {
+    } else if (u < rise + yawn) {
+      f.yaw = null;
+      f.clip = "esne";
+      f.clipTime = u - rise;
+    } else if (u < rise + yawn + AWAKE.wave) {
       f.yaw = null;
       f.clip = "selam";
-      f.clipTime = u - AWAKE.turn;
+      f.clipTime = u - rise - yawn;
     } else if (u < talking) {
       f.yaw = null;
       f.clip = "bosta";
@@ -167,4 +176,32 @@ export function reactionFrame(r: Reaction, t: number, out?: ReactionFrame): Reac
     }
   }
   return f;
+}
+
+/** Çadırının önü yoksa (yoldaş kampındaki keçe çadır) kapıdan bu kadar dışarı çıkar. */
+const YURT_STEP = 1.5;
+
+/**
+ * Yoldaşın seslenince tepkisi. Çadırında uyuyorsa kapısından eğilip çıkar, esner, el sallar, yine girer;
+ * yatağında uyuyorsa doğrulur, esner, el sallar; oturuyorsa kalkar. Görünmüyor ve çadırı da yoksa tepki yok.
+ * at: şu an çizildiği yer (kişisel alanla kaymış hâli).
+ */
+export function followerReaction(t: number, pose: Pick<YoldasPose, "hidden" | "clip" | "yaw" | "activity">, life: Pick<YoldasMember, "yurt" | "yurtFront"> | undefined, at: { x: number; z: number }, classId: ClassId, n: number): Reaction | null {
+  if (pose.hidden) {
+    const yurt = life?.yurt;
+    if (!yurt) return null;
+    const door = yurt.at;
+    // Uyurken yüzü çadırın içine (yurt.yaw), sabah önüne çıkıp dışa döner: kapının önü o yönün tersinde.
+    const front = life.yurtFront ?? { x: door.x - Math.sin(yurt.yaw) * YURT_STEP, y: door.y - Math.cos(yurt.yaw) * YURT_STEP };
+    const inYaw = Math.atan2(door.x - front.x, door.y - front.y);
+    return { start: t, asleep: true, sitting: false, anchor: { x: front.x, z: front.y, yaw: inYaw }, door, front, inYaw, line: pickFollowerLine(classId, pose.activity, true, n) };
+  }
+  const asleep = pose.clip === "uyu";
+  return {
+    start: t,
+    asleep,
+    sitting: !asleep && SEATED_CLIPS.has(pose.clip),
+    anchor: { x: at.x, z: at.z, yaw: pose.yaw },
+    line: pickFollowerLine(classId, pose.activity, asleep, n),
+  };
 }

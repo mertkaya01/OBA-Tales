@@ -20,13 +20,16 @@ Yöntem
      Dönüşler anlamlı eksenlerle verilir: "öne salla" (pitch), "yana kaldır" (side), "kendi ekseninde çevir" (twist);
      betik bunları her kemiğin kendi eksenine çevirir.
 """
+import json
 import math
 import os
 import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 ARGV = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 OBJ_DIR = ARGV[0] if len(ARGV) > 0 else "modeller/referans"
@@ -42,24 +45,26 @@ FPS = 30
 # wave: el sallayan kol (eli boş olan), tool: baltayı/kılıcı tutan kol, bow: yayı tutan kol (L = +x yanı, R = -x yanı)
 # kit: dövüş donanımı — kilic (egetunce: sağda Gün Kılıcı, solda lavanta), yay (mhellingtr: solda Yıldız Yayı),
 # ates (BinTaş: sol avucunda ateş küresi, sağ eli boş)
+# hold: yönü elde korunan eşyalar (silah açıklığı): yan → duruştaki ekseni (oyun) ya da "sword" (kılıcın ekseni).
 HEROES = {
     "mhellingtr": {"rig": "takipci", "wave": "R", "tool": "R", "bow": "L", "kit": "yay"},
-    "egetunce": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "kilic"},
+    "egetunce": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "kilic", "hold": {"R": "sword", "L": (0.0, 1.0, 0.0)}},
     "bintas": {"rig": "bintas", "wave": "R", "tool": "R", "bow": "L", "kit": "ates"},
 }
 
 # Yoldaşlar (takipçiler): sınıf başına bütün kademeler tek dosyada (oyun kademesinin parçalarını açar). Kalkaneri'nin
 # kılıcı sağ elde, kalkanı sol kolda; kılıcın ağzı elden aşağı bakar (sword_axis). Okyeli'nin yayı solda, Ocakcan'ın
-# ve büyücü-şifacının asası sağda.
+# ve büyücü-şifacının asası sağda; asalar duruşta yere dik (sword_axis yukarı).
 YOLDASLAR = {
-    "kalkaneri": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "kilic", "sword_axis": (0.0, -1.0, 0.0)},
+    "kalkaneri": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "kilic", "sword_axis": (0.0, -1.0, 0.0), "hold": {"R": "sword"}},
     "okyeli": {"rig": "takipci", "wave": "R", "tool": "R", "bow": "L", "kit": "yay"},
-    "ocakcan": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa"},
-    "buyucu": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa"},
+    "ocakcan": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa", "sword_axis": (0.0, 1.0, 0.0), "hold": {"R": "sword"}},
+    "buyucu": {"rig": "takipci", "wave": "L", "tool": "R", "bow": "L", "kit": "asa", "sword_axis": (0.0, 1.0, 0.0), "hold": {"R": "sword"}},
     # Kişiye özel yoldaş (content/specialFollowers.ts): utkumataraci kutu gövdeli (kısa bacak, iri kafa); yayı sol elinde.
     # parts: parça adı → sınıf (fener kemerde asılı, sırttaki davul ve tokmakları göğse bağlı). loc_scale: oturma, diz
-    # çökme gibi kök kaymaları kısa bacağa göre küçülür.
-    "utkumataraci": {"rig": "kutu", "wave": "R", "tool": "R", "bow": "L", "kit": "yay", "loc_scale": 0.64,
+    # çökme gibi kök kaymaları kısa bacağa göre küçülür. guard_aim: dövüşe hazır yay daha az aşağıda (kısa gövdede -55
+    # dereceyle yayın alt kolu kemerdeki fenere girer).
+    "utkumataraci": {"rig": "kutu", "wave": "R", "tool": "R", "bow": "L", "kit": "yay", "loc_scale": 0.64, "guard_aim": (-40, 0),
                      "parts": {"fener": "hips", "davul": "chest", "madalyon": "chest", "kalpak": "head"}},
 }
 
@@ -394,6 +399,7 @@ def aim_sword(arm, theta, phi):
     q = current.rotation_difference(target)
     loc = m.to_translation()
     pb.matrix = Matrix.Translation(loc) @ q.to_matrix().to_4x4() @ Matrix.Translation(-loc) @ m
+    pb.scale = (1, 1, 1)
 
 
 # ── Okçu nişanı (ters kinematik) ───────────────────────────────────
@@ -530,6 +536,8 @@ def apply_pose(arm, pose):
         p = pose.get(pb.name, (0, 0, 0))
         pb.rotation_quaternion = pose_rotation(pb, *p)
         pb.location = (0, 0, 0)
+        # Bileği çeviren matris atamaları (aim_*) yuvarlama hatasıyla ölçek bırakır: her pozda sıfırlanır, birikmez.
+        pb.scale = (1, 1, 1)
     up, fwd = pose.get("root_loc", (0.0, 0.0))
     up, fwd = up * LOC_SCALE[0], fwd * LOC_SCALE[0]
     root = arm.pose.bones["root"]
@@ -537,6 +545,10 @@ def apply_pose(arm, pose):
     root.location = (0, up, fwd)
     if "sword" in pose:
         aim_sword(arm, pose["sword"][0], pose["sword"][1])
+    # Eşyanın yönünü koruyan eller (silah açıklığı: HOLD); kılıcı dövüşte yönlenen el hariç.
+    for side, axis in HOLD[0]:
+        if side in pose.get("hold", ()) and not ("sword" in pose and "hand." + side == SWORD_HAND):
+            aim_hold(arm, side, axis)
     if aim and aim[3] > 0.001:
         aim_bow(arm, *aim)
         for pb in arm.pose.bones:
@@ -820,8 +832,9 @@ def guard(hero):
         # Yüksek muhafaza: kılıç önde, ucu yukarı ve biraz içe.
         return {"upper_arm.R": (55, -8, 10), "forearm.R": (65, 0, 0), "upper_arm.L": (30, 12, 0), "forearm.L": (75, 0, 0), "sword": (52, 12)}
     if k == "yay":
-        # Yay önde aşağıda, ok yayda, kiriş az gergin: hazır okçu.
-        return aim_key({}, -55, 0.12, twist=0.35)
+        # Yay önde aşağıda, ok yayda, kiriş az gergin: hazır okçu. guard_aim: (yükseliş, sola dönüş).
+        elev, turn = hero.get("guard_aim", (-55, 0))
+        return aim_key({}, elev, 0.12, turn=turn, twist=0.35)
     return {"upper_arm.L": (12, 4, 0), "upper_arm.R": (45, 14, 0), "forearm.R": (55, 0, 0), "hand.R": (-20, 0, 0)}
 
 
@@ -1391,9 +1404,389 @@ def clips_for(mode, hero=None):
     return dict(CLIPS)
 
 
-def bake_clips(arm, hero, clips):
+# ── Silah açıklığı ─────────────────────────────────────────────────
+# Eldeki eşya (kılıç, kalkan, asa, lavanta, ateş küresi) kendi gövdesine girmesin. Üç adım, her klipte her el için:
+#   1. Tutuş: asa, kılıç ve lavanta elde duruştaki yönünü korur (HOLD) — kol sallanınca eşya dönüp başa, bacağa
+#      girmez, elle birlikte gider. Dövüş kliplerinde pozun "sword" yönü geçerli.
+#   2. Açıklık: her anahtar karede eşyanın köşeleri gövdenin yüzeyine göre ölçülür (tutan kol hariç: kabza ele, kalkan
+#      ön kola zaten değer). Gömülüyorsa o yanın kolu omuzdan dışa açılır (pozun "side"ı). Açı klip boyunca en az açı
+#      ve en az gömülmeyle seçilir (dinamik programlama), anahtar başına en çok CLEAR_STEP değişir: kol sıçramaz.
+#   3. Bırakma: açıklık yetmeyen günlük klipte o eldeki eşya bırakılır (oyunda gizlenir; weaponStow.ts). Dövüş,
+#      talim ve nöbet kliplerinde eşya hiç bırakılmaz (yeteneğin kendisi).
+# Aynı ölçüm oyunun tarafında da var (story/weaponClearance.test.ts): pişmiş modelde de görünen silah gövdeye girmez.
+CLEAR_DEPTH = 0.04  # bu kadar gömülme görünmez (model birimi)
+STOW_DEPTH = 0.12  # açıklıktan sonra bundan derin kalan günlük klipte eşya bırakılır
+CLEAR_REACH = 0.8  # yüzeye bundan uzak köşe ölçülmez
+CLEAR_STEP = 3.0  # derece (anahtar başına en çok bu kadar değişir)
+CLEAR_MAX = 36.0
+CLEAR_DEPTH_COST = 200.0  # gömülmenin (CLEAR_DEPTH'in üstü, model birimi) bedeli
+CLEAR_ANGLE_COST = 0.5  # kolu açmanın derece başına bedeli: 10 derece ≈ 0,025 gömülme
+# Eşyanın oyunda elde görünmediği klipler (balta, kopuz, çekiç, kepçe tutarken silah gizlenir: heroProps.ts,
+# yoldasRig.ts → HIDES_WEAPON).
+CLEAR_SKIP = {"balta", "kopuz", "cekic", "kazan"}
+# Okçunun yayı yalnızca bu kliplerde elde, öbür vakit sırtta (bowDraw.ts → BOW_IN_HAND). Nişan karelerinde (ters
+# kinematik) kolla birlikte nişan da yukarı kalkar (Clearance.posed).
+BOW_IN_HAND = {"yay", "diz-nisan", "gok-nisan", "cabuk-atis", "saldiri1", "saldiri2", "yetenek", "hazir", "sinsi", "pusu",
+               "zafer", "koruma", "kacis"}
+# Yalnızca okçuların oynadığı av ve okçuluk klipleri (lib/yoldasJobs.ts → Okyeli'nin işleri, kişiye özel okçular;
+# daySchedule.ts → mhellingtr'nin avı): öbür modellerde pişer ama oynamaz, ölçülmez.
+ARCHERY_ONLY = {"yay", "diz-nisan", "gok-nisan", "cabuk-atis", "pusu"}
+# Eşyanın hiç bırakılmadığı klipler: duruş, yürüyüş ve koşu (eşya yolda elden düşüp dönmesin), dövüş (yeteneklerin
+# klipleri), talim, nöbet; kılıç bakımında kılıç. Okçunun yayı da elde göründüğü hiçbir klipte bırakılmaz.
+NEVER_STOW = {"bosta", "yuru", "kos", "hazir", "sinsi", "kacis", "zafer", "saldiri1", "saldiri2", "yetenek", "koruma", "isinma", "nobet"}
+ARM_CHAIN = ("upper_arm.", "forearm.", "hand.")
+# İçeride görünen köşenin doğrulanması: altı yöne ışın, en az RAY_BACK tanesi bir yüzün arkasına çarpmalı.
+RAYS = [Vector(d) for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+RAY_REACH = 4.0
+RAY_BACK = 4
+# Elde yönü korunan eşyalar (main her model için doldurur): [(yan, duruştaki ekseni (oyun))].
+HOLD = [[]]
+# Bırakılan eşyaların tablosu (oyun okur).
+STOW_FILE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "world3d", "story", "weaponStow.ts"))
+
+
+def weapon_hand(hero):
+    """Silahın (kılıç, asa, yay) eli; ateş kitinde silah yok. Öbür eldeki eşya (kalkan, lavanta, ateş küresi) ikinci eldir."""
+    k = hero["kit"]
+    return hero["bow"] if k == "yay" else hero["tool"] if k in ("kilic", "asa") else None
+
+
+def clears(name, hero, side):
+    """Bu klipte o eldeki eşya oyunda görünür mü (açıklığı ölçülür mü)? Silah, alet tutulan kliplerde gizlenir; okçunun
+    yayı yalnızca BOW_IN_HAND kliplerinde eldedir. İkinci eldeki eşya her klipte görünür. Okçu olmayan okçuluk kliplerini
+    oynamaz."""
+    if hero["kit"] != "yay" and name in ARCHERY_ONLY:
+        return False
+    if side != weapon_hand(hero):
+        return True
+    if name in CLEAR_SKIP:
+        return False
+    return hero["kit"] != "yay" or name in BOW_IN_HAND
+
+
+def never_stow(name, hero, side):
+    """Bırakılmayan eşya: NEVER_STOW kliplerinde hepsi; okçunun yayı hiçbir klipte; kılıç bakımında kılıç."""
+    if name in NEVER_STOW:
+        return True
+    if side == weapon_hand(hero) and hero["kit"] == "yay":
+        return True
+    return name == "bileme" and side == hero["tool"]
+
+
+def aim_hold(arm, side, axis):
+    """Eldeki eşyanın eksenini duruştaki yönüne çevirir (bilek döner, el yerinde kalır)."""
+    _update()
+    pb = arm.pose.bones["hand." + side]
+    target = g2b(axis).normalized()
+    local = pb.bone.matrix_local.to_3x3().inverted() @ target
+    m = pb.matrix.copy()
+    current = (m.to_3x3() @ local).normalized()
+    q = current.rotation_difference(target)
+    loc = m.to_translation()
+    pb.matrix = Matrix.Translation(loc) @ q.to_matrix().to_4x4() @ Matrix.Translation(-loc) @ m
+    pb.scale = (1, 1, 1)
+
+
+class Clearance:
+    """Gövde ağı üstünde eşyanın gömülmesini ölçer; kolu dışa açarak giderir, gidermezse eşyayı bıraktırır."""
+
+    def __init__(self, arm, body, hero):
+        self.arm, self.body, self.hero = arm, body, hero
+        me = body.data
+        self.mat_names = [m.name if m else "" for m in me.materials]
+        held_mat = [part_class(n) == "held" for n in self.mat_names]
+        # Eşyanın yanı: parçanın (malzemenin) duruştaki ortalama x'i (bind ile aynı kural).
+        sums = {}
+        for poly in me.polygons:
+            if held_mat[poly.material_index]:
+                s = sums.setdefault(poly.material_index, [0.0, 0])
+                for vi in poly.vertices:
+                    s[0] += me.vertices[vi].co.x
+                    s[1] += 1
+        side_of = {mi: ("L" if s[0] / max(1, s[1]) >= 0 else "R") for mi, s in sums.items()}
+        groups = {g.index: g.name for g in body.vertex_groups}
+        top = []
+        for v in me.vertices:
+            best = max(v.groups, key=lambda g: g.weight, default=None)
+            top.append(groups.get(best.group, "") if best else "")
+        chain = {s: {c + s for c in ARM_CHAIN} for s in ("L", "R")}
+        held = {"L": set(), "R": set()}
+        self.polys = {"L": [], "R": []}
+        self.poly_mat = {"L": [], "R": []}
+        self.held_mat = {"L": {}, "R": {}}
+        for poly in me.polygons:
+            verts = tuple(poly.vertices)
+            if held_mat[poly.material_index]:
+                s = side_of[poly.material_index]
+                held[s].update(verts)
+                for vi in verts:
+                    self.held_mat[s][vi] = poly.material_index
+                continue
+            for s in ("L", "R"):
+                # Tutan kolun kendisi (üst kol, ön kol, el) ölçülmez.
+                if not any(top[vi] in chain[s] for vi in verts):
+                    self.polys[s].append(verts)
+                    self.poly_mat[s].append(poly.material_index)
+        self.held = {s: sorted(v) for s, v in held.items()}
+        self.sides = [s for s in ("L", "R") if self.held[s]]
+        # Elin kemiğine sıkı bağlı köşelerin duruştaki yeri (gövde nesnesinin uzayında, türdeş).
+        self.rest = {s: np.array([(*me.vertices[vi].co, 1.0) for vi in self.held[s]], dtype=np.float64) for s in self.sides}
+        self.hold = {s for s, _ in HOLD[0]} & set(self.sides)
+        self.plans = {}
+        self.report = []
+
+    # Ölçüm ------------------------------------------------------------
+
+    def coords(self):
+        # Pozun son değişikliği (bileğin yönü) sahneye işlensin: yoksa ağ bir önceki pozdan okunur.
+        _update()
+        deps = bpy.context.evaluated_depsgraph_get()
+        ev = self.body.evaluated_get(deps)
+        me = ev.to_mesh()
+        arr = np.empty(len(me.vertices) * 3, dtype=np.float32)
+        me.vertices.foreach_get("co", arr)
+        ev.to_mesh_clear()
+        return arr.reshape(-1, 3).tolist()
+
+    def trees(self, sides):
+        verts = self.coords()
+        return {s: BVHTree.FromPolygons(verts, self.polys[s]) for s in sides}, verts
+
+    def held_now(self, s):
+        """Eşyanın şu anki köşeleri: el kemiğinin matrisinden (eşya ele sıkı bağlı)."""
+        _update()
+        pb = self.arm.pose.bones["hand." + s]
+        to_body = self.body.matrix_world.inverted() @ self.arm.matrix_world
+        m = to_body @ pb.matrix @ pb.bone.matrix_local.inverted() @ to_body.inverted()
+        return (self.rest[s] @ np.array(m, dtype=np.float64).T)[:, :3].tolist()
+
+    @staticmethod
+    def inside(tree, v):
+        """Köşenin yüzeyin altındaki derinliği (dışındaysa ≤ 0) ve en yakın yüzün sırası.
+          · En yakın nokta iki yüzün kenarındaysa eşit uzaklıktaki bütün yüzlere bakılır: biri bile "dışarıda" diyorsa
+            köşe dışarıdadır (tek yüzün normaline bakmak kenarın dışındaki köşeyi içeride sayabilir).
+          · İçeride görünen köşe altı yöne ışınla doğrulanır: kapalı bir parçanın içindeki köşeden çıkan ışınların çoğu
+            ilk önce bir yüzün arkasına çarpar; ince ya da açık bir yüzeyin arkasındaki köşeden çıkanlar boşluğa gider."""
+        loc, normal, index, dist = tree.find_nearest(v, CLEAR_REACH)
+        if loc is None:
+            return 0.0, None
+        d = (loc - v).dot(normal)
+        if d <= 0.0:
+            return d, index
+        for loc2, normal2, _, _ in tree.find_nearest_range(v, dist + 1e-4):
+            d = min(d, (loc2 - v).dot(normal2))
+            if d <= 0.0:
+                return d, index
+        if d > CLEAR_DEPTH * 0.5:
+            back = 0
+            for ray in RAYS:
+                hit, n2, _, _ = tree.ray_cast(v, ray, RAY_REACH)
+                if hit is not None and n2.dot(ray) > 0.0:
+                    back += 1
+            if back < RAY_BACK:
+                return 0.0, index
+        return d, index
+
+    def sink(self, tree, pts, s=None, why=None):
+        """En derin gömülme; why verilirse en derin köşenin değdiği parça ve eşyanın parçası yazılır."""
+        worst = 0.0
+        for k, p in enumerate(pts):
+            d, index = self.inside(tree, Vector(p))
+            if d > worst:
+                worst = d
+                if why is not None:
+                    why[:] = [self.mat_names[self.poly_mat[s][index]], self.mat_names[self.held_mat[s][self.held[s][k]]]]
+        return worst
+
+    def depth(self, sides, why=None):
+        """Şu anki pozda her yanın eşyasının gövdeye en derin gömülmesi (tam ağ değerlendirmesiyle)."""
+        trees, verts = self.trees(sides)
+        out = {}
+        for s in sides:
+            w = []
+            out[s] = self.sink(trees[s], [verts[vi] for vi in self.held[s]], s, w)
+            if why is not None:
+                why[s] = w
+        return out
+
+    # Poz --------------------------------------------------------------
+
+    @staticmethod
+    def posed(pose, extra=None, hold=()):
+        """Pozun açıklıklı hâli: extra {yan: derece} kolu dışa açar, hold'daki eller eşyanın yönünü korur. Nişanda yay kolu
+        hedefe uzandığından (ters kinematik) yay yanında nişan da aynı açıyla yukarı kalkar (yayın alt kolu gövdeden,
+        kemerden uzaklaşır)."""
+        if not extra and not hold:
+            return pose
+        p = dict(pose)
+        aim = p.get("bow_aim")
+        for s, a in (extra or {}).items():
+            if a > 0:
+                pitch, side, twist = p.get("upper_arm." + s, (0, 0, 0))
+                p["upper_arm." + s] = (pitch, side + a, twist)
+                if aim and aim[3] > 0.001 and s == BOW_SIDE[0]:
+                    p["bow_aim"] = (aim[0] + a, aim[1], aim[2], aim[3])
+        if hold:
+            p["hold"] = tuple(hold)
+        return p
+
+    # Plan -------------------------------------------------------------
+
+    def plan(self, name, poses, loop):
+        """Klibin planı: {"extra": {yan: [derece]}, "hold": {yan}, "stow": {yan}} ya da None (dokunulmaz)."""
+        sides = [s for s in self.sides if clears(name, self.hero, s)]
+        if not sides:
+            return None
+        n = len(poses) - 1 if loop else len(poses)
+        hold = self.hold & set(sides)
+        held = [self.posed(p, hold=hold) for p in poses[:n]]
+        steps = int(round(CLEAR_MAX / CLEAR_STEP))
+        # Her anahtarda gövde ağacı ve eşyanın gömülmesi (kol açılmadan).
+        trees = [None] * n
+        base = {s: [0.0] * n for s in sides}
+        why = {s: [0.0, []] for s in sides}
+        for i in range(n):
+            apply_pose(self.arm, held[i])
+            trees[i], _ = self.trees(sides)
+            for s in sides:
+                w = []
+                base[s][i] = self.sink(trees[i][s], self.held_now(s), s, w)
+                if base[s][i] > why[s][0]:
+                    why[s] = [base[s][i], w]
+        extra = {}
+        for s in sides:
+            hot = [i for i in range(n) if base[s][i] > CLEAR_DEPTH]
+            if not hot:
+                continue
+            active = set()
+            for i in hot:
+                for o in range(-steps, steps + 1):
+                    j = (i + o) % n if loop else i + o
+                    if 0 <= j < n:
+                        active.add(j)
+            inf = float("inf")
+            cost = [[inf] * (steps + 1) for _ in range(n)]
+            for i in range(n):
+                cost[i][0] = CLEAR_DEPTH_COST * max(0.0, base[s][i] - CLEAR_DEPTH)
+                if i not in active:
+                    continue
+                for k in range(1, steps + 1):
+                    apply_pose(self.arm, self.posed(held[i], {s: k * CLEAR_STEP}, hold))
+                    d = self.sink(trees[i][s], self.held_now(s))
+                    cost[i][k] = CLEAR_DEPTH_COST * max(0.0, d - CLEAR_DEPTH) + CLEAR_ANGLE_COST * k * CLEAR_STEP
+            path = best_path(cost, loop)
+            values = [k * CLEAR_STEP for k in path]
+            if loop:
+                values.append(values[0])
+            extra[s] = values
+        # Doğrulama: tam ağla, iki elin açısı birlikte.
+        after = {s: 0.0 for s in sides}
+        for i in range(n):
+            apply_pose(self.arm, self.posed(held[i], {s: v[i] for s, v in extra.items()}, hold))
+            for s, d in self.depth(sides).items():
+                after[s] = max(after[s], d)
+        stow = {s for s in sides if after[s] > STOW_DEPTH and not never_stow(name, self.hero, s)}
+        for s in stow:
+            extra.pop(s, None)
+            hold.discard(s)
+        self.report.append((name, {s: max(base[s]) for s in sides}, after, {s: max(v) for s, v in extra.items()}, stow, why))
+        result = {"extra": extra, "hold": hold, "stow": stow}
+        self.plans[name] = result
+        return result
+
+
+def best_path(cost, loop):
+    """Anahtar başına açı basamağı: toplam bedel en az, komşu anahtarlar arası en çok bir basamak."""
+    n, m = len(cost), len(cost[0])
+    inf = float("inf")
+
+    def run(start):
+        acc = [[inf] * m for _ in range(n)]
+        back = [[0] * m for _ in range(n)]
+        for k in range(m):
+            if start is None or k == start:
+                acc[0][k] = cost[0][k]
+        for i in range(1, n):
+            for k in range(m):
+                c = cost[i][k]
+                if c == inf:
+                    continue
+                best, arg = inf, 0
+                for j in (k - 1, k, k + 1):
+                    if 0 <= j < m and acc[i - 1][j] < best:
+                        best, arg = acc[i - 1][j], j
+                acc[i][k] = best + c
+                back[i][k] = arg
+        ends = [k for k in range(m) if start is None or abs(k - start) <= 1]
+        end = min(ends, key=lambda k: acc[n - 1][k])
+        if acc[n - 1][end] == inf:
+            return inf, [0] * n
+        path = [end]
+        for i in range(n - 1, 0, -1):
+            path.append(back[i][path[-1]])
+        return acc[n - 1][end], path[::-1]
+
+    if not loop:
+        return run(None)[1]
+    return min((run(k) for k in range(m)), key=lambda r: r[0])[1]
+
+
+# Pişen kliplerin planları (önizleme de oyundaki pozu çizsin): klip → (anahtar zamanları, plan).
+CLEARED = [{}]
+
+
+def cleared_pose(clip, pose, t):
+    """Klibin t anındaki pozu, açıklık planıyla (anahtarlar arası doğrusal)."""
+    entry = CLEARED[0].get(clip)
+    if not entry:
+        return pose
+    times, plan = entry
+    extra = {}
+    for s, values in plan["extra"].items():
+        extra[s] = values[-1]
+        for i in range(len(times) - 1):
+            t0, t1 = times[i], times[i + 1]
+            if t1 < t0:  # döngünün son anahtarı (zamanı 0'a sarılmış)
+                t1 = t0 + 2 / FPS
+            if t0 <= t <= t1:
+                k = (t - t0) / max(1e-6, t1 - t0)
+                extra[s] = values[i] + (values[i + 1] - values[i]) * k
+                break
+    return Clearance.posed(pose, extra, plan["hold"])
+
+
+def write_stow(model, plans):
+    """Bırakılan eşyaların tablosunu (weaponStow.ts) bu modelin satırıyla günceller."""
+    begin, end = "// <oba-silah>", "// </oba-silah>"
+    table = {}
+    text = None
+    if os.path.exists(STOW_FILE):
+        with open(STOW_FILE, encoding="utf-8") as f:
+            text = f.read()
+        if begin in text and end in text:
+            table = json.loads(text.split(begin, 1)[1].split(end, 1)[0].strip().rstrip(";") or "{}")
+    row = {}
+    for s in ("L", "R"):
+        clips = sorted(name for name, plan in plans.items() if s in plan["stow"])
+        if clips:
+            row[s] = clips
+    if row:
+        table[model] = row
+    else:
+        table.pop(model, None)
+    body = json.dumps({k: table[k] for k in sorted(table)}, ensure_ascii=False, indent=2)
+    if text is None or begin not in text:
+        raise RuntimeError(f"{STOW_FILE} bulunamadı ya da işaretleri yok")
+    head, rest = text.split(begin, 1)
+    tail = rest.split(end, 1)[1]
+    with open(STOW_FILE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"{head}{begin}\n{body}\n{end}{tail}")
+
+
+def bake_clips(arm, hero, clips, body=None, model=None):
     arm.animation_data_create()
     actions = []
+    clearance = Clearance(arm, body, hero) if body is not None else None
     for name, build in clips.items():
         length, loop, pose = build(hero)
         action = bpy.data.actions.new(name)
@@ -1401,16 +1794,38 @@ def bake_clips(arm, hero, clips):
         arm.animation_data.action = action
         frames = max(2, round(length * FPS))
         step = 2
-        for f in list(range(0, frames, step)) + [frames]:
-            t = f / FPS
-            if loop and f == frames:
-                t = 0.0  # döngü: son kare ilk kareyle aynı
-            # Poz eylemsiz kurulur: kılıcın bileği hesaplanırken sahne güncellenir, eylem pozu ezmesin.
+        keys = list(range(0, frames, step)) + [frames]
+        # Döngü: son kare ilk kareyle aynı.
+        times = [0.0 if (loop and f == frames) else f / FPS for f in keys]
+        poses = [pose(min(t, length)) for t in times]
+        # Poz eylemsiz kurulur: kılıcın bileği hesaplanırken sahne güncellenir, eylem pozu ezmesin.
+        arm.animation_data.action = None
+        plan = clearance.plan(name, poses, loop) if clearance else None
+        if plan:
+            CLEARED[0][name] = (times, plan)
+        for i, f in enumerate(keys):
             arm.animation_data.action = None
-            apply_pose(arm, pose(min(t, length)))
+            p = poses[i]
+            if plan:
+                p = Clearance.posed(p, {s: v[i] for s, v in plan["extra"].items()}, plan["hold"])
+            apply_pose(arm, p)
             arm.animation_data.action = action
             key_all(arm, f + 1)
         actions.append(action)
+    if clearance:
+        for name, before, after, angle, stow, why in clearance.report:
+            parts = []
+            for s in before:
+                if before[s] <= CLEAR_DEPTH and after[s] <= CLEAR_DEPTH:
+                    continue
+                note = "BIRAKILDI" if s in stow else f"+{angle.get(s, 0.0):.0f} derece"
+                hit = why[s][1]
+                where = f" [{hit[1]} -> {hit[0]}]" if hit else ""
+                parts.append(f"{s} {before[s]:.2f}->{after[s]:.2f} {note}{where}")
+            if parts:
+                print(f"[OBA-Tales] silah açıklığı {name}: " + ", ".join(parts))
+        if model:
+            write_stow(model, clearance.plans)
     arm.animation_data.action = None
     # Dışa aktarımda her klip ayrı animasyon olsun diye her biri kendi NLA izinde.
     for action in actions:
@@ -1469,7 +1884,7 @@ def render_preview(arm, body, hero_id, hero, shots=PREVIEW_SHOTS):
     tiles = []
     for clip, t in shots:
         length, loop, pose = CLIPS[clip](hero)
-        apply_pose(arm, pose(min(t, length)))
+        apply_pose(arm, cleared_pose(clip, pose(min(t, length)), t))
         bpy.context.view_layer.update()
         path = os.path.join(PREVIEW_DIR, f"_{hero_id}-{clip}-{t}.png")
         scene.render.filepath = path
@@ -1549,13 +1964,15 @@ def main():
         BOW_SIDE[0] = hero["bow"]
         LOC_SCALE[0] = hero.get("loc_scale", 1.0)
         PART_OVERRIDES[0] = hero.get("parts", {})
+        HOLD[0] = [(side, SWORD_AXIS[0] if axis == "sword" else axis) for side, axis in hero.get("hold", {}).items()]
+        CLEARED[0] = {}
         name = f"yoldas-{hero_id}" if follower else f"kadro-{hero_id}"
         meshes = import_hero(os.path.join(OBJ_DIR, f"{name}.obj"))
         rig = RIGS[hero["rig"]]
         arm = build_armature(rig)
         body = bind(meshes, arm, rig, hero)
         clips = clips_for(MODE, hero)
-        bake_clips(arm, hero, clips)
+        bake_clips(arm, hero, clips, body, hero_id)
         render_preview(arm, body, hero_id, hero, FOLLOWER_SHOTS if follower else PREVIEW_SHOTS)
         out = os.path.join(OUT_DIR, f"yoldas-{hero_id}.glb" if follower else f"kahraman-{hero_id}.glb")
         export_glb(arm, body, out)

@@ -5,7 +5,8 @@
  *   · Her karede her yoldaşın o anki yeri, yönü, klibi ve elindeki eşya çizelgesinden okunur; görüş alanındakiler
  *     kendi sınıf ve kademelerinin çiziminin başına yazılır (kalanlar hiç çizilmez).
  *   · Klip değişince eski klip 0,25 sn içinde söner (ekran kartında iki karenin karışımı).
- *   · Seçilen yoldaş işini bırakıp kameraya döner, el sallar.
+ *   · Tıklanan yoldaş (her tıklamada) işini bırakıp kameraya döner, el sallar, bir söz söyler (reactions.ts):
+ *     oturuyorsa kalkar, çadırında uyuyorsa eğilip çıkar, esner, selamdan sonra yine girer.
  *   · Her yoldaş çekmecedeki "Göster" ile işini bırakır, yakında önü açık bir yere koşar, yeteneğini oynar, sonra
  *     işine döner (combat.ts; efektleri SkillFx). Kişiye özel yoldaş (utkumataraci) kendi setini, takipçi sınıfının
  *     setini oynar (rengi nadirliğinden). Aynı anda tek takipçi gösteri yapar. Ellerinin yeri efektler için yazılır.
@@ -45,8 +46,11 @@ import { BOW_IN_HAND, BowFx, bowPhase, FINGER_REACH, GRIP_REACH, isBowString, st
 import type { PerformanceFrame } from "./combat";
 import { guestPerformance, type GuestPhase, type GuestStage, type StagePose } from "./performStage";
 import { clipRadius, WIDE_RADIUS } from "./personalSpace";
+import { followerReaction, reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
+import { crownHeight } from "./crown";
 import { BODY_SPECS, clipFrames, yoldasBody, type BoneTexture, type YoldasBody, type YoldasModel } from "./yoldasModel";
 import { PROP_BIT, tierGeometries, yoldasDepthMaterial, yoldasMaterial, yoldasPalette, type YoldasUniforms } from "./yoldasRig";
+import { stowed } from "./weaponStow";
 import { buildQueued, YOLDAS_ONE_SHOT, yoldasPoseAt, yoldasTimeline, type YoldasClip, type YoldasPlan, type YoldasPose } from "./yoldasLife";
 
 /** Yoldaşların günü (StoryLayer kurar): üyeler ve o günün planı. */
@@ -61,12 +65,16 @@ const CARRIERS = 4;
 /** Omuzdaki geyiğin yeri (takipçi gövdesi). */
 const DEER_SLOT = new Vector3(0, 3.31, -0.23);
 const FADE = 0.25;
-const WAVE_SECONDS = 4;
+/** Tıklamadan sonra tepkinin başlaması (kamera uçarken), saniye. */
+const CALL_DELAY = 0.6;
+
 /** Kare başına en fazla bu kadar yeni çizelge kurulur (görünenler önce). */
 const BUILD_PER_FRAME = 3;
 /** Yay sırtta: eldeki yay ve kirişi gizlenir, sırttaki kopyası görünür. */
 const KIRIS_BIT = 1 << PROP_BIT.kirisCekili;
 const BACK_MASK = (1 << PROP_BIT.silahYok) | KIRIS_BIT;
+const SILAH_BIT = 1 << PROP_BIT.silahYok;
+const KALKAN_BIT = 1 << PROP_BIT.kalkanYok;
 /** Aynı anda elinde ok tutan en fazla bu kadar okçu çizilir. */
 const ARROWS = 64;
 /** Bir kez oynayıp son karesinde kalan klipler: gündelik olanlar ve gösterinin dövüş klipleri. */
@@ -309,7 +317,11 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       up: new Vector3(0, 1, 0),
       frames: { f0: 0, f1: 0, frac: 0 },
       prevFrames: { f0: 0, f1: 0, frac: 0 },
-      wave: { id: null as string | null, at: -100 },
+      /** Seslenilen yoldaş ve tepkinin başlayacağı an (tıklamadan sonra kamera uçarken kısa bir bekleyiş). */
+      call: { id: null as string | null, at: -100 },
+      reaction: null as { id: string; r: Reaction } | null,
+      reactionOut: undefined as ReactionFrame | undefined,
+      reactions: 0,
       handL: new Matrix4(),
       handR: new Matrix4(),
       p0: new Vector3(),
@@ -325,12 +337,12 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
   const fx = useMemo(() => new BowFx(ARROWS), []);
   useEffect(() => () => fx.dispose(), [fx]);
 
-  // Seçilen yoldaş el sallasın.
+  // Tıklanan yoldaş el sallasın (her tıklamada; aynı yoldaşa yeniden de).
   useEffect(
     () =>
       useAppStore.subscribe((s, prev) => {
-        const id = s.selectedId !== prev.selectedId ? s.selectedId : s.focus && s.focus !== prev.focus ? s.focus.id : null;
-        if (id && built.members.some((m) => m.id === id)) scratch.wave = { id, at: world.uniforms.uTime.value };
+        const greet = s.greet !== prev.greet ? s.greet : null;
+        if (greet && built.members.some((m) => m.id === greet.id)) scratch.call = { id: greet.id, at: world.uniforms.uTime.value + CALL_DELAY };
       }),
     [built, scratch, world],
   );
@@ -340,7 +352,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
     const { sites, terrain, story, uniforms } = world;
     const t = uniforms.uTime.value;
     const seconds = story.seconds;
-    const { frustum, matrix, sphere, position, quaternion, scale, up, frames, prevFrames, wave, handL, handR, p0, p1, p2 } = scratch;
+    const { frustum, matrix, sphere, position, quaternion, scale, up, frames, prevFrames, call, handL, handR, p0, p1, p2 } = scratch;
     const toCamera = (px: number, pz: number) => Math.atan2(camera.position.x - px, camera.position.z - pz);
     let carrier = 0;
     fx.begin();
@@ -358,7 +370,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
         sphere.radius = 9;
         return frustum.intersectsSphere(sphere);
       })();
-      if (!timeline && plan && (inView || wave.id === m.id) && budget > 0) {
+      if (!timeline && plan && (inView || call.id === m.id || scratch.reaction?.id === m.id) && budget > 0) {
         timeline = yoldasTimeline(plan, sites, m.id);
         budget--;
       }
@@ -393,6 +405,8 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
           toCamera,
           scale: placement.scale,
         };
+        // Kubbe ve kalkan başın üstüne çıksın (yeri belirlenmeden yazılır: efektler yeriyle birlikte kurulur).
+        if (perf.crown === 0) perf.crown = crownHeight(m.model.body, placement.scale);
         phase = guestPerformance(perf, t, pose, stage, body, scratch.act);
         if (phase === "bitti") story.performances.delete(m.id);
       } else {
@@ -404,6 +418,46 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
         body.lift = pose.lift;
         body.hidden = pose.hidden;
       }
+      // Seslenince: kameraya döner, el sallar, söyler (oturuyorsa kalkar, çadırında uyuyorsa çıkar). Gösteri keser.
+      if (call.id === m.id && t >= call.at) {
+        call.id = null;
+        const r = perf ? null : followerReaction(t, pose, plan?.members.get(m.id), track, m.character.class.id, scratch.reactions++);
+        scratch.reaction = r ? { id: m.id, r } : null;
+      }
+      let speech: string | null = null;
+      let facing = false;
+      let reacting = false;
+      if (scratch.reaction?.id === m.id) {
+        const r = scratch.reaction.r;
+        const f = perf ? null : reactionFrame(r, t, scratch.reactionOut);
+        if (!f) scratch.reaction = null;
+        else {
+          scratch.reactionOut = f;
+          speech = f.speech;
+          if (f.catchUp === 0) {
+            reacting = true;
+            body.x = f.x;
+            body.z = f.z;
+            body.clip = f.clip;
+            body.clipTime = f.clipTime;
+            body.hidden = f.hidden;
+            // Çadırından çıkan yerde yürür (kulenin tepesindeyse orada kalır).
+            if (r.door) body.lift = 0;
+            if (f.yaw === null) facing = true;
+            else body.yaw = f.yaw;
+          } else {
+            // Tepki bitti: gün düzenindeki yerine yetişir (uzaksa koşarak).
+            const k = f.catchUp;
+            body.x = f.x + (pose.x - f.x) * k;
+            body.z = f.z + (pose.z - f.z) * k;
+            if (Math.hypot(pose.x - f.x, pose.z - f.z) > 2.5 && k < 0.95) {
+              body.clip = "kos";
+              body.yaw = Math.atan2(pose.x - f.x, pose.z - f.z);
+            }
+            body.hidden = pose.hidden && k > 0.95;
+          }
+        }
+      }
       const { lift, hidden } = body;
       let { x, z, clip, clipTime, yaw } = body;
       const acting = phase === "gosteri" || phase === "donus";
@@ -412,15 +466,13 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       // yerinden kıpırdamaz. Çadırında ya da kulenin tepesindeyken yer tutmaz.
       if (hidden || lift > 0.5) world.space.leave(m.id);
       else {
-        const mode = phase === "gosteri" ? "sabit" : phase === "kosu" || phase === "donus" || (!perf && pose.moving) ? "yuru" : "dur";
+        const mode = phase === "gosteri" ? "sabit" : phase === "kosu" || phase === "donus" || (!perf && !reacting && pose.moving) ? "yuru" : "dur";
         world.space.place(m.id, t, { x, z, yaw, radius: phase === "gosteri" ? WIDE_RADIUS : clipRadius(clip), mode }, scratch.spaced);
         x = scratch.spaced.x;
         z = scratch.spaced.z;
       }
-      // Seçilince: kameraya dönüp el sallar (yürüyorsa durur).
-      if (!performing && wave.id === m.id && t - wave.at < WAVE_SECONDS) {
-        clip = "selam";
-        clipTime = t - wave.at;
+      // Tepkide ekrana bakar (kameranın baktığı yönün tersi).
+      if (facing && !performing) {
         const dir = position.set(0, 0, -1).applyQuaternion(camera.quaternion);
         yaw = Math.atan2(-dir.x, -dir.z);
       }
@@ -430,6 +482,7 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       track.y = y;
       track.z = z;
       track.hidden = hidden;
+      track.speech = speech;
       if (!inView || hidden) continue;
 
       if (clip !== m.clip) {
@@ -494,6 +547,10 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
         }
         if (mask & 1) mask |= KIRIS_BIT;
       }
+      // Eşyanın gövdeye gireceği günlük klipte (çömelip toplama, yıkanma…) eşya o klip boyunca bırakılır (weaponStow.ts).
+      const spec = BODY_SPECS[m.model.body];
+      if (stowed(m.model.body, spec.weaponHand, clip)) mask |= SILAH_BIT;
+      if (spec.offhand && stowed(m.model.body, spec.weaponHand === "L" ? "R" : "L", clip)) mask |= KALKAN_BIT;
       g.meta.setXY(k, m.row, mask);
       if ((work & DEER_BIT) !== 0 && carrier < carriers.length) {
         const c = carriers[carrier++];

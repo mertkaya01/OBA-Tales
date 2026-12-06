@@ -33,6 +33,7 @@ import type { Character } from "../../types";
 import { kitChoice } from "../characters/characterKit";
 import { FOLLOWER_TIERS, type FollowerTier } from "../characters/models/takipciler";
 import { KEY_OFFSET } from "./heroModel";
+import type { Hand } from "./weaponStow";
 
 export type YoldasBody = "kalkaneri" | "okyeli" | "ocakcan" | "buyucu" | SpecialModelId;
 export const YOLDAS_BODIES: readonly YoldasBody[] = ["kalkaneri", "okyeli", "ocakcan", "buyucu", ...SPECIAL_MODEL_IDS];
@@ -43,6 +44,10 @@ type Offset = readonly [x: number, y: number, z: number];
 export interface BodySpec {
   /** Eldeki silahın parça kimliği başları (balta tutarken gizlenir; okçuda yay sırta geçer). */
   weapon: readonly string[];
+  /** Silahı tutan el: L +x yanı, R −x yanı (kahraman_iskelet.py ile aynı; bırakılan eşyalar: weaponStow.ts). */
+  weaponHand: Hand;
+  /** Öbür eldeki eşyanın (Kalkaneri'nin kalkanı) parça kimliği başları: bırakıldığı klipte gizlenir. */
+  offhand?: readonly string[];
   /** Okçu: yay okçuluk kliplerinin dışında sırtta; nişanda elde ok ve gerilen kiriş (bowDraw.ts). */
   archer: boolean;
   /** Sepet ve kemerdeki avın asıldığı kalça yanı (toplayan elin karşısı). */
@@ -59,13 +64,13 @@ export interface BodySpec {
 }
 
 export const BODY_SPECS: Readonly<Record<YoldasBody, BodySpec>> = {
-  kalkaneri: { weapon: ["kalkaneri-kilic"], archer: false, basketSide: 1, singleTier: false },
-  okyeli: { weapon: ["okyeli-yay"], archer: true, basketSide: 1, singleTier: false },
-  ocakcan: { weapon: ["ocakcan-asa", "ocakcan-parcaciklar"], archer: false, basketSide: -1, singleTier: false },
-  buyucu: { weapon: ["buyucu-asa"], archer: false, basketSide: -1, singleTier: true },
+  kalkaneri: { weapon: ["kalkaneri-kilic"], weaponHand: "R", offhand: ["kalkaneri-kalkan"], archer: false, basketSide: 1, singleTier: false },
+  okyeli: { weapon: ["okyeli-yay"], weaponHand: "L", archer: true, basketSide: 1, singleTier: false },
+  ocakcan: { weapon: ["ocakcan-asa", "ocakcan-parcaciklar"], weaponHand: "R", archer: false, basketSide: -1, singleTier: false },
+  buyucu: { weapon: ["buyucu-asa"], weaponHand: "R", archer: false, basketSide: -1, singleTier: true },
   // Kutu gövde (omuz 2,6, kalça 1,0, iri kafa, sırtta davul): omuzdaki odun aşağıda ve kafanın arkasında, kalçadakiler
   // geniş gövdenin dışında; yay davulun ve pelerinin arkasında.
-  utkumataraci: { weapon: ["utkumataraci-yay"], archer: true, basketSide: 1, singleTier: true, props: { chest: [0, -0.3, -0.48], hips: [0.42, -0.6, 0] }, backBow: [0, 2.15, -1.34] },
+  utkumataraci: { weapon: ["utkumataraci-yay"], weaponHand: "L", archer: true, basketSide: 1, singleTier: true, props: { chest: [0, -0.3, -0.48], hips: [0.42, -0.6, 0] }, backBow: [0, 2.15, -1.34] },
 };
 
 /** Kemik dokusunda klibin yeri: ilk kare, kare sayısı (uçlar dahil), uzunluk (sn). */

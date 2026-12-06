@@ -22,7 +22,6 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DoubleSide,
-  EdgesGeometry,
   Float32BufferAttribute,
   IcosahedronGeometry,
   InstancedMesh,
@@ -35,6 +34,7 @@ import {
   Quaternion,
   RingGeometry,
   Shape,
+  ShaderMaterial,
   ShapeGeometry,
   SphereGeometry,
   BufferGeometry,
@@ -45,10 +45,12 @@ import {
 } from "three";
 import { LANDMARKS } from "../../content/sites";
 import { RAMPS } from "../../game/fx/fxCatalog";
+import { CHARACTER_SIZE } from "../characters/instanceData";
 import { screenShake } from "../screenShake";
 import { merge } from "../geometryKit";
 import { groundY } from "../worldScale";
 import type { HeroWorld } from "./AnimatedHero";
+import { crownHeight } from "./crown";
 import { BLINK, CONSTELLATION, placeAt, shakeAt, SKILLS, starImpact, tintFx, type FxEvent, type Performance, type Ramp } from "./combat";
 import { activePerformances } from "./performanceList";
 import { Ribbon } from "./ribbon";
@@ -899,18 +901,71 @@ function Constellation({ e, perf, anchor, world }: FxProps<Of<"takimyildiz">>) {
   );
 }
 
-// ── Kubbe (Gök Kubbe) ──────────────────────────────────────────────
+// ── Kubbe (Gök Kubbe, Davul Kubbesi, Kalkan Duvarı) ────────────────
 
 const DOME_STARS = 12;
 const FLAKES = 16;
 const RUNES = 24;
+/** Kubbenin tepesi başın bu kadar üstünde (dünya birimi): baş kubbenin içinde, tepeye değmeden durur. */
+const DOME_CLEARANCE = 1.4;
+/** Kubbenin yüzündeki ince yaylar: tepeden yere inen meridyenler ve iki enlem. */
+const DOME_MERIDIANS = 8;
 
-/** Kubbenin yüzündeki takımyıldız: yarım küre üstünde birim noktalar ve aralarındaki çizgiler. */
-function domeConstellation() {
+/**
+ * Kubbenin biçimi: yerdeki çemberi (radius) ve tepesi (top) verilen küre parçası. Tepe başın üstünde olduğu için
+ * yarım küreden yüksek olabilir: yere oturan bir köpük gibi, kenarı yuvarlak bir yay çizer. Yer y = 0.
+ */
+function domeShape(radius: number, top: number) {
+  const r = (radius * radius + top * top) / (2 * top);
+  const cy = top - r;
+  const theta = Math.acos(Math.max(-1, Math.min(1, -cy / r)));
+  /** Tepeden θ kadar inen (0 – theta), φ yönündeki nokta. */
+  const at = (th: number, ph: number, out = new Vector3()) => out.set(Math.sin(th) * Math.cos(ph) * r, cy + Math.cos(th) * r, Math.sin(th) * Math.sin(ph) * r);
+  /** y yüksekliğinde kubbenin yatay yarıçapı (çarpan taneciklerin durduğu yer). */
+  const reach = (y: number) => Math.sqrt(Math.max(0, r * r - (y - cy) * (y - cy)));
+  return { r, cy, theta, at, reach };
+}
+
+/** Pürüzsüz yüzey: küre parçası, tabanı yerde. */
+function domeShell(shape: ReturnType<typeof domeShape>): BufferGeometry {
+  return new SphereGeometry(shape.r, 48, 24, 0, Math.PI * 2, 0, shape.theta).translate(0, shape.cy, 0);
+}
+
+/** Yüzeydeki yaylar: meridyenler tepeden yere, iki enlem çemberi. */
+function domeArcs(shape: ReturnType<typeof domeShape>, top: number): BufferGeometry {
+  const seg: number[] = [];
+  const a = new Vector3();
+  const b = new Vector3();
+  const STEPS = 24;
+  for (let m = 0; m < DOME_MERIDIANS; m++) {
+    const ph = (m / DOME_MERIDIANS) * Math.PI * 2;
+    for (let s = 0; s < STEPS; s++) {
+      shape.at((s / STEPS) * shape.theta, ph, a);
+      shape.at(((s + 1) / STEPS) * shape.theta, ph, b);
+      seg.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    }
+  }
+  for (const k of [0.38, 0.72]) {
+    const y = top * k;
+    const rr = shape.reach(y);
+    for (let s = 0; s < 48; s++) {
+      const p0 = (s / 48) * Math.PI * 2;
+      const p1 = ((s + 1) / 48) * Math.PI * 2;
+      seg.push(Math.cos(p0) * rr, y, Math.sin(p0) * rr, Math.cos(p1) * rr, y, Math.sin(p1) * rr);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(seg, 3));
+  return geometry;
+}
+
+/** Kubbenin yüzündeki takımyıldız (yıldız kubbesi): yüzeyde noktalar ve aralarındaki çizgiler. */
+function domeConstellation(shape: ReturnType<typeof domeShape>) {
   const pts = Array.from({ length: DOME_STARS }, (_, i) => {
-    const th = (i / DOME_STARS) * Math.PI * 2 + hash(i, 80) * 0.5;
-    const ph = 0.25 + hash(i, 81) * 1.05;
-    return new Vector3(Math.cos(th) * Math.cos(ph), Math.sin(ph), Math.sin(th) * Math.cos(ph));
+    const ph = (i / DOME_STARS) * Math.PI * 2 + hash(i, 80) * 0.5;
+    // Tepeye yakın ile kubbenin yarısı arası (yere inmez).
+    const th = (0.12 + hash(i, 81) * 0.5) * shape.theta;
+    return shape.at(th, ph);
   });
   const seg: number[] = [];
   for (let i = 0; i < DOME_STARS; i++) {
@@ -927,26 +982,78 @@ function domeConstellation() {
   return { pts, geometry };
 }
 
+const DOME_VERTEX = /* glsl */ `
+  varying vec3 vNormal;
+  varying vec3 vView;
+  varying float vY;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vNormal = normalize(mat3(modelMatrix) * normal);
+    vView = cameraPosition - world.xyz;
+    vY = position.y;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+/**
+ * Kubbenin dolgusu: kenarına doğru parlayan (yay gibi okunan) ışık, içi hafif dolu (içerideki karakter seçilir); dipte
+ * yere yakın daha yoğun, yukarı doğru ağır ağır yükselen bir parıltı şeridi.
+ */
+const DOME_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform vec3 uRim;
+  uniform float uOpacity;
+  uniform float uTop;
+  uniform float uTime;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  varying float vY;
+  void main() {
+    float facing = abs(dot(normalize(vNormal), normalize(vView)));
+    float rim = pow(1.0 - facing, 2.2);
+    float h = clamp(vY / uTop, 0.0, 1.0);
+    float base = 1.0 - smoothstep(0.0, 0.3, h);
+    float band = 1.0 - smoothstep(0.0, 0.06, abs(fract(h - uTime * 0.32) - 0.5));
+    float a = (0.07 + 0.95 * rim + 0.22 * base + 0.1 * band) * uOpacity;
+    gl_FragColor = vec4(mix(uColor, uRim, clamp(rim * 1.4, 0.0, 1.0)), a);
+  }
+`;
+
+function domeMaterial(color: string, rim: string, top: number): ShaderMaterial {
+  return new ShaderMaterial({
+    vertexShader: DOME_VERTEX,
+    fragmentShader: DOME_FRAGMENT,
+    uniforms: { uColor: { value: new Color(color) }, uRim: { value: new Color(rim) }, uOpacity: { value: 0 }, uTop: { value: top }, uTime: { value: 0 } },
+    transparent: true,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide,
+  });
+}
+
 function Dome({ e, perf, anchor, world }: FxProps<Of<"kubbe">>) {
   const groupRef = useRef<Group>(null);
   const shellRef = useRef<Mesh>(null);
-  const edgesRef = useRef<LineSegments>(null);
+  const arcsRef = useRef<LineSegments>(null);
   const linesRef = useRef<LineSegments>(null);
   const ringRef = useRef<Mesh>(null);
   const starsRef = useRef<InstancedMesh>(null);
   const flakesRef = useRef<InstancedMesh>(null);
   const runesRef = useRef<InstancedMesh>(null);
+  // Tepesi başın üstünde: yeri belirlenirken modeli çizen başın yüksekliğini yazar (bilinmiyorsa en uzun boy).
+  const top = (perf.crown || crownHeight("", CHARACTER_SIZE)) + DOME_CLEARANCE;
+  const starry = e.ramp === "yildiz";
+  const [shape] = useState(() => domeShape(e.radius, top));
+  const [constellation] = useState(() => domeConstellation(shape));
   const a = useAssets(() => {
-    const shellGeo = new SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    const shape = domeConstellation();
     return {
-      shellGeo,
-      shell: glow(ramp(e.ramp, 3), 0, { side: DoubleSide }),
-      edgesGeo: new EdgesGeometry(shellGeo, 1),
-      edges: new LineBasicMaterial({ color: ramp(e.ramp, 5), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }),
-      linesGeo: shape.geometry,
+      shellGeo: domeShell(shape),
+      shell: domeMaterial(ramp(e.ramp, 3), ramp(e.ramp, 6), top),
+      arcsGeo: domeArcs(shape, top),
+      arcs: new LineBasicMaterial({ color: ramp(e.ramp, 5), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }),
+      linesGeo: constellation.geometry,
       lines: new LineBasicMaterial({ color: ramp(e.ramp, 7), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }),
-      ringGeo: new RingGeometry(0.93, 1.03, 48).rotateX(-Math.PI / 2),
+      ringGeo: new RingGeometry(0.93, 1.03, 64).rotateX(-Math.PI / 2),
       ring: glow(ramp(e.ramp, 6), 0, { side: DoubleSide }),
       starGeo: starGeometry(0.55),
       star: glow(ramp(e.ramp, 7), 1),
@@ -956,7 +1063,6 @@ function Dome({ e, perf, anchor, world }: FxProps<Of<"kubbe">>) {
       rune: glow(ramp(e.ramp, 5), 0.8),
     };
   });
-  const points = useMemo(() => domeConstellation().pts, []);
   const center = useMemo(() => new Vector3(anchor.x, anchor.y, anchor.z), [anchor]);
   const q = useMemo(() => new Quaternion(), []);
   const dur = e.end - e.at;
@@ -970,22 +1076,23 @@ function Dome({ e, perf, anchor, world }: FxProps<Of<"kubbe">>) {
     const t = world.uniforms.uTime.value;
     const open = backOut(u / 0.38);
     const close = u > dur ? 1 - smooth((u - dur) / 0.35) : 1;
-    const r = Math.max(0.01, e.radius * open * (u > dur ? 0.92 + 0.08 * close : 1));
+    // Yerdeki çemberden açılır (bütün kubbe birlikte büyür), sönerken biraz içe çekilir.
+    const k = Math.max(0.01, open * (u > dur ? 0.92 + 0.08 * close : 1));
     const spin = u * 0.25;
     // Ayaz tanecikleri kubbeye çarpınca kubbe bir an parlar.
     let ripple = 0;
     const flakes = flakesRef.current;
     if (flakes) {
-      for (let k = 0; k < FLAKES; k++) {
-        const c = (u / 1.1 + hash(k, 60)) % 1;
-        const ang = anchor.yaw + (hash(k, 61) - 0.5) * 2.6;
-        const h = 1.2 + hash(k, 62) * 4.5;
-        const far = e.radius + 10;
-        const reach = Math.sqrt(Math.max(0, e.radius * e.radius - h * h * 0.6));
+      for (let f = 0; f < FLAKES; f++) {
+        const c = (u / 1.1 + hash(f, 60)) % 1;
+        const ang = anchor.yaw + (hash(f, 61) - 0.5) * 2.6;
+        const h = 1.2 + hash(f, 62) * (top - 2.4);
+        const reach = shape.reach(h);
+        const far = reach + 10;
         const k2 = Math.min(1, c / 0.82);
         const dist = far - (far - reach) * k2;
         if (u < 0.3 || close < 1) {
-          hide(flakes, k);
+          hide(flakes, f);
           continue;
         }
         let s = 1;
@@ -994,47 +1101,52 @@ function Dome({ e, perf, anchor, world }: FxProps<Of<"kubbe">>) {
           s = (1 - pop) * 2.2;
           ripple = Math.max(ripple, 1 - pop);
         }
-        put(flakes, k, center.x + Math.sin(ang) * dist, center.y + h, center.z + Math.cos(ang) * dist, s);
+        put(flakes, f, center.x + Math.sin(ang) * dist, center.y + h, center.z + Math.cos(ang) * dist, s);
       }
       flakes.instanceMatrix.needsUpdate = true;
     }
-    for (const m of [shellRef.current, edgesRef.current, linesRef.current]) {
+    for (const m of [shellRef.current, arcsRef.current, linesRef.current]) {
       if (!m) continue;
       m.position.copy(center);
-      m.scale.setScalar(r);
+      m.scale.setScalar(k);
       m.rotation.y = spin;
     }
-    const pulse = 0.85 + 0.15 * Math.sin(t * 4);
-    a.shell.opacity = (0.12 + 0.14 * ripple + (u < 0.15 ? 0.3 * (1 - u / 0.15) : 0)) * close * pulse;
-    a.edges.opacity = (0.45 + 0.3 * ripple) * close;
-    a.lines.opacity = 0.85 * close * smooth((u - 0.2) / 0.3);
+    const pulse = 0.88 + 0.12 * Math.sin(t * 4);
+    const uniforms = a.shell.uniforms;
+    uniforms.uOpacity.value = (0.62 + 0.45 * ripple + (u < 0.15 ? 0.8 * (1 - u / 0.15) : 0)) * close * pulse;
+    uniforms.uTime.value = u;
+    a.arcs.opacity = (0.32 + 0.3 * ripple) * close * smooth((u - 0.1) / 0.3);
+    a.lines.opacity = starry ? 0.85 * close * smooth((u - 0.2) / 0.3) : 0;
     if (ringRef.current) {
       ringRef.current.position.set(center.x, center.y + 0.1, center.z);
-      ringRef.current.scale.setScalar(r);
-      a.ring.opacity = 0.75 * close;
+      ringRef.current.scale.setScalar(e.radius * k);
+      a.ring.opacity = 0.8 * close;
     }
     const stars = starsRef.current;
     if (stars) {
-      // Çizgilerin uçlarında yanıp sönen yıldızlar (kubbeyle birlikte döner: three'nin y dönüşüyle aynı yön).
-      const c = Math.cos(spin);
-      const s = Math.sin(spin);
-      for (let k = 0; k < DOME_STARS; k++) {
-        const v = points[k];
-        const x = v.x * c + v.z * s;
-        const z = -v.x * s + v.z * c;
-        const tw = Math.max(0.001, (0.7 + 0.5 * Math.max(0, Math.sin(t * (3 + hash(k, 65) * 4) + k * 2.1))) * close * smooth((u - 0.15) / 0.3));
-        q.setFromAxisAngle(UP, t + k);
-        put(stars, k, center.x + x * r, center.y + v.y * r, center.z + z * r, tw, tw, tw, q);
+      stars.visible = starry;
+      if (starry) {
+        // Çizgilerin uçlarında yanıp sönen yıldızlar (kubbeyle birlikte döner: three'nin y dönüşüyle aynı yön).
+        const c = Math.cos(spin);
+        const s = Math.sin(spin);
+        for (let i = 0; i < DOME_STARS; i++) {
+          const v = constellation.pts[i];
+          const x = v.x * c + v.z * s;
+          const z = -v.x * s + v.z * c;
+          const tw = Math.max(0.001, (0.7 + 0.5 * Math.max(0, Math.sin(t * (3 + hash(i, 65) * 4) + i * 2.1))) * close * smooth((u - 0.15) / 0.3));
+          q.setFromAxisAngle(UP, t + i);
+          put(stars, i, center.x + x * k, center.y + v.y * k, center.z + z * k, tw, tw, tw, q);
+        }
+        stars.instanceMatrix.needsUpdate = true;
       }
-      stars.instanceMatrix.needsUpdate = true;
     }
     const runes = runesRef.current;
     if (runes) {
-      for (let k = 0; k < RUNES; k++) {
-        const ang = (k / RUNES) * Math.PI * 2 - u * 0.4;
+      for (let i = 0; i < RUNES; i++) {
+        const ang = (i / RUNES) * Math.PI * 2 - u * 0.4;
         q.setFromAxisAngle(UP, -ang);
-        const rr = r * 1.08;
-        put(runes, k, center.x + Math.cos(ang) * rr, center.y + 0.15, center.z + Math.sin(ang) * rr, Math.max(0.001, close), 1, 1, q);
+        const rr = e.radius * k * 1.08;
+        put(runes, i, center.x + Math.cos(ang) * rr, center.y + 0.15, center.z + Math.sin(ang) * rr, Math.max(0.001, close), 1, 1, q);
       }
       runes.instanceMatrix.needsUpdate = true;
     }
@@ -1043,7 +1155,7 @@ function Dome({ e, perf, anchor, world }: FxProps<Of<"kubbe">>) {
   return (
     <group ref={groupRef} visible={false}>
       <mesh ref={shellRef} geometry={a.shellGeo} material={a.shell} />
-      <lineSegments ref={edgesRef} geometry={a.edgesGeo} material={a.edges} />
+      <lineSegments ref={arcsRef} geometry={a.arcsGeo} material={a.arcs} />
       <lineSegments ref={linesRef} geometry={a.linesGeo} material={a.lines} />
       <mesh ref={ringRef} geometry={a.ringGeo} material={a.ring} />
       <instancedMesh ref={starsRef} args={[a.starGeo, a.star, DOME_STARS]} frustumCulled={false} />
@@ -1061,7 +1173,7 @@ function Dome({ e, perf, anchor, world }: FxProps<Of<"kubbe">>) {
  */
 function shieldPlane(world: HeroWorld, anchor: Anchor, ahead: number, camera: Vector3) {
   const { f } = axes(anchor);
-  const base = spot(world, anchor, ahead, 0, 0.15);
+  const base = spot(world, anchor, ahead, 0, SHIELD_LIFT);
   const c = new Vector3(camera.x - base.x, 0, camera.z - base.z).normalize();
   const n = f.clone().add(c.multiplyScalar(1.2)).normalize();
   const yaw = Math.atan2(n.x, n.z);
@@ -1069,53 +1181,61 @@ function shieldPlane(world: HeroWorld, anchor: Anchor, ahead: number, camera: Ve
 }
 
 const SHIELD_W = 5.8;
-const SHIELD_H = 7.4;
+/** Kalkanın tepesi başın bu kadar üstünde (dünya birimi). */
+const SHIELD_CLEARANCE = 1.1;
+/** Kalkanın tabanı yerden bu kadar yukarıda (spot ile aynı). */
+const SHIELD_LIFT = 0.15;
 const PETALS = 26;
 const SHIELD_SPARKS = 12;
 
-/** Kalkan biçimi (yerel XY, alt uç y = 0): düz üst kenar, yanlar aşağıda birleşip sivri uç olur. */
+/**
+ * Kalkan biçimi (yerel XY, alt uç y = 0): üstü omuzdan omuza bir yay (tepesi h'de, başın üstünde), yanlar aşağıda
+ * birleşip sivri uç olur.
+ */
 function shieldShape(w: number, h: number): Shape {
   const s = new Shape();
   const hw = w / 2;
-  s.moveTo(-hw, h);
-  s.quadraticCurveTo(0, h * 1.06, hw, h);
-  s.lineTo(hw, h * 0.55);
-  s.quadraticCurveTo(hw * 0.95, h * 0.18, 0, 0);
-  s.quadraticCurveTo(-hw * 0.95, h * 0.18, -hw, h * 0.55);
-  s.lineTo(-hw, h);
+  const rise = hw * 0.62;
+  const shoulder = h - rise;
+  s.moveTo(-hw, shoulder);
+  s.absellipse(0, shoulder, hw, rise, Math.PI, 0, true, 0);
+  s.lineTo(hw, h * 0.5);
+  s.quadraticCurveTo(hw * 0.95, h * 0.16, 0, 0);
+  s.quadraticCurveTo(-hw * 0.95, h * 0.16, -hw, h * 0.5);
+  s.lineTo(-hw, shoulder);
   return s;
 }
 
-/** Kalkanın dolgusu: kenara doğru parlayan (ortası saydam) lavanta ışığı. */
-function shieldFill(): BufferGeometry {
-  const g = new ShapeGeometry(shieldShape(SHIELD_W, SHIELD_H), 10);
+/** Kalkanın dolgusu: içi dolu, kenara doğru parlayan lavanta ışığı. */
+function shieldFill(h: number): BufferGeometry {
+  const g = new ShapeGeometry(shieldShape(SHIELD_W, h), 24);
   const pos = g.getAttribute("position");
   const colors: number[] = [];
   const c = new Color(ramp("lavanta", 5));
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) / (SHIELD_W / 2);
-    const y = (pos.getY(i) - SHIELD_H * 0.55) / (SHIELD_H * 0.55);
+    const y = (pos.getY(i) - h * 0.55) / (h * 0.55);
     const edge = Math.min(1, Math.hypot(x, y * 0.9));
-    colors.push(c.r, c.g, c.b, 0.12 + edge * edge * 0.5);
+    colors.push(c.r, c.g, c.b, 0.2 + edge * edge * 0.48);
   }
   g.setAttribute("color", new Float32BufferAttribute(colors, 4));
   return g;
 }
 
 /** Kalkanın kenar şeridi: dış biçimden ortadaki küçük biçim çıkar. */
-function shieldBorder(width: number): BufferGeometry {
-  const outer = shieldShape(SHIELD_W, SHIELD_H);
+function shieldBorder(width: number, h: number): BufferGeometry {
+  const outer = shieldShape(SHIELD_W, h);
   const k = 1 - width / (SHIELD_W / 2);
-  const inner = shieldShape(SHIELD_W * k, SHIELD_H * k);
-  const lift = (SHIELD_H * (1 - k)) / 2;
-  const hole = new Shape(inner.getPoints(12).map((p) => p.clone().setY(p.y + lift)).reverse());
+  const inner = shieldShape(SHIELD_W * k, h * k);
+  const lift = (h * (1 - k)) / 2;
+  const hole = new Shape(inner.getPoints(24).map((p) => p.clone().setY(p.y + lift)).reverse());
   outer.holes.push(hole);
-  return new ShapeGeometry(outer, 12);
+  return new ShapeGeometry(outer, 24);
 }
 
 /** Ortadaki lavanta işareti: sap, üstüne dizili çiçekler, iki yaprak. */
-function lavenderEmblem(): BufferGeometry {
-  const mid = SHIELD_H * 0.5;
+function lavenderEmblem(h: number): BufferGeometry {
+  const mid = h * 0.5;
   const parts: BufferGeometry[] = [new BoxGeometry(0.12, 2.8, 0.06).translate(0, mid, 0.02)];
   for (let i = 0; i < 6; i++) parts.push(new OctahedronGeometry(0.26 - i * 0.02, 0).scale(1, 1.3, 0.4).translate(i % 2 ? 0.2 : -0.2, mid + 0.2 + i * 0.36, 0.04));
   parts.push(new OctahedronGeometry(0.34, 0).scale(1.8, 0.5, 0.3).rotateZ(0.6).translate(-0.45, mid - 0.6, 0.03));
@@ -1132,12 +1252,14 @@ function LavenderShield({ e, perf, anchor, world }: FxProps<Of<"kalkan">>) {
   const sparksRef = useRef<InstancedMesh>(null);
   const groundRef = useRef<Mesh>(null);
   const hits = e.hits.length;
+  // Tepesi başın üstünde (yeri belirlenirken modeli çizen başın yüksekliğini yazar).
+  const shieldH = (perf.crown || crownHeight("", CHARACTER_SIZE)) + SHIELD_CLEARANCE - SHIELD_LIFT;
   const a = useAssets(() => ({
-    fillGeo: shieldFill(),
+    fillGeo: shieldFill(shieldH),
     fill: glowVertex(1),
-    borderGeo: shieldBorder(0.42),
+    borderGeo: shieldBorder(0.42, shieldH),
     border: glow(ramp("lavanta", 6), 0.9, { side: DoubleSide }),
-    emblemGeo: lavenderEmblem(),
+    emblemGeo: lavenderEmblem(shieldH),
     emblem: glow(ramp("lavanta", 7), 0.9, { side: DoubleSide }),
     petalGeo: new PlaneGeometry(0.42, 0.75),
     petal: glow(ramp("lavanta", 5), 0.9, { side: DoubleSide }),
@@ -1199,7 +1321,7 @@ function LavenderShield({ e, perf, anchor, world }: FxProps<Of<"kalkan">>) {
         const lx = side * (SHIELD_W / 2) * Math.min(1, 1.2 - tt * 0.9);
         const tx = base.x + l.x * lx;
         const tz = base.z + l.z * lx;
-        const ty = base.y + SHIELD_H * (1 - tt);
+        const ty = base.y + shieldH * (1 - tt);
         const fly = clamp01((u - hash(k, 90) * 0.1) / 0.32);
         if (fly <= 0 || (fly >= 1 && gone <= 0)) {
           hide(petals, k);

@@ -58,8 +58,10 @@ export const PROP_BIT = {
   kirisCekili: 11,
   /** Çekiç (demirci örsü, köprü, yapı). */
   cekic: 12,
+  /** Öbür eldeki eşya (Kalkaneri'nin kalkanı) bırakıldı: gövdeye gireceği günlük klipte gizlenir (weaponStow.ts). */
+  kalkanYok: 13,
 } as const;
-export type PropName = Exclude<keyof typeof PROP_BIT, "silahYok" | "kirisCekili">;
+export type PropName = Exclude<keyof typeof PROP_BIT, "silahYok" | "kirisCekili" | "kalkanYok">;
 export const propMask = (...names: (keyof typeof PROP_BIT)[]) => names.reduce((m, n) => m | (1 << PROP_BIT[n]), 0);
 
 /** Bu iş yapılırken elindeki silah görünmez (baltayla kılıç, testiyle asa üst üste binmesin). */
@@ -67,6 +69,8 @@ export const HIDES_WEAPON: ReadonlySet<PropName> = new Set(["balta", "odun", "te
 
 /** Modelin elde tutulan silahı mı (parça kimliğinin başı; yoldasModel.ts → BODY_SPECS). */
 export const isWeaponPart = (body: YoldasBody, id: string) => BODY_SPECS[body].weapon.some((p) => id.startsWith(p));
+/** Öbür eldeki eşya mı (Kalkaneri'nin kalkanı)? */
+export const isOffhandPart = (body: YoldasBody, id: string) => BODY_SPECS[body].offhand?.some((p) => id.startsWith(p)) ?? false;
 
 // ── Eşyaların geometrisi (model uzayı, duruş pozu) ─────────────────
 
@@ -239,7 +243,8 @@ export function tierGeometries(model: YoldasModel, tier: FollowerTier, isGlow: (
     model.parts.forEach((part, slot) => {
       if (!part.tiers.has(tier) || isGlow(part.id) !== glow) return;
       const weapon = isWeaponPart(model.body, part.id);
-      const flag = !weapon ? 0 : backBow && isBowString(part.id) ? -(PROP_BIT.kirisCekili + 1) : -(PROP_BIT.silahYok + 1);
+      const offhand = !weapon && isOffhandPart(model.body, part.id);
+      const flag = offhand ? -(PROP_BIT.kalkanYok + 1) : !weapon ? 0 : backBow && isBowString(part.id) ? -(PROP_BIT.kirisCekili + 1) : -(PROP_BIT.silahYok + 1);
       pieces.push({ geometry: part.geometry, slot, flag, color: null, bone: -1 });
       if (weapon && backBow && chest !== undefined) {
         const copy = part.geometry.clone();

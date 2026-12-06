@@ -1,6 +1,6 @@
 /**
  * Karakter etiketleri: seçili karakterin başının üstünde isim plakası (ad + nadirlik + sınıf),
- * üzerine gelinen karakterde küçük isim etiketi, seslenilen kahramanın söylediği sözün balonu.
+ * üzerine gelinen karakterde küçük isim etiketi, seslenilen karakterin (kahraman, yoldaş ya da takipçi) söylediği sözün balonu.
  *
  * Etiketler tuvalin üstündeki React DOM'unda durur; sahnedeki CharacterLabelProjector her karede
  * onları karakterin ekran konumuna taşır (bölge etiketleriyle aynı yöntem).
@@ -22,7 +22,7 @@ import type { CharacterUniforms } from "./characterMaterials";
 export interface CharacterLabelRefs {
   selected: HTMLDivElement | null;
   hovered: HTMLDivElement | null;
-  /** Konuşma balonu (kahraman el sallarken). */
+  /** Konuşma balonu (tıklanan karakter el sallarken). */
   speech?: HTMLDivElement | null;
 }
 
@@ -121,22 +121,25 @@ export function CharacterLabelProjector({
     placeOverlay(el, { x, y }, "alt");
   };
 
-  /** Sözü olan kahramanın başının üstüne balonu koyar (seçiliyse plakanın da üstüne). */
-  const speak = (el: HTMLDivElement | null | undefined, selectedId: string | null) => {
+  /** Sözü olanın başının üstüne balonu koyar (seçiliyse plakanın da üstüne). Önce seslenilen karakter (takipçi de
+   * olabilir), sonra kahramanlar (obaya varışta konuşurlar); bütün kalabalığı taramaz. */
+  const speak = (el: HTMLDivElement | null | undefined, selectedId: string | null, greetId: string | null) => {
     if (!el) return;
     let text: string | null = null;
     let speaker: CharacterPlacement | undefined;
     let speakerId: string | null = null;
-    for (const id of ARRIVAL_ORDER) {
+    const consider = (id: string | null) => {
+      if (text || !id) return;
       const placement = visibleIds.has(id) ? placements.get(id) : undefined;
       const speech = placement?.track?.active ? placement.track.speech : null;
       if (speech) {
         text = speech;
         speaker = placement;
         speakerId = id;
-        break;
       }
-    }
+    };
+    consider(greetId);
+    for (const id of ARRIVAL_ORDER) consider(id);
     if (!text || !speaker) {
       if (el.dataset.text) {
         el.dataset.text = "";
@@ -157,10 +160,10 @@ export function CharacterLabelProjector({
   };
 
   useFrame(() => {
-    const { selectedId, hoveredId } = useAppStore.getState();
+    const { selectedId, hoveredId, greet } = useAppStore.getState();
     place(refs.current.selected, selectedId, 6.2);
     place(refs.current.hovered, hoveredId === selectedId ? null : hoveredId, 5.6);
-    speak(refs.current.speech, selectedId);
+    speak(refs.current.speech, selectedId, greet?.id ?? null);
   });
 
   return null;

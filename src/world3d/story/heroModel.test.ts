@@ -60,20 +60,24 @@ describe("kahraman modelleri (npm run blender:kahramanlar)", () => {
     });
     const materials = dressHero(a, hero);
 
-    // 45 renk parçası iki çizime iner: gövde ve kendi ışığıyla parlayanlar.
+    // 45 renk parçası üç çizime iner: gövde, kendi ışığıyla parlayanlar ve sol eldeki ateş küresi (bırakıldığı klipte
+    // gizlenir: weaponStow.ts).
     const meshes: Mesh[] = [];
     a.traverse((o) => {
       if ((o as Mesh).isMesh) meshes.push(o as Mesh);
     });
     expect(meshes.every((m) => (m as SkinnedMesh).isSkinnedMesh)).toBe(true);
-    expect(meshes.map((m) => m.userData.oba).sort()).toEqual(["govde", "govde-parilti"]);
-    expect(materials).toHaveLength(2);
+    expect(meshes.map((m) => m.userData.oba).sort()).toEqual(["elde-L-parilti", "govde", "govde-parilti"]);
+    expect(materials).toHaveLength(3);
     const body = meshes.find((m) => m.userData.oba === "govde")!;
     const glow = meshes.find((m) => m.userData.oba === "govde-parilti")!;
+    const orb = meshes.find((m) => m.userData.oba === "elde-L-parilti")!;
     expect(body.material).toBeInstanceOf(MeshLambertMaterial);
     expect(body.castShadow).toBe(true);
-    expect(glow.material).toBeInstanceOf(MeshBasicMaterial); // alev küresi kendi ışığıyla parlar
+    expect(glow.material).toBeInstanceOf(MeshBasicMaterial); // gövdenin parlayan parçaları kendi ışığıyla
     expect(glow.castShadow).toBe(false);
+    expect(orb.material).toBeInstanceOf(MeshBasicMaterial); // alev küresi de
+    expect(orb.castShadow).toBe(false);
 
     // Renkler oyundaki parça listesinden: eteğin rengi gövdenin köşe renklerinde var.
     const skirt = new Color(PARTS.find((p) => p.id === "bintas-etek")!.color(resolveLook(hero), hero));

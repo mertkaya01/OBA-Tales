@@ -951,6 +951,11 @@ export interface Performance {
   /** Ellerin dünyadaki yeri (AnimatedHero her karede yazar). */
   hands: { L: Vec3Like; R: Vec3Like };
   /**
+   * Başın tepesi, yerden (dünya birimi; crown.ts): kubbe ve kalkan bunun üstüne çıkar. Yeri belirlenirken modeli çizen
+   * yazar; 0 ise henüz bilinmiyor (efekt en uzun boyu alır).
+   */
+  crown: number;
+  /**
    * Önce şeridine (ya da açık bir yere) koşar: yol ve koşu hızı. Koşu bitince gösteri başlar (start koşu süresi kadar
    * ileri alınır; lead bunu tutar, stüdyo videonun saatini yazarken ekler).
    */

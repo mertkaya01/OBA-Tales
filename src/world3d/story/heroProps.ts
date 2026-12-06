@@ -28,6 +28,7 @@ import {
 import type { ArrivalHeroId } from "../../content/story";
 import { backBowMatrix, FINGER_REACH, GRIP_REACH, stringEnds, type BowPoints } from "./bowDraw";
 import type { Carry } from "./daySchedule";
+import type { Hand } from "./weaponStow";
 
 /** Elde tutulan eşyalar: tutulurken kahramanın kendi silahı görünmez (kılıçla kopuz üst üste binmesin). */
 export const HANDHELD: ReadonlySet<Carry> = new Set<Carry>(["kopuz", "cekic", "kepce"]);
@@ -37,6 +38,8 @@ export interface HeroPropSet {
   carry: Record<Exclude<Carry, null>, Object3D | null>;
   /** Balta eldeyken gizlenen silah parçaları. */
   weapon: Object3D[];
+  /** Silahtan başka elde tutulanlar (lavanta, ateş küresi), ele göre: bırakıldığı klipte gizlenir (weaponStow.ts). */
+  held: Record<Hand, Object3D[]>;
   /** Odun taşırken gizlenen parçalar (mhellingtr'nin yayı omzuna takılmasın). */
   hideWhileCarrying: Object3D[];
   /** Okçu: sırttaki yay (okçuluk kliplerinin dışında görünür), yayın düz kirişi ve elde ok için noktalar. */
@@ -265,8 +268,12 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
 
   // Silah parçaları birleşince "silah" ve "silah-parilti" ağlarında toplanır (heroModel.ts → dressHero).
   const weapon: Object3D[] = [];
+  const held: Record<Hand, Object3D[]> = { L: [], R: [] };
   root.traverse((o) => {
-    if ((o as Mesh).isMesh && typeof o.userData.oba === "string" && o.userData.oba.startsWith("silah")) weapon.push(o);
+    const group = (o as Mesh).isMesh && typeof o.userData.oba === "string" ? (o.userData.oba as string) : "";
+    if (group.startsWith("silah")) weapon.push(o);
+    else if (group.startsWith("elde-L")) held.L.push(o);
+    else if (group.startsWith("elde-R")) held.R.push(o);
   });
 
   const bow = hero === "mhellingtr" ? heroBow(root, chest, weapon, geometries) : null;
@@ -276,6 +283,7 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
     axe,
     carry: { odun: woodBundle, testi: jug, sepet: basket, av: catchSlot, kopuz: lute, cekic: hammer, kepce: ladle },
     weapon,
+    held,
     hideWhileCarrying: hero === "mhellingtr" ? weapon : [],
     bow,
     dispose: () => {

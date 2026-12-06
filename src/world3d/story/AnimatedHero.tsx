@@ -44,14 +44,18 @@ import { frozenCatch, type AnimalModel } from "./animalModel";
 import { BOW_IN_HAND, BowFx, bowPhase } from "./bowDraw";
 import { BLINK, BLINK_FROM, blinkLead, CATCH_UP, chooseStage, performanceFrame, SKILLS, trainingStand, type PerformanceFrame } from "./combat";
 import { poseAt, type DayPlan, type HeroProps, type SchedulePose } from "./daySchedule";
-import { dressHero, KEY_OFFSET, ONE_SHOT_CLIPS, type HeroClip, type HeroModel } from "./heroModel";
+import { dressHero, KEY_OFFSET, ONE_SHOT_CLIPS, WEAPON_HAND, type HeroClip, type HeroModel } from "./heroModel";
 import { attachHeroProps, HANDHELD, type HeroPropSet } from "./heroProps";
 import type { KutadaSites } from "./kutadaSites";
-import { reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
+import { reactionFrame, SEATED_CLIPS, type Reaction, type ReactionFrame } from "./reactions";
 import { alongRun, RUN_SPEED, sprint, stageOpen, stageRun } from "./performStage";
+import { crownHeight } from "./crown";
 import { clipRadius, WIDE_RADIUS, type PersonalSpace } from "./personalSpace";
 import { newPerformance, type StoryRuntime } from "./storyRuntime";
 import { SwordTrail } from "./swordTrail";
+import { stowed, type Hand } from "./weaponStow";
+
+const HANDS: readonly Hand[] = ["L", "R"];
 
 /** Klipler arası geçiş (saniye). */
 const FADE = 0.25;
@@ -59,14 +63,9 @@ const FADE = 0.25;
 const MAX_STEP = 0.1;
 /** Dönüş hızı (radyan/sn çarpanı). */
 const TURN_RATE = 9;
-/** Ateş başında oturan kahraman kameraya en fazla bu kadar döner (radyan). */
-const SEATED_TURN = 1.1;
 
 const SWORD_BASE = new Vector3();
 const SWORD_TIP = new Vector3();
-
-/** Oturarak oynanan klipler: seslenince kalkmadan döner. */
-const SEATED: ReadonlySet<HeroClip> = new Set(["otur", "sohbet", "bileme", "gozlem"]);
 
 /** Gösteride elde eşya yok: kahramanın kendi silahı görünür. */
 const BARE: HeroProps = { axe: false, carry: null };
@@ -271,15 +270,15 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     if (callAt !== undefined && t >= callAt) {
       story.calls.delete(hero);
       const home = sites.homes[hero];
-      const asleep = pose.hidden;
+      // Çadırında uyuyorsa kapısından çıkar; açıkta (öğle şekerlemesi) uyuyorsa yerinde doğrulur; oturuyorsa kalkar.
+      const inTent = pose.hidden;
+      const asleep = inTent || pose.clip === "uyu";
       s.reaction = {
         start: t,
         asleep,
-        sitting: !asleep && SEATED.has(pose.clip),
+        sitting: !asleep && SEATED_CLIPS.has(pose.clip),
         anchor: s.placed ? { x: s.x, z: s.z, yaw: s.yaw } : { x: pose.x, z: pose.z, yaw: pose.yaw },
-        door: home.door,
-        front: home.front,
-        inYaw: home.inYaw,
+        ...(inTent ? { door: home.door, front: home.front, inYaw: home.inYaw } : {}),
         line: pickLine(hero, pose.activity, asleep, s.reactions++),
       };
     }
@@ -323,6 +322,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
         perf.blinkBack = home > BLINK_FROM;
         perf.back = perf.blinkBack ? BLINK.vanish + BLINK.gap : Math.max(CATCH_UP, home / sprint(home));
         perf.anchor = { x: stage.x, y: groundY(terrain, { x: stage.x, y: stage.z }), z: stage.z, yaw: stage.yaw };
+        perf.crown = crownHeight(hero, placement.scale);
         s.reaction = null;
       }
       const u = t - perf.start;
@@ -360,12 +360,8 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
         clip = frame.clip;
         clipTime = frame.clipTime;
         hidden = frame.hidden;
-        if (frame.yaw !== null) targetYaw = frame.yaw;
-        else if (s.reaction.sitting) {
-          const want = toCamera(x, z);
-          const seat = s.reaction.anchor.yaw;
-          targetYaw = seat + Math.max(-SEATED_TURN, Math.min(SEATED_TURN, wrapAngle(want - seat)));
-        } else targetYaw = toCamera(x, z);
+        // Oturuyorsa da önce kalkar (reactions.ts): kameraya tam döner.
+        targetYaw = frame.yaw ?? toCamera(x, z);
       } else {
         // Tepki bitti: gün düzenindeki yerine yetişir (uzaksa koşarak).
         const k = frame.catchUp;
@@ -491,7 +487,7 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
 
     // Eşyalar (gösteride yalnızca kahramanın kendi silahı).
     const props = running || blinking || (act && act.catchUp < 0.5) ? BARE : pose.props;
-    const { axe, carry, weapon, hideWhileCarrying } = rig.props;
+    const { axe, carry, weapon, held, hideWhileCarrying } = rig.props;
     if (axe) axe.visible = props.axe;
     for (const key of CARRY_KEYS) {
       const prop = carry[key];
@@ -501,7 +497,9 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     const bow = rig.props.bow;
     // Okçu: yay yalnızca okçuluk kliplerinde elde, öbür vakit sırtta (omzunda yük varken sırtta da görünmez).
     const inHand = !hideWeapon && (!bow || BOW_IN_HAND.has(clip));
-    for (const w of weapon) w.visible = inHand;
+    // Eşyanın gövdeye gireceği günlük klipte (çömelip toplama, yıkanma…) eşya o klip boyunca bırakılır (weaponStow.ts).
+    for (const w of weapon) w.visible = inHand && !stowed(hero, WEAPON_HAND[hero] ?? "R", clip);
+    for (const side of HANDS) for (const o of held[side]) o.visible = !stowed(hero, side, clip);
     fx.begin();
     if (bow) {
       const shouldered = props.carry === "odun" || props.carry === "av";

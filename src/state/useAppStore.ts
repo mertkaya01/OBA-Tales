@@ -24,6 +24,11 @@ export interface AppState {
   filterPanelOpen: boolean;
   /** Haritanın uçması istenen karakter. nonce, aynı karaktere tekrar odaklanmayı da tetikler. */
   focus: { id: string; nonce: number } | null;
+  /**
+   * Seslenilen karakter: her seçişte (aynı karaktere yeniden tıklayınca da) nonce artar; 3D dünyada kahraman ya da
+   * takipçi kameraya döner, el sallar (story/reactions.ts). URL'ye yazılmaz.
+   */
+  greet: { id: string; nonce: number } | null;
   /** 3D dünyada canlı akın izleniyor mu? (kamera meydanın etrafında döner) */
   watchingRaid: boolean;
   /** İlk oba turu açık mı? (Dede Toygar anlatır; URL'ye yazılmaz.) */
@@ -75,6 +80,7 @@ export const useAppStore = create<AppState>()((set) => ({
   hoveredId: null,
   filterPanelOpen: false,
   focus: null,
+  greet: null,
   watchingRaid: false,
   tourOpen: false,
   searchHint: false,
@@ -88,11 +94,11 @@ export const useAppStore = create<AppState>()((set) => ({
   toggleSpecial: (id) => set((s) => ({ filters: { ...s.filters, special: toggleInList(s.filters.special, id) } })),
   setRegions: (ids) => set((s) => ({ filters: { ...s.filters, regions: [...ids] } })),
   resetFilters: () => set({ filters: createEmptyFilters() }),
-  select: (selectedId) => set({ selectedId }),
+  select: (selectedId) => set((s) => ({ selectedId, greet: selectedId ? { id: selectedId, nonce: (s.greet?.nonce ?? 0) + 1 } : s.greet })),
   setView: (view) => set({ view }),
   setHovered: (hoveredId) => set((s) => (s.hoveredId === hoveredId ? s : { hoveredId })),
   setFilterPanelOpen: (filterPanelOpen) => set({ filterPanelOpen }),
-  focusCharacter: (id) => set((s) => ({ selectedId: id, focus: { id, nonce: (s.focus?.nonce ?? 0) + 1 } })),
+  focusCharacter: (id) => set((s) => ({ selectedId: id, focus: { id, nonce: (s.focus?.nonce ?? 0) + 1 }, greet: { id, nonce: (s.greet?.nonce ?? 0) + 1 } })),
   watchRaid: () => set({ view: "dunya", watchingRaid: true, tourOpen: false }),
   stopWatchingRaid: () => set((s) => (s.watchingRaid ? { watchingRaid: false } : s)),
   startTour: () => set({ tourOpen: true, view: "dunya", watchingRaid: false }),

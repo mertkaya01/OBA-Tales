@@ -37,6 +37,21 @@ describe("uygulama durumu", () => {
     expect(useAppStore.getState()).toMatchObject({ selectedId: "isikay", view: "harita", hoveredId: "alptug" });
   });
 
+  it("her seçiş seslenir: aynı karaktere yeniden tıklayınca da yeni bir selam isteği, kapatınca yok", () => {
+    const s = useAppStore.getState();
+    s.select("utkumataraci");
+    const first = useAppStore.getState().greet;
+    expect(first?.id).toBe("utkumataraci");
+    s.select("utkumataraci");
+    const second = useAppStore.getState().greet;
+    expect(second?.id).toBe("utkumataraci");
+    expect(second?.nonce).toBeGreaterThan(first!.nonce);
+    s.select(null);
+    expect(useAppStore.getState().greet).toBe(second);
+    s.focusCharacter("egetunce");
+    expect(useAppStore.getState().greet).toMatchObject({ id: "egetunce" });
+  });
+
   it("karaktere odaklanmak onu seçer ve her seferinde yeni bir odak isteği üretir", () => {
     const s = useAppStore.getState();
     s.focusCharacter("isikay");

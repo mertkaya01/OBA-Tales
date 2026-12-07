@@ -14,5 +14,5 @@ export const PRIVACY: {
 } = {
   updatedAt: "2026-12-07",
   controller: null,
-  email: kaya.mert01@yandex.com,
+  email: "kaya.mert01@yandex.com",
 };

@@ -4,7 +4,7 @@
  * Harita ve kadro sayfası bu bileşeni bir kez yerleştirir; hangi karakterin gösterileceğini
  * depodaki selectedId belirler. Kimlik bulunamazsa nazik bir uyarı gösterir.
  */
-import { Check, Link2, MapPin, Play, Swords } from "lucide-react";
+import { Check, Link2, LocateFixed, LocateOff, MapPin, Play, Swords } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ROLE_LABELS, isCastMember } from "../../content/cast";
@@ -17,6 +17,7 @@ import { raiseRarity } from "../../lib/rules";
 import { formatDate, formatNumber } from "../../lib/text";
 import { JOB_LABEL, nextJob, yoldasJob } from "../../lib/yoldasJobs";
 import { useAppStore } from "../../state/useAppStore";
+import { useLiveStatus } from "../../state/useLiveStatus";
 import type { Character } from "../../types";
 import { isActor, isHeroActor, skillByName, skillsFor, skillsOf, type Skill } from "../../world3d/story/combat";
 import { Badge } from "../ui/Badge";
@@ -91,6 +92,49 @@ function ShowSkillButton({ performer, skill, label, wide = false }: { performer:
   );
 }
 
+/**
+ * "Şu an …": Kutada'da gün düzeniyle yaşayan karakterin o anki işi ve sıradaki işi (3D dünya yazar, StoryLayer.tsx),
+ * yanında "Takip et" (kamera karakterle gezer, harita tutulunca bırakır). Dünya görünümünde değilse hiç görünmez.
+ */
+function LiveNow({ id }: { id: string }) {
+  const now = useLiveStatus((s) => (s.id === id ? s.now : null));
+  const next = useLiveStatus((s) => (s.id === id ? s.next : null));
+  const following = useAppStore((s) => s.followId === id);
+  const follow = useAppStore((s) => s.follow);
+  const select = useAppStore((s) => s.select);
+  if (!now) return null;
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-zumrut-400/25 bg-zumrut-400/5 p-3">
+      <div className="min-w-0" aria-live="polite">
+        <p className="flex items-center gap-2 text-sm text-buz-50">
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-zumrut-300 motion-safe:animate-pulse" />
+          <span>
+            <span className="font-semibold text-zumrut-300">Şu an</span> {now}
+          </span>
+        </p>
+        {next && <p className="mt-0.5 pl-4 text-xs text-buz-300">{next}</p>}
+      </div>
+      <button
+        type="button"
+        aria-pressed={following}
+        onClick={() => {
+          if (following) return follow(null);
+          follow(id);
+          // Telefonda kart kapanır ki karakter görünsün (alttaki çipten bırakılır).
+          if (window.matchMedia("(max-width: 767px)").matches) select(null);
+        }}
+        className={cn(
+          "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold transition-colors md:h-9",
+          following ? "border-zumrut-400/50 bg-zumrut-400/20 text-buz-50 hover:bg-zumrut-400/30" : "border-white/15 text-buz-100 hover:bg-white/10",
+        )}
+      >
+        {following ? <LocateOff aria-hidden className="size-4" /> : <LocateFixed aria-hidden className="size-4" />}
+        {following ? "Takibi bırak" : "Takip et"}
+      </button>
+    </div>
+  );
+}
+
 function CharacterDetails({ character: c }: { character: Character }) {
   const setRegions = useAppStore((s) => s.setRegions);
   const view = useAppStore((s) => s.view);
@@ -126,6 +170,8 @@ function CharacterDetails({ character: c }: { character: Character }) {
         </div>
         <ShareButtons character={c} />
       </div>
+
+      {pathname === "/" && view === "dunya" && <LiveNow id={c.id} />}
 
       <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
         {[

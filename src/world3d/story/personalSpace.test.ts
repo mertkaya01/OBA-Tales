@@ -4,7 +4,8 @@ import { createStarterCharacter } from "../../lib/rules";
 import type { Character, Platform, Rarity } from "../../types";
 import { dayPlan, poseAt } from "./daySchedule";
 import { kutadaSites } from "./kutadaSites";
-import { BODY_RADIUS, clipRadius, MAX_SHIFT, PersonalSpace, solveSpace, WIDE_RADIUS, type SpaceBody } from "./personalSpace";
+import { CHARACTER_SIZE } from "../characters/instanceData";
+import { BODY_RADIUS, CARRY_RADIUS, clipRadius, LYING_RADIUS, MAX_SHIFT, PersonalSpace, solveSpace, SPACE_SCALE, WIDE_RADIUS, type SpaceBody } from "./personalSpace";
 import { DAY_SECONDS } from "./storyClock";
 import { isWalkable } from "./walkGrid";
 import { createYoldasPlan, NO_GROWTH, yoldasMembers, yoldasPoseAt, yoldasTimeline } from "./yoldasLife";
@@ -41,14 +42,35 @@ describe("kişisel alan", () => {
     expect(gap(performer, bystander, out)).toBeGreaterThan((WIDE_RADIUS + BODY_RADIUS) * 0.98);
   });
 
-  it("uzak duranlara dokunmaz; kılıç savuranlar ve yatanlar daha geniş yer tutar", () => {
+  it("yarıçaplar karakterin dünyadaki boyuna göre (modeller CHARACTER_SIZE katı büyük çizilir)", () => {
+    expect(SPACE_SCALE).toBe(CHARACTER_SIZE);
+    // Omuzlar ≈ 2,6 birim: iki kişi en az 2,7 birim arayla durur.
+    expect(BODY_RADIUS * 2).toBeGreaterThan(2.6);
+    // Yan yana yataklar (3,3 birim arayla) birbirini itmez.
+    expect(LYING_RADIUS * 2).toBeLessThan(3.3);
+  });
+
+  it("uzak duranlara dokunmaz; kılıç savuranlar, yük taşıyanlar ve yatanlar daha geniş yer tutar", () => {
     const out: { dx: number; dz: number }[] = [];
-    solveSpace([body(0, 0), body(1.2, 0), body(5, 5)], out);
+    solveSpace([body(0, 0), body(BODY_RADIUS * 2.1, 0), body(BODY_RADIUS * 8, BODY_RADIUS * 8)], out);
     for (const s of out) expect(Math.hypot(s.dx, s.dz)).toBe(0);
     expect(clipRadius("saldiri2")).toBe(WIDE_RADIUS);
     expect(clipRadius("alev-dansi")).toBe(WIDE_RADIUS);
+    expect(clipRadius("tasi")).toBe(CARRY_RADIUS);
     expect(clipRadius("uyu")).toBeGreaterThan(BODY_RADIUS);
     expect(clipRadius("kazan")).toBe(BODY_RADIUS);
+  });
+
+  it("kayan gövdenin yanı da eşyaya girmez (istif, kazan): yalnızca merkeze bakılmaz", () => {
+    // x > 12 kapalı (bir eşya). Gövdesi asıl yerinde sığan iki kişi; sağa açılacak olan merkezi açık kalsa bile
+    // yanı eşyaya taşacaksa başka yöne döner.
+    const free = (x: number) => x <= 12;
+    const a = body(10, 10, { key: 2 });
+    const b = body(10, 10, { key: 1 });
+    const out: { dx: number; dz: number }[] = [];
+    solveSpace([a, b], out, free);
+    for (const [i, s] of [a, b].entries()) expect(s.x + out[i].dx + BODY_RADIUS * 0.6).toBeLessThanOrEqual(12 + 1e-9);
+    expect(gap(a, b, out)).toBeGreaterThan(BODY_RADIUS * 2 * 0.9);
   });
 
   it("açılma yönü kapalıysa (çalı, ateş) açık bir yöne döner; kalabalıkta bile en fazla MAX_SHIFT kayar", () => {
@@ -80,8 +102,8 @@ describe("kişisel alan", () => {
       space.place("b", t, at, b);
       steps.push(Math.hypot(a.x - b.x, a.z - b.z));
     }
-    // Her karede biraz açılır, sonunda omuz omuza.
-    for (let i = 1; i < steps.length; i++) expect(steps[i] - steps[i - 1]).toBeLessThan(0.15);
+    // Her karede biraz açılır (gövde yarıçapının beşte birinden az), sonunda omuz omuza.
+    for (let i = 1; i < steps.length; i++) expect(steps[i] - steps[i - 1]).toBeLessThan(BODY_RADIUS * 0.2);
     expect(steps[steps.length - 1]).toBeGreaterThan(BODY_RADIUS * 2 * 0.95);
     // b çadırına girdi: a bir süre sonra yerine döner.
     space.leave("b");
@@ -138,10 +160,12 @@ describe("bir gün boyunca kimse kimsenin içinde durmaz (kahramanlar, konuk ve 
         }
       }
     }
-    // Çizelgeler aynı iş yerine düşürür (açılmadan önce saatlerce üst üste); açılınca neredeyse hiç kalmaz.
+    // Çizelgeler işleri omuz omuza dizer ama yollar, kıyılar, kazan başı yine de üst üste düşürür; açılınca neredeyse
+    // hiç kalmaz: kırk dört kişinin bütün bir gününde toplam değme yarım saati geçmez (çoğu gelip geçen birkaç saniye).
     expect(before).toBeGreaterThan(10_000);
-    expect(after).toBeLessThan(before / 200);
+    expect(after).toBeLessThan(before / 100);
+    expect(after).toBeLessThan(30 * 60);
     // Hiçbir an iki duran birbirinin içinde değil: en yakın ikisi bile omuz omuza (gövde genişliğinin üçte ikisi).
-    expect(closest).toBeGreaterThan(BODY_RADIUS * 2 * 0.6);
+    expect(closest).toBeGreaterThan(BODY_RADIUS * 2 * 0.65);
   }, 60_000);
 });

@@ -4,7 +4,7 @@ import { getTerrain } from "../../game/terrainCache";
 import { dayPlan } from "./daySchedule";
 import { kutadaSites } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
-import { impactBetween, impactShake, pickedFruit, stackCountAt, STACK_BASE, treeStateAt } from "./worldMarks";
+import { eventsBetween, impactBetween, impactShake, pickedFruit, stackCountAt, STACK_BASE, treeStateAt } from "./worldMarks";
 
 const SEED = 20261124;
 const sites = kutadaSites(getTerrain(SEED), SEED);
@@ -15,6 +15,16 @@ const yesterday = dayPlan(sites, ALL, DAY - 1);
 const tomorrow = dayPlan(sites, ALL, DAY + 1);
 
 describe("dünyadaki izler", () => {
+  it("toz ve kıvılcım: aralığa düşen bırakış ve atışlar sayılır, büyük sıçramada hiçbiri", () => {
+    const times = [10, 10.2, 30, 5];
+    expect(eventsBetween(times, 9.9, 10.1)).toBe(1);
+    expect(eventsBetween(times, 10, 10.3)).toBe(1);
+    expect(eventsBetween(times, 9.9, 10.3)).toBe(2);
+    expect(eventsBetween(times, 4.9, 5.0)).toBe(1);
+    expect(eventsBetween(times, 0, 40)).toBe(0);
+    expect(eventsBetween(times, 10.3, 10.1)).toBe(0);
+  });
+
   it("kesilen ağaç: sarsılır → devrilir → yarılır → kütük kalır, bağlar taşındıkça azalır", () => {
     const chop = today.chops[0];
     const t = chop.tree;

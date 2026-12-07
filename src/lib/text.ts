@@ -101,12 +101,25 @@ export type NumberCase = "de" | "den" | "e";
  *   withSuffix(6, "e") → "6'ya" · withSuffix(3, "e") → "3'e"
  */
 export function withSuffix(n: number, kind: NumberCase): string {
-  const word = lastSpokenWord(n);
+  return `${formatNumber(n)}'${suffixFor(lastSpokenWord(n), kind)}`;
+}
+
+/**
+ * Saate Türkçe ek, okunuşuna göre: dakika sıfırsa saat ("bir"), değilse dakika ("otuz") okunur.
+ *   clockWithSuffix("01:00", "de") → "01:00'de" · clockWithSuffix("07:30", "de") → "07:30'da" ·
+ *   clockWithSuffix("15:40", "de") → "15:40'ta"
+ */
+export function clockWithSuffix(hhmm: string, kind: NumberCase): string {
+  const [hour, minute] = hhmm.split(":").map(Number);
+  return `${hhmm}'${suffixFor(lastSpokenWord(minute || hour || 0), kind)}`;
+}
+
+/** Okunuşun son kelimesine göre ek (kesme işaretinden sonrası): "beş" → "te", "on" → "da", "altı" → "ya". */
+function suffixFor(word: string, kind: NumberCase): string {
   const last = word[word.length - 1];
   const vowel = [...word].reverse().find((ch) => VOWELS.includes(ch)) ?? "e";
   const a = BACK_VOWELS.includes(vowel) ? "a" : "e";
-  const shown = formatNumber(n);
-  if (kind === "e") return `${shown}'${VOWELS.includes(last) ? "y" : ""}${a}`;
+  if (kind === "e") return `${VOWELS.includes(last) ? "y" : ""}${a}`;
   const d = HARD.includes(last) ? "t" : "d";
-  return `${shown}'${d}${a}${kind === "den" ? "n" : ""}`;
+  return `${d}${a}${kind === "den" ? "n" : ""}`;
 }

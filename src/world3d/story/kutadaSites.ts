@@ -24,6 +24,7 @@ import type { Coordinates } from "../../types";
 import { campLayouts, scatterTrees, structureObstacles, yurtPlacements, YURT_SIZE } from "../layout";
 import type { Obstacle } from "../living/placement";
 import { FIELD, fieldPoint, LANE_PROPS, lanePoint, type Field, type PropKind } from "./training";
+import { BODY_RADIUS } from "./personalSpace";
 import { buildWalkGrid, type WalkGrid } from "./walkGrid";
 import { findYoldasCamp, type YoldasCamp } from "./yoldasSites";
 
@@ -129,6 +130,11 @@ const inGrid = (p: Coordinates, pad = 0) => Math.abs(p.x - GRID_CENTER.x) < GRID
 const SEAT_RADII = [11, 12.5, 9.8, 14];
 /** Konukların ateş başındaki oturak sayısı (çadır başına bir, paylaşılınca iki konuk). */
 const GUEST_SEATS = 7;
+/** İstifin yarıçapı (yürüme ağında) ve önünde durulan yer: istifin kenarı ile gövdenin arası bir parmak. */
+const STACK_RADIUS = 2.2;
+const STACK_REACH = STACK_RADIUS + BODY_RADIUS * 0.95;
+/** Oturak kütüğü 3,2 birim boyunda: ucu ortasından bu kadar uzakta. */
+const SEAT_LOG_REACH = 1.6;
 const TREE_COUNT = 12;
 const BUSH_COUNT = 8;
 const HERB_COUNT = 10;
@@ -232,12 +238,23 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
   ) as Record<ArrivalHeroId, HeroHome>;
 
   // ── Kazan, ateş, istif ──
+  // Paylaşılan iş yerlerinde gövde başka bir eşyaya girmesin: tercih edilen yönden başlayıp iki yana dönerek,
+  // gövdenin (kişisel alan) hiçbir yapıya (çadır, kazan, eski odun yığını, ocak) ve verilen eşyalara değmediği ilk yer.
+  const clearSpot = (target: Coordinates, prefer: Coordinates, dist: number, props: readonly Obstacle[]): WorkSpot => {
+    const base = Math.atan2(prefer.y - target.y, prefer.x - target.x);
+    for (let k = 0; k < 36; k++) {
+      const p = polar(target, base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (TAU / 36), dist);
+      if (free(p, BODY_RADIUS) && clearOf(p, props, BODY_RADIUS)) return spot(p, target);
+    }
+    return spot(toward(target, prefer, dist), target);
+  };
+  const seatProps: Obstacle[] = [...seatLogs, ...guests.seatLogs].map((l) => ({ x: l.at.x, y: l.at.y, r: SEAT_LOG_REACH }));
   const cauldronSpot = spot(toward(camp.cauldron, center, -2.6), camp.cauldron);
-  const fireSpot = spot(toward(camp.fire, fireSpotPoint, 9.2), camp.fire);
+  const fireSpot = clearSpot(camp.fire, fireSpotPoint, 9.2, seatProps);
   const outward = (p: Coordinates, d: number) => toward(center, p, distance(center, p) + d);
   let stack = outward(camp.woodpile, 5);
   for (let k = 1; k < 8 && !free(stack, 2.6); k++) stack = polar(center, Math.atan2(camp.woodpile.y - center.y, camp.woodpile.x - center.x) + (k % 2 ? k : -k) * 0.12, distance(center, camp.woodpile) + 5);
-  const stackSpot = spot(toward(stack, center, 2.9), stack);
+  const stackSpot = clearSpot(stack, center, STACK_REACH, seatProps);
 
   // ── Kesilebilir ağaç korusu: obanın ağaçsız çayırında, en çok ağacın sığdığı yön ──
   const base = ((hashString("konuk-koru") % 360) * Math.PI) / 180;
@@ -430,7 +447,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     ...best.map((t) => ({ x: t.trunk.x, y: t.trunk.y, r: 1.3 })),
     ...bushes.map((b) => ({ x: b.target.x, y: b.target.y, r: 1.1 })),
     ...[...seatLogs, ...guests.seatLogs].map((s) => ({ x: s.at.x, y: s.at.y, r: 0.6 })),
-    { x: stack.x, y: stack.y, r: 2.2 },
+    { x: stack.x, y: stack.y, r: STACK_RADIUS },
     { x: rack.x, y: rack.y, r: 1.2 },
     { x: huntRack.x, y: huntRack.y, r: 1.6 },
     ...forest.map((t) => ({ x: t.x, y: t.y, r: 1.1 })),

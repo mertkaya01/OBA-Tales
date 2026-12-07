@@ -7,6 +7,8 @@
  *   döndürme yalnızca pusula yönünü değiştirir.
  *   Bölgeye ve karaktere yumuşak uçuş; "hareketi azalt" tercihinde anında geçiş.
  *   İzleme modu: hedefe uçar ve kullanıcı dokunana kadar etrafında yavaşça döner (canlı akın).
+ *   Takip modu: karaktere yaklaşır ve kullanıcı haritayı tutana kadar onunla birlikte kayar (tekerlek ve döndürme
+ *   takibi bozmaz; sürükleme, ok tuşları ya da başka bir yere uçuş bitirir).
  *
  * Dışarıdan (HUD, filtreler) ref üzerinden yönetilir.
  */
@@ -36,6 +38,9 @@ export interface CameraRigHandle {
    */
   watch: (center: Coordinates, worldZoom: number, yaw?: number, fitRadius?: number) => void;
   stopWatch: () => void;
+  /** Karaktere yaklaşır ve onu takip eder; `target` her karede karakterin yerini verir (yoksa null). */
+  follow: (target: () => Coordinates | null, worldZoom: number) => void;
+  stopFollow: () => void;
   /** Verilen noktaya doğru yakınlaşır (çift tıklama): nokta ekranın ortasına gelir, yakınlık `factor` katı. */
   zoomAt: (point: Coordinates, factor: number) => void;
 }
@@ -74,16 +79,20 @@ interface CameraRigProps {
   compassRef?: RefObject<HTMLElement | null>;
   /** İzleme modu kullanıcı dokunduğu için bittiğinde. */
   onWatchEnd?: () => void;
+  /** Takip, kullanıcı haritayı tuttuğu ya da kamera başka yere uçtuğu için bittiğinde. */
+  onFollowEnd?: () => void;
   /** Zeminin yüksekliği (Three.js y); verilirse uçuşlar hedefi zemine oturtur. */
   groundAt?: (point: Coordinates) => number;
   /** Ev görünümü: açılışta ve "sıfırla"da kadraja alınan alan (hikâyede açık adalar ve çevresi). Yoksa bütün adalar. */
   home?: Bounds | null;
 }
 
-export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt, home }: CameraRigProps) {
+export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, onFollowEnd, groundAt, home }: CameraRigProps) {
   const controlsRef = useRef<MapControlsImpl>(null);
   const flight = useRef<Flight | null>(null);
   const watching = useRef(false);
+  const following = useRef<(() => Coordinates | null) | null>(null);
+  const onFollowEndRef = useRef(onFollowEnd);
   // NaN değil: NaN ile karşılaştırma hiç doğru çıkmaz, pusula ilk karede güncellenmezdi.
   const lastCompass = useRef(Number.POSITIVE_INFINITY);
   const onWatchEndRef = useRef(onWatchEnd);
@@ -103,7 +112,8 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
 
   useEffect(() => {
     onWatchEndRef.current = onWatchEnd;
-  }, [onWatchEnd]);
+    onFollowEndRef.current = onFollowEnd;
+  }, [onWatchEnd, onFollowEnd]);
 
   /** Hedefi, zoom'u ve (istenirse) yönü ayarlar; kamera hedefle birlikte kayar, eğim zoom'a uyar. */
   const setView = (x: number, z: number, zoom: number, yaw?: number, y?: number) => {
@@ -157,6 +167,12 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
     if (notify) onWatchEndRef.current?.();
   };
 
+  const stopFollowing = (notify: boolean) => {
+    if (!following.current) return;
+    following.current = null;
+    if (notify) onFollowEndRef.current?.();
+  };
+
   // İlk yerleşim: ev görünümü (hikâyede açık adalar), tepeden.
   useLayoutEffect(() => {
     const controls = controlsRef.current;
@@ -181,6 +197,8 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
     canvas.tabIndex = 0;
     controls.listenToKeyEvents(canvas);
     const onKey = (event: KeyboardEvent) => {
+      // Ok tuşlarıyla kaydırmak takibi bitirir.
+      if (event.key.startsWith("Arrow")) stopFollowing(true);
       const key = event.key.toLocaleLowerCase("tr");
       if (key !== "q" && key !== "e") return;
       event.preventDefault();
@@ -191,10 +209,29 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
     // Kullanıcı kamerayı tuttuğu an izleme modu biter.
     const onStart = () => stopWatching(true);
     controls.addEventListener("start", onStart);
+    // Takip, harita sürüklenince biter (tıklamak ve tekerlekle yakınlaşmak bitirmez).
+    let press: { x: number; y: number } | null = null;
+    const onDown = (event: PointerEvent) => {
+      press = { x: event.clientX, y: event.clientY };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (press && event.buttons !== 0 && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) stopFollowing(true);
+    };
+    const onUp = () => {
+      press = null;
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
       controls.stopListenToKeyEvents();
       canvas.removeEventListener("keydown", onKey);
       controls.removeEventListener("start", onStart);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
     // startFlight ve stopWatching her çizimde yeniden oluşur ama yalnızca ref'leri okur.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -231,6 +268,22 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
       return;
     }
 
+    // Takip: hedef (ve kamera aynı kadar) karakterin yerine yumuşakça kayar.
+    const follow = following.current;
+    const at = follow?.();
+    if (at) {
+      const k = reducedMotion ? 1 : 1 - Math.exp(-delta * 5);
+      const dx = (at.x - controls.target.x) * k;
+      const dz = (at.y - controls.target.z) * k;
+      const dy = groundAt ? (groundAt(at) - controls.target.y) * k : 0;
+      controls.target.x += dx;
+      controls.target.y += dy;
+      controls.target.z += dz;
+      cam.position.x += dx;
+      cam.position.y += dy;
+      cam.position.z += dz;
+    }
+
     // Kullanıcı tekerlekle yakınlaştıysa eğimi zoom'a uydur.
     const tilt = tiltForZoom(worldZoomOf(cam.zoom, size));
     if (Math.abs(controls.getPolarAngle() - tilt) > 0.002) {
@@ -247,19 +300,25 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
 
   useImperativeHandle(ref, () => ({
     zoomBy: (factor) => startFlight({ zoom: cam.zoom * factor }, 0.35),
-    flyTo: (center, worldZoom) => startFlight({ x: center.x, z: center.y, zoom: cameraZoomFor(worldZoom, size) }, 0.9),
+    flyTo: (center, worldZoom) => {
+      stopFollowing(true);
+      startFlight({ x: center.x, z: center.y, zoom: cameraZoomFor(worldZoom, size) }, 0.9);
+    },
     flyToBounds: (bounds) => {
+      stopFollowing(true);
       // focusForBounds bütün dünyaya göre zoom verir (1 = bütün adalar); en fazla yakın bölge görünümü kadar.
       const focus = focusForBounds(bounds, size, MAX_FOCUS_ZOOM * 2);
       startFlight({ x: focus.center.x, z: focus.center.y, zoom: Math.min(overviewCameraZoom(size) * focus.zoom, cameraZoomFor(MAX_FOCUS_ZOOM, size)) }, 0.9);
     },
     reset: () => {
       stopWatching(false);
+      stopFollowing(true);
       const view = homePose();
       startFlight({ x: view.x, z: view.z, zoom: view.zoom, yaw: 0, y: 0 }, 0.9);
     },
     zoomAt: (point, factor) => {
       stopWatching(true);
+      stopFollowing(true);
       startFlight({ x: point.x, z: point.y, zoom: cam.zoom * factor }, 0.6);
     },
     rotateBy: (angle) => {
@@ -275,6 +334,7 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
     watch: (center, worldZoom, yaw, fitRadius) => {
       const controls = controlsRef.current;
       if (!controls) return;
+      stopFollowing(true);
       watching.current = !reducedMotion;
       controls.autoRotateSpeed = WATCH_SPEED;
       let zoom = cameraZoomFor(worldZoom, size);
@@ -287,6 +347,14 @@ export function CameraRig({ ref, reducedMotion, compassRef, onWatchEnd, groundAt
       startFlight({ x: center.x, z: center.y, zoom, yaw }, 1.4);
     },
     stopWatch: () => stopWatching(false),
+    follow: (target, worldZoom) => {
+      stopWatching(false);
+      following.current = target;
+      const at = target();
+      // Zaten yakınsa uzaklaşmaz.
+      if (at) startFlight({ x: at.x, z: at.y, zoom: Math.max(cam.zoom, cameraZoomFor(worldZoom, size)) }, 0.9);
+    },
+    stopFollow: () => stopFollowing(false),
   }));
 
   return (

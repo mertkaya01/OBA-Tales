@@ -5,28 +5,40 @@
  *     duranlar omuz omuza açılır: duran ikisi yarı yarıya, yürüyen durana yol verir (etrafından dolanır), gösteri
  *     yapan yerinden kıpırdamaz (ötekiler ona yer açar).
  *   · Tam üst üste düşenler (aynı iş yeri) baktıkları yöne dik açılır: yan yana aynı işe bakarlar.
- *   · Geniş hareketli kliplerde (kılıç savurma, kaçış, alev dansı) daha geniş yer tutulur; yatan da boyu kadar.
- *   · Açılma birden olmaz, yumuşakça kayar. Açılan yer yürünmez bir yere (ateş, çadır, ağaç) düşüyorsa o yöne açılmaz.
+ *   · Yarıçaplar karakterin dünyadaki boyuna göre: modeller CHARACTER_SIZE katı büyük çizilir (≈ 8,5 birim boy,
+ *     omuzlar ≈ 2,6 birim). Geniş hareketli kliplerde (kılıç savurma, kaçış, alev dansı) daha geniş, omzunda yük
+ *     taşırken biraz geniş, yatarken yatak aralığı kadar yer tutulur.
+ *   · Açılma birden olmaz, yumuşakça kayar. Açılan yer yürünmez bir yere (ateş, çadır, ağaç, istif) düşüyorsa, ya da
+ *     gövdenin bir yanı oraya taşıyorsa o yöne açılmaz.
  *   · Çizelgeler değişmez (herkes aynı anı görür); yalnızca görünen yer birkaç adım kayar.
  *
  * solveSpace saf fonksiyondur; testleri personalSpace.test.ts içinde.
  */
 import type { Clip } from "./clips";
 
-/** Gövde yarıçapı (dünya birimi): iki kişi en az iki katı kadar uzakta durur (omuzlar değmez). */
-export const BODY_RADIUS = 0.5;
+/** Karakterlerin modele göre büyüklüğü: characters/instanceData.ts → CHARACTER_SIZE (ağır karakter kitini buraya
+ * çekmemek için kopya; eşitliğini personalSpace.test.ts denetler). */
+export const SPACE_SCALE = 1.8;
+/** Gövde yarıçapı (dünya birimi, modelde 0,75): iki kişi en az iki katı kadar uzakta durur, omuzları değmez. */
+export const BODY_RADIUS = 0.75 * SPACE_SCALE;
+/** Omzunda odun bağı, kova ya da av taşırken (yük yanlara taşar). */
+export const CARRY_RADIUS = 0.95 * SPACE_SCALE;
 /** Kol ve silah savrulan kliplerde tutulan yarıçap. */
-export const WIDE_RADIUS = 1.05;
-/** Yatarken (boyu kadar yer). */
-export const LYING_RADIUS = 0.9;
-/** Bir karakterin yerinden en fazla bu kadar kayar (kalabalıkta bile işinden kopmasın). */
-export const MAX_SHIFT = 2.2;
+export const WIDE_RADIUS = 1.45 * SPACE_SCALE;
+/** Yatarken: yan yana yataklar (3,3 birim arayla) birbirini itmez. */
+export const LYING_RADIUS = 0.88 * SPACE_SCALE;
+/** Bir karakterin yerinden en fazla bu kadar kayar (kalabalıkta bile işinden kopmasın): üç kişilik yer. */
+export const MAX_SHIFT = 3 * BODY_RADIUS;
+/** Açılırken gövdenin yanlarına da bakılır (merkezden bu oranda uzak dört nokta yürünebilir olmalı). */
+const CORE = 0.6;
 
 const WIDE: ReadonlySet<string> = new Set<Clip>(["saldiri1", "saldiri2", "kacis", "zafer", "yetenek", "koruma", "alev-dansi", "balta", "cabuk-atis"]);
+const CARRY: ReadonlySet<string> = new Set<Clip>(["tasi"]);
 
 /** Klibin tuttuğu yarıçap. */
 export function clipRadius(clip: Clip | (string & {})): number {
   if (clip === "uyu") return LYING_RADIUS;
+  if (CARRY.has(clip)) return CARRY_RADIUS;
   return WIDE.has(clip) ? WIDE_RADIUS : BODY_RADIUS;
 }
 
@@ -64,6 +76,9 @@ export function solveSpace(bodies: readonly SpaceBody[], out: { dx: number; dz: 
     out[i].dz = 0;
   }
   if (n < 2) return;
+  // free yoksa her yer açık sayılır ama hiç denetlenmez (check yanlış kalır).
+  const open = (x: number, z: number) => free !== undefined && free(x, z);
+  const fits = (x: number, z: number, core: number) => open(x, z) && open(x + core, z) && open(x - core, z) && open(x, z + core) && open(x, z - core);
   const cell = WIDE_RADIUS * 2;
   const px = new Float64Array(n);
   const pz = new Float64Array(n);
@@ -127,24 +142,32 @@ export function solveSpace(bodies: readonly SpaceBody[], out: { dx: number; dz: 
     if (!moved) break;
     for (let i = 0; i < n; i++) {
       if (ax[i] === 0 && az[i] === 0) continue;
-      // Yürünemez yere kaymaz (çalı, ateş, çadır): o yön kapalıysa yana dönerek açık bir yön arar. Kendisi zaten
-      // yürünemez bir yerdeyse (ör. ocağın dibinde iş yapıyorsa) bakılmaz.
-      const check = free !== undefined && free(bodies[i].x, bodies[i].z);
-      for (const [cos, sin] of TURNS) {
-        let tx = px[i] + ax[i] * cos - az[i] * sin;
-        let tz = pz[i] + ax[i] * sin + az[i] * cos;
-        // En fazla MAX_SHIFT kadar kayar.
-        const sx = tx - bodies[i].x;
-        const sz = tz - bodies[i].z;
-        const shift = Math.hypot(sx, sz);
-        if (shift > MAX_SHIFT) {
-          tx = bodies[i].x + (sx / shift) * MAX_SHIFT;
-          tz = bodies[i].z + (sz / shift) * MAX_SHIFT;
+      // Yürünemez yere kaymaz (çalı, ateş, çadır, istif): o yön kapalıysa yana dönerek açık bir yön arar. Gövdesi
+      // asıl yerinde sığıyorsa kaydığı yerde de sığmalı (yanları eşyaya girmez); asıl yeri zaten yürünemez bir yerse
+      // (ör. ocağın dibinde iş yapıyorsa) bakılmaz.
+      // Dar yerde (kazanın, ateşin dibi) gövdenin sığdığı yön yoksa merkezi açık olan yöne kayar.
+      const core = bodies[i].radius * CORE;
+      const check = open(bodies[i].x, bodies[i].z);
+      for (let pass = fits(bodies[i].x, bodies[i].z, core) ? 0 : 1; pass < 2; pass++) {
+        let moved = false;
+        for (const [cos, sin] of TURNS) {
+          let tx = px[i] + ax[i] * cos - az[i] * sin;
+          let tz = pz[i] + ax[i] * sin + az[i] * cos;
+          // En fazla MAX_SHIFT kadar kayar.
+          const sx = tx - bodies[i].x;
+          const sz = tz - bodies[i].z;
+          const shift = Math.hypot(sx, sz);
+          if (shift > MAX_SHIFT) {
+            tx = bodies[i].x + (sx / shift) * MAX_SHIFT;
+            tz = bodies[i].z + (sz / shift) * MAX_SHIFT;
+          }
+          if (check && !(pass === 0 ? fits(tx, tz, core) : open(tx, tz))) continue;
+          px[i] = tx;
+          pz[i] = tz;
+          moved = true;
+          break;
         }
-        if (check && !free(tx, tz)) continue;
-        px[i] = tx;
-        pz[i] = tz;
-        break;
+        if (moved) break;
       }
     }
   }

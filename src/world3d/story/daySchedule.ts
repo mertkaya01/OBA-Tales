@@ -30,6 +30,7 @@ import { DAILY_CLIP_LENGTH } from "./clips";
 import { SKILLS, type SkillId } from "./combat";
 import { RUN_CLIP_SPEED, WALK_CLIP_SPEED } from "./heroMotion";
 import { yawTo, type KutadaSites, type WorkSpot } from "./kutadaSites";
+import { chatYaw } from "./fireChat";
 import { at, DAY_SECONDS } from "./storyClock";
 import { huntTarget, markReturn, type AnimalEvent, type AnimalKind } from "./animals";
 import { huntScene, type HuntActor, type Kill, type Shot } from "./huntScenes";
@@ -361,7 +362,10 @@ function campfire(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: numb
       nextFeed = b.t + between(rng, 1300, 1900);
       continue;
     }
-    b.stay(between(rng, 30, 90), "otur", "ates", NO_PROPS, seat.yaw).stay(between(rng, 15, 45), "sohbet", "ates", NO_PROPS, seat.yaw);
+    // Konuşurken ateş başındaki dostlarından birine döner.
+    const friends = ARRIVAL_ORDER.filter((other) => other !== id);
+    const friend = sites.homes[friends[Math.floor(rng.next() * friends.length)]].seat;
+    b.stay(between(rng, 30, 90), "otur", "ates", NO_PROPS, seat.yaw).stay(between(rng, 15, 45), "sohbet", "ates", NO_PROPS, chatYaw(seat.yaw, yawTo(seat.at, friend.at)));
     // Ara ara bir uğraş: en sevdiği ya da günün boş vakit uğraşlarından biri (saati uymayan atlanır).
     const roll = rng.next();
     const favourite = FAVOURITE[id];

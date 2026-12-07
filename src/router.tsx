@@ -5,6 +5,7 @@
  *   /bolumler     12 Bölümlük Sezon ve Boss Günlüğü
  *   /katil        Obaya Katıl ve Sınıf Rehberi
  *   /studyo       Reel Stüdyosu (dikey video çekimi; menüde yok, alt bilgiden açılır)
+ *   /kvkk         KVKK aydınlatma metni (alt bilgiden ve Obaya Katıl'dan; /gizlilik de buraya gelir)
  *   *             Bulunamadı
  *
  * Sayfalar ayrı parçalar (chunk) halinde, yalnızca açıldıklarında yüklenir.
@@ -39,6 +40,8 @@ export const routes: RouteObject[] = [
       { path: "bolumler", loader: () => redirect("/") },
       { path: "katil", lazy: page(() => import("./pages/JoinPage"), "/katil") },
       { path: "studyo", lazy: page(() => import("./pages/StudioPage"), "/studyo") },
+      { path: "kvkk", lazy: page(() => import("./pages/PrivacyPage"), "/kvkk") },
+      { path: "gizlilik", loader: () => redirect("/kvkk") },
       // Yönetim paneli yalnızca geliştirme sunucusunda (npm run dev): yayın sürümüne girmez.
       ...(import.meta.env.DEV ? [{ path: "yonetim", lazy: page(() => import("./pages/AdminPage")) }] : []),
       { path: "*", Component: NotFoundPage },

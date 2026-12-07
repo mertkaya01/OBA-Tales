@@ -6,17 +6,21 @@
  *   · Kutada'da yaşayan takipçileri (yoldaşları) işleriyle yürütür ve kamplarını çizer (YoldasCrowd.tsx,
  *     YoldasCamp.tsx; gün düzeni yoldasLife.ts).
  *   · Dünyadaki izleri çizer: kesilen ağaçlar, büyüyen istif, toplanan çalılar, oturaklar, uyku "Zzz"leri
- *     (KutadaWork.tsx).
+ *     (KutadaWork.tsx); istife toz, ocağa kıvılcım, ateş başında gülüşmeler (AmbientFx.tsx).
  *   · Bir kahraman seçilince (aramadan ya da tıklayarak) ona seslenir: kameraya dönüp el sallar.
+ *   · Seçili (ya da takip edilen) karakter Kutada'da yaşıyorsa ne yaptığını yarım saniyede bir yazar; kart ve takip
+ *     çipi okur (liveStatus.ts → useLiveStatus).
  *   · Obanın yanındaki talim meydanını (kuklalar, hedef, buz taşı) ve yetenek gösterilerinin efektlerini çizer
  *     (TrainingGround.tsx, SkillFx.tsx; gösteriyi çekmece ya da stüdyo başlatır).
  */
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "../../state/useAppStore";
+import { useLiveStatus } from "../../state/useLiveStatus";
 import { useWorldTime } from "../../state/useWorldTime";
 import type { Character } from "../../types";
 import type { WorldScene } from "../useWorldScene";
+import { AmbientFx } from "./AmbientFx";
 import { AnimatedHeroes, type HeroWorld } from "./AnimatedHero";
 import { dayPlan, parseHuntPreview, setHuntPreview, type DayPlan } from "./daySchedule";
 import type { HeroModel } from "./heroModel";
@@ -27,6 +31,7 @@ import { TrainingGround } from "./TrainingGround";
 import { KutadaSoundDirector } from "./KutadaSoundDirector";
 import { useAnimalModels } from "./animalModel";
 import { kutadaSites } from "./kutadaSites";
+import { liveStatus, statusText } from "./liveStatus";
 import { PersonalSpace } from "./personalSpace";
 import { isWalkable } from "./walkGrid";
 import { storyTime } from "./storyClock";
@@ -166,6 +171,26 @@ export function StoryLayer({ scene, characters, models, yoldaslar, yoldasModels,
     };
   }, [world, yoldasWorld, motionUniforms, story]);
 
+  // Seçili karakter şu an ne yapıyor: yarım saniyede bir (gerçek zaman) kahramanın ya da yoldaşın çizelgesinden.
+  const statusClock = useRef(1);
+  useFrame((_, delta) => {
+    statusClock.current += delta;
+    if (statusClock.current < 0.5) return;
+    statusClock.current = 0;
+    const report = useLiveStatus.getState().set;
+    // Kart açıksa seçili karakter, değilse kameranın takip ettiği (takip çipinde).
+    const { selectedId, followId } = useAppStore.getState();
+    const id = selectedId ?? followId;
+    if (!id || !story.ready) return report(null, null, null);
+    const camp = yoldasWorld.plan();
+    const timeline = (heroes as readonly string[]).includes(id) ? world.plan().timelines.get(id as ArrivalHeroId) : camp?.members.has(id) ? yoldasTimeline(camp, sites, id) : null;
+    const status = timeline ? liveStatus(timeline, story.seconds) : null;
+    if (!status) return report(null, null, null);
+    const text = statusText(status);
+    report(id, story.performances.has(id) ? "yeteneğini gösteriyor" : text.now, text.next);
+  });
+  useEffect(() => () => useLiveStatus.getState().set(null, null, null), []);
+
   // Seçilen (aranan ya da tıklanan) kahraman kameraya dönüp el sallar.
   const sceneRef = useRef(scene);
   useEffect(() => {
@@ -190,6 +215,7 @@ export function StoryLayer({ scene, characters, models, yoldaslar, yoldasModels,
       <GrowthStructures world={world} growth={growth} yoldas={yoldasWorld} />
       <KutadaWork world={world} heroes={heroes} guests={guests} placements={scene.placements} />
       <MeadowLife world={world} models={animalModels} yoldas={yoldasWorld} />
+      <AmbientFx world={world} yoldas={yoldasWorld} placements={scene.placements} />
       <KutadaSoundDirector world={world} sky={scene.sky} yoldas={yoldasWorld} />
       <TrainingGround world={world} />
       <SkillFx world={world} animate={animate} />

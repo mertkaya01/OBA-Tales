@@ -7,8 +7,10 @@
  *   sınıflar          Instagram → Kalkaneri · TikTok → Okyeli · YouTube → Ocakcan
  *   çoklu takip       2 platform: bir kademe nadirlik + Çift İz · 3 platform: Oba Öncülüğü
  *   nadirlik ve rozetler
+ *   KVKK              adımların altında kısa not ve aydınlatma metnine bağlantı (/kvkk)
  */
 import { Compass, MessageCircle, UserPlus } from "lucide-react";
+import { Link } from "react-router";
 import { CharacterDrawer } from "../components/character/CharacterDrawer";
 import { BadgeList } from "../components/character/BadgeList";
 import { CharacterLookup } from "../components/join/CharacterLookup";
@@ -71,6 +73,14 @@ export default function JoinPage() {
               </li>
             ))}
           </ol>
+          <p className="mt-3 text-sm text-buz-300">
+            Haritaya eklenince kullanıcı adın ve karakterinin bilgileri herkese açık görünür; e-posta ya da telefon gibi bilgiler alınmaz. Ayrıntılar
+            ve haritadan çıkma yolu:{" "}
+            <Link to="/kvkk" className="text-gunozu-300 underline underline-offset-4">
+              KVKK aydınlatma metni
+            </Link>
+            .
+          </p>
         </div>
         <section aria-label="Kahramanını bul">
           <CharacterLookup />

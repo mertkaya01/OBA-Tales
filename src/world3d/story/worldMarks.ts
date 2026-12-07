@@ -39,6 +39,17 @@ export function impactShake(sinceStart: number): number {
   return after >= 0 ? Math.exp(-after * 7) : Math.exp(-(after + CLIP_LENGTH.balta) * 7);
 }
 
+/**
+ * (from, to] aralığına düşen anların sayısı (istife bırakılan bağlar, ateşe atılan odunlar: toz, kıvılcım ve sesleri
+ * için). Sıralı olması gerekmez; büyük sıçramada (saat ileri alınınca, gün dönünce) hiçbiri sayılmaz.
+ */
+export function eventsBetween(times: readonly number[], from: number, to: number, maxGap = 0.5): number {
+  if (!(to > from) || to - from > maxGap) return 0;
+  let n = 0;
+  for (const t of times) if (t > from && t <= to) n++;
+  return n;
+}
+
 /** Bir anda (balta klibinde) balta gövdeye yeni mi indi? Son dt saniye içinde inişi geçtiyse true. */
 export function impactBetween(sinceStart: number, dt: number): boolean {
   if (sinceStart < 0 || dt <= 0) return false;

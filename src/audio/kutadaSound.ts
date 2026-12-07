@@ -1,10 +1,11 @@
 /**
  * KUTADA'NIN SESLERİ — adada olup biteni duyurur (Web Audio, kodla üretilir; ses dosyası yok).
  *
- *   sürekli  ocak (uğultu ve çıtırtı), rüzgâr, gece cırcır böcekleri
+ *   sürekli  ocak (uğultu ve çıtırtı), rüzgâr, gece cırcır böcekleri, ateş başında sohbet mırıltısı
  *   olay     balta "tok"u, kuş cıvıltısı, yayın gıcırtısı ve tıngırtısı, okun saplanması; avda geyiğin soluğu ve
  *            toynakları, havalanan kuşların kanatları, tavşanın ayak vuruşu; kampta kazanın fokurtusu, akşam kopuz,
- *            gece horlama; av vakti başlarken av borusu; demircinin örsü, köprüde ve yapıda çekiç
+ *            gece horlama; av vakti başlarken av borusu; demircinin örsü, köprüde ve yapıda çekiç; ateş başında
+ *            gülüşme; istife düşen odunların tokluğu; ocağa odun atılınca alevin harlaması
  *
  * Seviye ve sağ-sol dengesi sahneden gelir (KutadaSoundDirector): ses, kameranın baktığı yere yakınsa duyulur,
  * ekranın solundaysa soldan gelir. Tarayıcılar sesi ancak bir tıklamadan sonra başlatır: hep bir düğmeyle açılır.
@@ -16,6 +17,9 @@ export interface SoundBeds {
   firePan: number;
   wind: number;
   crickets: number;
+  /** Ateş başında sohbet mırıltısı (0–1: kaç kişinin konuştuğu ve uzaklık) ve ekrandaki yeri. */
+  chatter: number;
+  chatterPan: number;
 }
 
 export function soundSupported(): boolean {
@@ -30,6 +34,9 @@ export class KutadaSound {
   private readonly firePan: StereoPannerNode;
   private readonly windGain: GainNode;
   private readonly cricketGain: GainNode;
+  private readonly chatterGain: GainNode;
+  private readonly chatterPan: StereoPannerNode;
+  private chatterLevel = 0;
   private readonly timers: number[] = [];
   private readonly sources: AudioScheduledSourceNode[] = [];
   private closed = false;
@@ -82,6 +89,14 @@ export class KutadaSound {
     tone.connect(chirpGate);
     tone.start();
     this.sources.push(tone);
+    // Sohbet mırıltısı: uzaktan, boğuk hece hece konuşma (kelimeler seçilmez); konuşan çoksa heceler sıklaşır.
+    this.chatterPan = this.ctx.createStereoPanner();
+    this.chatterPan.connect(this.master);
+    this.chatterGain = this.gainNode(0, this.chatterPan);
+    this.every(80, () => {
+      if (this.chatterLevel > 0.01 && Math.random() < 0.3 + 0.5 * this.chatterLevel) this.syllable();
+    });
+
     this.every(620, () => {
       const t = this.ctx.currentTime + 0.02;
       for (let k = 0; k < 3; k++) {
@@ -121,6 +136,88 @@ export class KutadaSound {
     this.firePan.pan.setTargetAtTime(Math.max(-1, Math.min(1, beds.firePan)), t, 0.25);
     this.windGain.gain.setTargetAtTime(beds.wind * 0.18, t, 0.8);
     this.cricketGain.gain.setTargetAtTime(beds.crickets, t, 0.8);
+    this.chatterLevel = beds.chatter;
+    this.chatterGain.gain.setTargetAtTime(Math.min(1, beds.chatter) * 0.5, t, 0.6);
+    this.chatterPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, beds.chatterPan)), t, 0.4);
+  }
+
+  /** Ateş başında biri güler: "ha-ha-ha", perdesi düşerek (voice 0–1: kalından inceye). */
+  laugh(level: number, pan: number, voice = 0.5): void {
+    if (level < 0.01) return;
+    const out = this.voice(level * 0.55, pan);
+    const base = 140 + voice * 150;
+    const count = 3 + Math.floor(Math.random() * 3);
+    let t = this.ctx.currentTime + 0.01;
+    for (let k = 0; k < count; k++) {
+      const length = 0.08 + Math.random() * 0.04;
+      const pitch = base * (1.12 - k * 0.05) * (0.97 + Math.random() * 0.06);
+      const osc = this.ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(pitch, t);
+      osc.frequency.linearRampToValueAtTime(pitch * 0.88, t + length);
+      // "a" sesi: iki ses yolu (formant) ve biraz nefes.
+      const f1 = this.filter("bandpass", 780, 3);
+      const f2 = this.filter("bandpass", 1250, 4);
+      osc.connect(f1);
+      osc.connect(f2);
+      const loud = 0.9 * (1 - (k / count) * 0.5);
+      f1.connect(this.env(t, loud, 0.012, length, out));
+      f2.connect(this.env(t, loud * 0.5, 0.012, length, out));
+      osc.start(t);
+      osc.stop(t + length + 0.1);
+      const breath = this.burst(t, length);
+      const air = this.filter("bandpass", 1500, 1);
+      breath.connect(air);
+      air.connect(this.env(t, 0.18, 0.01, length, out));
+      t += length + 0.05 + Math.random() * 0.03;
+    }
+  }
+
+  /** İstife bir bağ odun bırakılır: kütükler tok tok düşer, yerine oturur. */
+  logs(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const out = this.voice(level * 0.5, pan);
+    let t = this.ctx.currentTime + 0.005;
+    const count = 2 + (Math.random() < 0.5 ? 1 : 0);
+    for (let k = 0; k < count; k++) {
+      const knock = this.ctx.createOscillator();
+      const f = 130 + Math.random() * 70;
+      knock.frequency.setValueAtTime(f, t);
+      knock.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.1);
+      knock.connect(this.env(t, 0.8 * (1 - k * 0.25), 0.002, 0.12, out));
+      knock.start(t);
+      knock.stop(t + 0.18);
+      const wood = this.burst(t, 0.05);
+      const band = this.filter("bandpass", 650 + Math.random() * 450, 2);
+      wood.connect(band);
+      band.connect(this.env(t, 0.5 * (1 - k * 0.2), 0.001, 0.06, out));
+      t += 0.07 + Math.random() * 0.08;
+    }
+    const settle = this.burst(t, 0.2);
+    const low = this.filter("lowpass", 320, 0.8);
+    settle.connect(low);
+    low.connect(this.env(t, 0.3, 0.01, 0.2, out));
+  }
+
+  /** Ocağa odun atılır: alev bir an harlar (boğuk bir "huff"), sonra sık sık çıtırdar. */
+  feed(level: number, pan: number): void {
+    if (level < 0.01) return;
+    const out = this.voice(level * 0.5, pan);
+    const t = this.ctx.currentTime + 0.005;
+    const air = this.burst(t, 0.6);
+    const low = this.filter("lowpass", 250, 0.8);
+    low.frequency.setValueAtTime(250, t);
+    low.frequency.linearRampToValueAtTime(900, t + 0.15);
+    low.frequency.exponentialRampToValueAtTime(300, t + 0.6);
+    air.connect(low);
+    low.connect(this.env(t, 0.5, 0.08, 0.5, out));
+    for (let k = 0; k < 10; k++) {
+      const at = t + 0.05 + Math.random() * 0.9;
+      const tick = this.burst(at, 0.02);
+      const high = this.filter("highpass", 1800 + Math.random() * 2500, 0.8);
+      tick.connect(high);
+      high.connect(this.env(at, 0.12 + Math.random() * 0.25, 0.001, 0.02 + Math.random() * 0.03, out));
+    }
   }
 
   /** Balta gövdeye iner: kuru, tok bir vuruş. */
@@ -433,6 +530,27 @@ export class KutadaSound {
     panner.pan.value = Math.max(-1, Math.min(1, pan));
     panner.connect(this.master);
     return this.gainNode(Math.min(1, level), panner);
+  }
+
+  /** Mırıltının bir hecesi: kayan perdeli bir ses, iki ses yolundan (rastgele ünlü), boğuk (uzaktan). */
+  private syllable(): void {
+    const t = this.ctx.currentTime + Math.random() * 0.04;
+    const length = 0.07 + Math.random() * 0.16;
+    const pitch = 105 + Math.random() * 130;
+    const osc = this.ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(pitch, t);
+    osc.frequency.linearRampToValueAtTime(pitch * (0.85 + Math.random() * 0.3), t + length);
+    const f1 = this.filter("bandpass", 350 + Math.random() * 500, 4);
+    const f2 = this.filter("bandpass", 900 + Math.random() * 900, 5);
+    const muffle = this.filter("lowpass", 1300, 0.7);
+    osc.connect(f1);
+    osc.connect(f2);
+    f1.connect(muffle);
+    f2.connect(this.gainNode(0.5, muffle));
+    muffle.connect(this.env(t, 0.9, 0.03, length, this.chatterGain));
+    osc.start(t);
+    osc.stop(t + length + 0.1);
   }
 
   private crackle(): void {

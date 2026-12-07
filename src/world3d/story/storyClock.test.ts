@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TIME_LAPSE_DAY_MS } from "../living/sky";
+import { currentWorldHour, isLiveTime, TIME_LAPSE_DAY_MS } from "../living/sky";
 import { DAY_SECONDS, istanbulOffset, storyTime } from "./storyClock";
 
 // 2026-11-26 09:30:00 İstanbul = 06:30:00 UTC
@@ -35,5 +35,21 @@ describe("hikâye saati", () => {
     const quarter = storyTime({ override: null, lapse }, NOW + TIME_LAPSE_DAY_MS / 4, 0);
     expect(quarter.seconds).toBeCloseTo(12 * 3600, 3);
     expect(quarter.seconds).toBeLessThan(DAY_SECONDS);
+  });
+
+  it("günün anına atlayınca o günün o saatinden gerçek hızda ilerler, gökyüzü de", () => {
+    const jump = { startedAt: NOW, startHour: 21 };
+    const settings = { override: null, lapse: null, jump };
+    const start = storyTime(settings, NOW, 0);
+    expect(start.day).toBe(storyTime({ override: null, lapse: null }, NOW, 0).day);
+    expect(start.seconds).toBeCloseTo(21 * 3600, 3);
+    expect(storyTime(settings, NOW + 90_000, 999).seconds).toBeCloseTo(21 * 3600 + 90, 3);
+    expect(currentWorldHour(NOW + 30 * 60_000, settings)).toBeCloseTo(21.5, 6);
+    // Gece yarısını geçince ertesi gün.
+    const late = storyTime({ override: null, lapse: null, jump: { startedAt: NOW, startHour: 23.9 } }, NOW + 20 * 60_000, 0);
+    expect(late.day).toBe(start.day + 1);
+    expect(isLiveTime(settings)).toBe(false);
+    expect(isLiveTime({ override: null, lapse: null, jump: null })).toBe(true);
+    expect(isLiveTime({ override: 9, lapse: null })).toBe(false);
   });
 });

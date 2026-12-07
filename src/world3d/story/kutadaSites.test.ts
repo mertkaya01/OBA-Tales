@@ -8,6 +8,7 @@ import { distance, pointInPolygon } from "../../lib/geometry";
 import type { Coordinates } from "../../types";
 import { structureObstacles } from "../layout";
 import { kutadaSites } from "./kutadaSites";
+import { BODY_RADIUS, CARRY_RADIUS } from "./personalSpace";
 import { findWalk, isWalkable, walkLength } from "./walkGrid";
 
 const SEED = 20261124;
@@ -96,6 +97,33 @@ describe("Kutada'nın iş yerleri", () => {
       const far = t.props.filter((p) => p.hero === hero).reduce((m, p) => Math.max(m, distance(p.at, sites.center)), 0);
       expect(far).toBeGreaterThan(distance(stand, sites.center));
     }
+  });
+
+  it("ortak iş yerlerinde duranın gövdesi eşyalara girmez: istif önü, ocak başı, kazan çevresi", () => {
+    const camp = sites.yoldas!;
+    // Gövde (omuzlar) bir eşyaya en fazla bu kadar değebilir: elini uzattığı kendi işi hariç.
+    const touch = 0.2;
+    const props = [
+      ...structures,
+      { x: sites.stack.x, y: sites.stack.y, r: 2.2 },
+      ...sites.seatLogs.map((l) => ({ x: l.at.x, y: l.at.y, r: 0.6 })),
+      ...camp.obstacles,
+    ];
+    for (const [name, spot] of [["istif önü", sites.stackSpot], ["ocak başı", sites.fireSpot]] as const) {
+      for (const o of props) {
+        if (distance(o, spot.target) < 0.5) continue;
+        const gap = distance(o, spot.at) - o.r - BODY_RADIUS;
+        expect(gap, `${name} ${JSON.stringify(spot.at)}, eşya ${o.x.toFixed(1)},${o.y.toFixed(1)} r${o.r}`).toBeGreaterThan(-touch);
+      }
+    }
+    // Kazanı karıştıranların arasında bir boşluk var (omuzları bile değmez); testi ve sepet boşaltanlar onların arasına
+    // girmez.
+    for (const a of camp.stirSpots) {
+      for (const o of camp.obstacles) expect(distance(o, a.at) - o.r - BODY_RADIUS).toBeGreaterThan(-touch);
+      for (const b of camp.stirSpots) if (a !== b) expect(distance(a.at, b.at)).toBeGreaterThanOrEqual(BODY_RADIUS * 2 + 0.8);
+      for (const d of camp.dropSpots) expect(distance(a.at, d.at)).toBeGreaterThanOrEqual(BODY_RADIUS + CARRY_RADIUS);
+    }
+    expect(camp.stirSpots.length).toBeGreaterThanOrEqual(3);
   });
 
   it("yürüyüş yolları çadırlara, ağaçlara ve suya girmez", () => {

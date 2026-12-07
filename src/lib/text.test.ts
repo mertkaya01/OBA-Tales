@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withSuffix } from "./text";
+import { clockWithSuffix, withSuffix } from "./text";
 
 describe("sayıya ek", () => {
   it("bulunma eki okunuşa göre: oba büyümesinin eşikleri", () => {
@@ -21,5 +21,21 @@ describe("sayıya ek", () => {
     expect(withSuffix(6, "e")).toBe("6'ya");
     expect(withSuffix(2, "e")).toBe("2'ye");
     expect(withSuffix(9, "e")).toBe("9'a");
+  });
+});
+
+describe("saate ek", () => {
+  it("dakika sıfırsa saat, değilse dakika okunur", () => {
+    expect(["01:00", "07:30", "15:40", "21:05", "12:00", "06:00", "00:00", "18:15"].map((t) => clockWithSuffix(t, "de"))).toEqual([
+      "01:00'de",
+      "07:30'da",
+      "15:40'ta",
+      "21:05'te",
+      "12:00'de",
+      "06:00'da",
+      "00:00'da",
+      "18:15'te",
+    ]);
+    expect(clockWithSuffix("09:30", "e")).toBe("09:30'a");
   });
 });

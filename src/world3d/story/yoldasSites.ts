@@ -27,6 +27,8 @@ export interface YoldasCamp {
   stackSpot: WorkSpot;
   cauldron: Coordinates;
   stirSpots: WorkSpot[];
+  /** Kazana sepet ve testi boşaltılan yerler: karıştıranların iki yanında (onların yerine girmez). */
+  dropSpots: WorkSpot[];
   rack: Coordinates;
   rackSpots: WorkSpot[];
   huntRack: Coordinates;
@@ -133,9 +135,12 @@ export function findYoldasCamp(ctx: CampContext): YoldasCamp | null {
 
   // ── Ocağın yanında kazan ve kurutma iskelesi (kampın içinde, yatakların arasındaki boşlukta) ──
   const cauldron = polar(campFire, turn + 0.5 * (TAU / Math.floor((TAU * BED_RINGS[0]) / BED_GAP)), 5.2);
-  // Karıştıranlar kazanın ocağa uzak yanında (ocağın çevresi yürüme ağında kapalı).
+  // Karıştıranlar kazanın ocağa uzak yanında (ocağın çevresi yürüme ağında kapalı): üç yer, aralarında bir kişilik
+  // boşluk (kalabalık kazanın başına üşüşmez; aşçılar sırayla karıştırır).
   const away = Math.atan2(cauldron.y - campFire.y, cauldron.x - campFire.x);
-  const stirSpots = [-1.1, 0, 1.1].map((a) => spot(polar(cauldron, away + a, 3.2), cauldron));
+  const stirSpots = [-1.1, 0, 1.1].map((a) => spot(polar(cauldron, away + a, 3.4), cauldron));
+  // Sepet ve testi boşaltanlar karıştıranların arkasındaki boşluklarda (onların yerine girmez).
+  const dropSpots = [-0.6, 0.6].map((a) => spot(polar(cauldron, away + a, 5.8), cauldron));
   const rack = polar(campFire, turn + Math.PI, 6);
   const rackSpots = [-1, 1].map((s) => spot(polar(rack, turn + Math.PI + (s * Math.PI) / 2, 3.0), rack));
 
@@ -222,7 +227,7 @@ export function findYoldasCamp(ctx: CampContext): YoldasCamp | null {
     { x: stack.x, y: stack.y, r: 1.6 },
     ...trees.map((t) => ({ x: t.trunk.x, y: t.trunk.y, r: 1.3 })),
   ];
-  return { fire: campFire, beds, trees, stack, stackSpot, cauldron, stirSpots, rack, rackSpots, huntRack, huntRackSpot, waters, traps, posts, drills, growth, obstacles };
+  return { fire: campFire, beds, trees, stack, stackSpot, cauldron, stirSpots, dropSpots, rack, rackSpots, huntRack, huntRackSpot, waters, traps, posts, drills, growth, obstacles };
 }
 
 // ── Oba büyümesinin yapı yerleri ───────────────────────────────────

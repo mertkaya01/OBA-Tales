@@ -42,6 +42,8 @@ export interface AppState {
    * yeniden oynatır. URL'ye yazılmaz.
    */
   skillShow: { hero: string; skill: string; nonce: number } | null;
+  /** Kameranın takip ettiği karakter (karttaki "Takip et"): harita tutulunca biter. URL'ye yazılmaz. */
+  followId: string | null;
 
   setQuery: (query: string) => void;
   toggleClass: (id: ClassId) => void;
@@ -69,6 +71,8 @@ export interface AppState {
   setCinematic: (on: boolean) => void;
   /** Kahramana yeteneğini dünyada gösterir (kamera ona yaklaşır). */
   showSkill: (hero: string, skill: string) => void;
+  /** Kamerayı karaktere kilitler (null: bırakır). */
+  follow: (id: string | null) => void;
   /** URL değişince (ilk açılış, geri/ileri) durumu URL'den kurar. */
   hydrateFromUrl: (params: URLSearchParams) => void;
 }
@@ -86,6 +90,7 @@ export const useAppStore = create<AppState>()((set) => ({
   searchHint: false,
   cinematic: false,
   skillShow: null,
+  followId: null,
 
   setQuery: (query) => set((s) => ({ filters: { ...s.filters, query } })),
   toggleClass: (id) => set((s) => ({ filters: { ...s.filters, classes: toggleInList(s.filters.classes, id) } })),
@@ -99,14 +104,15 @@ export const useAppStore = create<AppState>()((set) => ({
   setHovered: (hoveredId) => set((s) => (s.hoveredId === hoveredId ? s : { hoveredId })),
   setFilterPanelOpen: (filterPanelOpen) => set({ filterPanelOpen }),
   focusCharacter: (id) => set((s) => ({ selectedId: id, focus: { id, nonce: (s.focus?.nonce ?? 0) + 1 }, greet: { id, nonce: (s.greet?.nonce ?? 0) + 1 } })),
-  watchRaid: () => set({ view: "dunya", watchingRaid: true, tourOpen: false }),
+  watchRaid: () => set({ view: "dunya", watchingRaid: true, tourOpen: false, followId: null }),
   stopWatchingRaid: () => set((s) => (s.watchingRaid ? { watchingRaid: false } : s)),
-  startTour: () => set({ tourOpen: true, view: "dunya", watchingRaid: false }),
+  startTour: () => set({ tourOpen: true, view: "dunya", watchingRaid: false, followId: null }),
   endTour: () => set((s) => (s.tourOpen ? { tourOpen: false } : s)),
   showSearchHint: () => set({ searchHint: true, tourOpen: false }),
   hideSearchHint: () => set((s) => (s.searchHint ? { searchHint: false } : s)),
   setCinematic: (cinematic) => set((s) => (s.cinematic === cinematic ? s : { cinematic })),
   showSkill: (hero, skill) => set((s) => ({ skillShow: { hero, skill, nonce: (s.skillShow?.nonce ?? 0) + 1 } })),
+  follow: (followId) => set((s) => (s.followId === followId ? s : { followId })),
 
   hydrateFromUrl: (params) =>
     set((s) => {

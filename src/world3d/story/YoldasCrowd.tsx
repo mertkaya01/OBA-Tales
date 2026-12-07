@@ -47,6 +47,7 @@ import type { PerformanceFrame } from "./combat";
 import { guestPerformance, type GuestPhase, type GuestStage, type StagePose } from "./performStage";
 import { clipRadius, WIDE_RADIUS } from "./personalSpace";
 import { followerReaction, reactionFrame, type Reaction, type ReactionFrame } from "./reactions";
+import { findGreetings, greetFrame, greetSides, type GreetFrame, type GreetSide, type Walker } from "./passingGreet";
 import { crownHeight } from "./crown";
 import { BODY_SPECS, clipFrames, yoldasBody, type BoneTexture, type YoldasBody, type YoldasModel } from "./yoldasModel";
 import { PROP_BIT, tierGeometries, yoldasDepthMaterial, yoldasMaterial, yoldasPalette, type YoldasUniforms } from "./yoldasRig";
@@ -330,6 +331,12 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
       act: { clip: "hazir", clipTime: 0, turn: 0, ahead: 0, catchUp: 0 } as PerformanceFrame,
       body: { x: 0, z: 0, yaw: 0, clip: "bosta", clipTime: 0, lift: 0, hidden: false } as StagePose,
       spaced: { x: 0, z: 0 },
+      /** Yolda selamlaşanlar: kimin hangi anda nerede durup kime döndüğü, en son ne zaman selamlaştığı. */
+      greets: new Map<string, GreetSide>(),
+      rested: new Map<string, number>(),
+      greetCheck: -100,
+      greetOut: {} as GreetFrame,
+      walkers: [] as Walker[],
     }),
     [],
   );
@@ -358,6 +365,28 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
     fx.begin();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const g of built.groups) g.count = 0;
+    // Yolda karşılaşanlar selamlaşır (görünenler; saniyede birkaç kez bakılır, son karedeki yerlerinden).
+    if (t - scratch.greetCheck > 0.25 || t < scratch.greetCheck) {
+      scratch.greetCheck = t;
+      const walkers = scratch.walkers;
+      walkers.length = 0;
+      for (const m of built.members) {
+        const p = m.pose;
+        const track = m.placement.track;
+        if (!p || !track || track.hidden || scratch.greets.has(m.id) || scratch.reaction?.id === m.id || call.id === m.id || story.performances.has(m.id)) continue;
+        sphere.center.set(track.x, track.y + 3, track.z);
+        sphere.radius = 9;
+        if (!frustum.intersectsSphere(sphere)) continue;
+        walkers.push({ id: m.id, x: p.x, z: p.z, yaw: p.yaw, moving: p.moving, clip: p.clip, activity: p.activity, mask: p.mask });
+      }
+      for (const [a, b] of findGreetings(walkers, t, scratch.rested)) {
+        const [sa, sb] = greetSides(a, b, t);
+        scratch.greets.set(a.id, sa);
+        scratch.greets.set(b.id, sb);
+        scratch.rested.set(a.id, t);
+        scratch.rested.set(b.id, t);
+      }
+    }
     let budget = BUILD_PER_FRAME;
     for (const m of built.members) {
       const placement = m.placement;
@@ -455,6 +484,28 @@ export function YoldasCrowd({ characters, models, placements, world, yoldas, onS
               body.yaw = Math.atan2(pose.x - f.x, pose.z - f.z);
             }
             body.hidden = pose.hidden && k > 0.95;
+          }
+        }
+      }
+      // Yolda selamlaşma: durur, döner, el sallar; sonra gün düzenindeki yerine yetişir (geride kaldıysa koşarak).
+      const passing = !reacting && !perf && scratch.reaction?.id !== m.id ? scratch.greets.get(m.id) : undefined;
+      if (passing) {
+        const f = greetFrame(passing, t, scratch.greetOut);
+        if (!f) scratch.greets.delete(m.id);
+        else if (f.catchUp === 0) {
+          reacting = true;
+          body.x = f.x;
+          body.z = f.z;
+          body.clip = f.clip;
+          body.clipTime = f.clipTime;
+          body.yaw = f.yaw;
+        } else {
+          const k = f.catchUp;
+          body.x = f.x + (pose.x - f.x) * k;
+          body.z = f.z + (pose.z - f.z) * k;
+          if (Math.hypot(pose.x - f.x, pose.z - f.z) > 2.5 && k < 0.95) {
+            body.clip = "kos";
+            body.yaw = Math.atan2(pose.x - f.x, pose.z - f.z);
           }
         }
       }

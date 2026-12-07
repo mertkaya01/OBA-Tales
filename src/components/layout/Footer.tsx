@@ -21,6 +21,10 @@ export function Footer() {
             <Link to="/studyo" className="text-gunozu-300 underline-offset-4 hover:underline">
               Reel Stüdyosu
             </Link>{" "}
+            ·{" "}
+            <Link to="/kvkk" className="text-gunozu-300 underline-offset-4 hover:underline">
+              KVKK aydınlatma metni
+            </Link>{" "}
             · Açık kaynakla yapıldı:{" "}
             <a href="/lisanslar/ucuncu-taraf.txt" className="underline-offset-4 hover:text-buz-50 hover:underline">
               kütüphane lisansları

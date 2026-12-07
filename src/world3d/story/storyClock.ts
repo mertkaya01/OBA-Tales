@@ -5,6 +5,7 @@
  *   · ?saat=9 ile sabitlenen saatte gökyüzü sabit kalır ama kahramanlar o saatten itibaren gerçek hızda yaşar
  *     (yoksa yürürken yerinde donarlar).
  *   · Hızlı zamanda (bir gün 2 dakika) gün düzeni de hızlanır.
+ *   · Günün anında ("Av vakti") o günün o saatine atlanır, oradan gerçek hızda yaşanır.
  *
  * Saf fonksiyonlardır; yalnızca İstanbul'un UTC farkı dakikada bir Intl ile ölçülür.
  */
@@ -54,6 +55,12 @@ export function storyTime(settings: WorldTimeSettings, nowMs: number, elapsed: n
   if (settings.override !== null) {
     const today = Math.floor(absolute / DAY_SECONDS);
     return split(today * DAY_SECONDS + settings.override * 3600 + elapsed);
+  }
+  if (settings.jump) {
+    // Günün anı: atlandığı günün o saatinden gerçek hızda.
+    const { startedAt, startHour } = settings.jump;
+    const startDay = Math.floor((startedAt / 1000 + istanbulOffset(startedAt)) / DAY_SECONDS);
+    return split(startDay * DAY_SECONDS + startHour * 3600 + (nowMs - startedAt) / 1000);
   }
   return split(absolute);
 }

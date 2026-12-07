@@ -29,9 +29,10 @@ import { ARRIVAL_SEEN_KEY, WELCOME_SEEN_KEY, openingCinematic, type OpeningCinem
 import { LANDMARKS, VILLAGES } from "../content/sites";
 import { cn } from "../lib/cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { WorldClock } from "../components/hud/WorldClock";
+import { WorldClock, type DayMomentId } from "../components/hud/WorldClock";
 import { ZoomControls } from "../components/hud/ZoomControls";
 import { QuickViews } from "../components/hud/QuickViews";
+import { FollowChip } from "../components/hud/FollowChip";
 import { soundSupported } from "../audio/kutadaSound";
 import { useKutadaSound } from "../state/useKutadaSound";
 import { TERRAIN_COLORS } from "../game/palette";
@@ -345,6 +346,37 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
     if (placement) rigRef.current?.flyTo(positionOf(placement), CHARACTER_FOCUS_ZOOM);
   }, [focus, placements, positionOf]);
 
+  // Karttaki "Takip et": kamera karaktere yaklaşır ve harita tutulana kadar onunla gezer.
+  const followId = useAppStore((s) => s.followId);
+  useEffect(() => {
+    const placement = followId ? placements.get(followId) : undefined;
+    if (!followId) {
+      rigRef.current?.stopFollow();
+      return;
+    }
+    if (!placement?.track) {
+      useAppStore.getState().follow(null);
+      return;
+    }
+    rigRef.current?.follow(() => positionOf(placement), CHARACTER_FOCUS_ZOOM);
+  }, [followId, placements, positionOf]);
+  const onFollowEnd = useCallback(() => useAppStore.getState().follow(null), []);
+
+  // Saatteki günün anları: kamera o anın yerine uçar (bir karakter takip ediliyorsa kamera onda kalır).
+  const onMoment = useCallback(
+    (moment: DayMomentId) => {
+      if (useAppStore.getState().followId) return;
+      const sites = kutadaSites(scene.terrain, scene.seed);
+      const camp = sites.yoldas;
+      if (moment === "av") rigRef.current?.flyTo(sites.meadow.center, 6);
+      else if (moment === "ates") rigRef.current?.flyTo(camp?.fire ?? sites.fire, 9);
+      else rigRef.current?.flyTo(camp?.fire ?? sites.fire, 6);
+    },
+    [scene.terrain, scene.seed],
+  );
+  // Dünyadan çıkınca takip de biter.
+  useEffect(() => () => useAppStore.getState().follow(null), []);
+
   // Çekmecedeki "Göster": kamera karaktere yaklaşır, karakter yeteneğini oynar (takipçi sınıfının setinden).
   const skillShow = useAppStore((s) => s.skillShow);
   useEffect(() => {
@@ -526,7 +558,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           uniforms={motionUniforms}
           visibleIds={visibleIds}
         />
-        <CameraRig ref={rigRef} reducedMotion={reducedMotion} compassRef={compassRef} onWatchEnd={onWatchEnd} groundAt={groundAt} home={home} />
+        <CameraRig ref={rigRef} reducedMotion={reducedMotion} compassRef={compassRef} onWatchEnd={onWatchEnd} onFollowEnd={onFollowEnd} groundAt={groundAt} home={home} />
         <RegionVeil terrain={terrain} seed={seed} runtime={openingRuntime} />
         <LabelProjector refs={labelRefs} terrain={terrain} />
         <PlaceLabelProjector labels={placeLabels} refs={placeLabelRefs} terrain={terrain} />
@@ -599,7 +631,14 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
           </button>
         </div>
       )}
-      {!touring && !cinematic && !watching && (
+      {!touring && !cinematic && !watching && followId && (
+        <FollowChip
+          name={data.characterById.get(followId)?.displayName ?? followId}
+          // Telefonda alt şerit (lejant, saat, kamera düğmeleri) dolu: arama satırının altında durur.
+          className={cn("absolute left-1/2 z-10 -translate-x-1/2 max-md:top-[4.25rem] md:bottom-4", selectedId && "max-md:hidden")}
+        />
+      )}
+      {!touring && !cinematic && !watching && !followId && (
         <QuickViews
           className={cn("absolute bottom-4 left-1/2 z-10 -translate-x-1/2", selectedId && "max-md:hidden")}
           views={[
@@ -612,7 +651,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       )}
       {/* Sinema sürerken saat ve kamera düğmeleri çekilir (görüntü temiz kalsın). */}
       <div className={cn("transition-[opacity,visibility] duration-500", cinematic && "invisible opacity-0")}>
-      <WorldClock seasonStart={data.episodes[0]?.progress?.airedAt ?? null} weather={data.world.weather} />
+      <WorldClock seasonStart={data.episodes[0]?.progress?.airedAt ?? null} weather={data.world.weather} onMoment={onMoment} />
       <ZoomControls
         sound={soundSupported() ? { on: soundOn, onToggle: () => void toggleSound() } : undefined}
         onZoomIn={() => rigRef.current?.zoomBy(1.6)}

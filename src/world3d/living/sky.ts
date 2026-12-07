@@ -267,12 +267,21 @@ export interface WorldTimeSettings {
   override: number | null;
   /** Hızlı zaman açıldıysa başladığı an ve o anki saat. */
   lapse: { startedAt: number; startHour: number } | null;
+  /**
+   * Günün anı ("Av vakti", "Ateş başı"): dünya o saate atlar ve oradan gerçek hızda ilerler (gökyüzü de). Atlanan an
+   * ve atlanan saat. Sıra: hızlı zaman, sabit saat, günün anı, canlı.
+   */
+  jump?: { startedAt: number; startHour: number } | null;
 }
+
+/** Canlı mı (gerçek İstanbul saati)? Hızlı zaman, sabit saat ya da günün anı açıksa değil. */
+export const isLiveTime = (settings: WorldTimeSettings) => !settings.lapse && settings.override === null && !settings.jump;
 
 /** Ayarlara göre şu anki adalar saati. */
 export function currentWorldHour(nowMs: number, settings: WorldTimeSettings): number {
   if (settings.lapse) return wrapHour(settings.lapse.startHour + ((nowMs - settings.lapse.startedAt) / TIME_LAPSE_DAY_MS) * 24);
   if (settings.override !== null) return settings.override;
+  if (settings.jump) return wrapHour(settings.jump.startHour + (nowMs - settings.jump.startedAt) / 3_600_000);
   return worldHour(new Date(nowMs));
 }
 

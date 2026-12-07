@@ -84,6 +84,8 @@
   --animate-drawer-in: drawer-in 220ms ease-out;
   --animate-sheet-in: sheet-in 260ms ease-out;
   --animate-fade-in: fade-in 300ms ease-out;
+  /* Küçük açılır parçalar (saat menüsü) daha kısa. */
+  --animate-pop: fade-in 160ms ease-out;
 
   @keyframes drawer-in {
     from {

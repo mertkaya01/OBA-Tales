@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getTerrain } from "../../game/terrainCache";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import type { Platform, Rarity } from "../../types";
 import { chatPartners, chatWindows, chatYaw, laughAge, laughBetween, LAUGH_SECONDS, pairKey } from "./fireChat";
 import { kutadaSites } from "./kutadaSites";
@@ -69,7 +69,7 @@ describe("ateş başı sohbeti", () => {
     const now = new Date("2026-11-30T12:00:00Z");
     const platforms: Platform[] = ["instagram", "tiktok", "youtube"];
     const rarities: Rarity[] = ["siradan", "nadir", "destansi", "efsanevi"];
-    const roster = Array.from({ length: 24 }, (_, i) => ({ ...createStarterCharacter({ handle: `sohbet_${i}`, platform: platforms[i % 3], region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity: rarities[Math.floor(i / 3) % 4] }));
+    const roster = Array.from({ length: 24 }, (_, i) => ({ ...starter({ handle: `sohbet_${i}`, platform: platforms[i % 3], region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity: rarities[Math.floor(i / 3) % 4] }));
     const members = yoldasMembers(sites.yoldas!, roster, NO_GROWTH, sites.guests);
     const plan = createYoldasPlan(members, 21, null, [], NO_GROWTH);
     let checked = 0;

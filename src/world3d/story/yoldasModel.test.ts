@@ -4,7 +4,7 @@ import { PARTS } from "../characters/characterKit";
 import { KEY_OFFSET } from "./heroModel";
 import { ALL_CLIPS, COMBAT_CLIPS, DAILY_CLIP_LENGTH } from "./clips";
 import { COMBAT_LENGTH, type Kit } from "./combat";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import { BAKE_FPS, BODY_SPECS, buildYoldasModel, clipFrames, partTiers, TEXELS_PER_BONE, YOLDAS_BODIES, yoldasBody, type YoldasBody } from "./yoldasModel";
 
 const { readFileSync } = (await import(/* @vite-ignore */ `node:${"fs"}`)) as { readFileSync: (path: string) => Uint8Array };
@@ -93,7 +93,7 @@ describe("yoldaş modeli yardımcıları", () => {
 
   it("kişiye özel yoldaş kendi gövdesini giyer: tek kademeli okçu, yay sırtta davulun arkasında", () => {
     const make = (handle: string, roleType: "follower" | "side" = "follower") => ({
-      ...createStarterCharacter({ handle, platform: "instagram", region: "kutada", coordinates: { x: 1600, y: 1150 }, now: new Date("2026-12-03T12:00:00Z") }),
+      ...starter({ handle, platform: "instagram", region: "kutada", coordinates: { x: 1600, y: 1150 }, now: new Date("2026-12-03T12:00:00Z") }),
       rarity: "efsanevi" as const,
       roleType,
     });

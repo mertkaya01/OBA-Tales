@@ -13,13 +13,13 @@ import {
   toggleInList,
   writeFiltersToSearchParams,
 } from "./filters";
-import { createStarterCharacter } from "./rules";
+import { starter } from "../test/starter";
 import { normalizeSearch, slugify } from "./text";
 
 const now = new Date("2026-11-24T15:00:00Z");
 const followers: Character[] = [
-  createStarterCharacter({ handle: "ayaz_okcu", platform: "tiktok", region: "ayazbogazi", coordinates: { x: 235, y: 330 }, now }),
-  createStarterCharacter({
+  starter({ handle: "ayaz_okcu", platform: "tiktok", region: "ayazbogazi", coordinates: { x: 235, y: 330 }, now }),
+  starter({
     handle: "kar_tanesi",
     platform: "youtube",
     linkedPlatforms: ["instagram"],
@@ -27,7 +27,7 @@ const followers: Character[] = [
     coordinates: { x: 470, y: 545 },
     now,
   }),
-  createStarterCharacter({
+  starter({
     handle: "simsek.kiz",
     displayName: "Şimşek Kız",
     platform: "instagram",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getTerrain } from "../../game/terrainCache";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import type { Character, Platform, Rarity } from "../../types";
 import { dayPlan, poseAt } from "./daySchedule";
 import { kutadaSites } from "./kutadaSites";
@@ -118,10 +118,10 @@ describe("bir gün boyunca kimse kimsenin içinde durmaz (kahramanlar, konuk ve 
   const now = new Date("2026-11-30T12:00:00Z");
   const PLATFORMS: Platform[] = ["instagram", "tiktok", "youtube"];
   const RARITIES: Rarity[] = ["siradan", "nadir", "destansi", "efsanevi"];
-  const roster: Character[] = [{ ...createStarterCharacter({ handle: "utkumataraci", platform: "instagram", region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity: "efsanevi" }];
+  const roster: Character[] = [{ ...starter({ handle: "utkumataraci", platform: "instagram", region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity: "efsanevi" }];
   // Geliştirmedeki ?yoldas=40 ile aynı kalabalık.
   for (let i = 1; i <= 40; i++) {
-    roster.push({ ...createStarterCharacter({ handle: `deneme_yoldas_${i}`, platform: PLATFORMS[(i - 1) % 3], region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity: RARITIES[Math.floor((i - 1) / 3) % 4] });
+    roster.push({ ...starter({ handle: `deneme_yoldas_${i}`, platform: PLATFORMS[(i - 1) % 3], region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity: RARITIES[Math.floor((i - 1) / 3) % 4] });
   }
 
   it("aynı iş yerine düşenler omuz omuza açılır: kalan tek tük değme bir omuz payını geçmez", () => {

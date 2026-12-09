@@ -11,7 +11,8 @@ import { hiddenLands, type LandVisibility } from "../game/visibility";
 import type { Terrain } from "../game/terrain";
 import { polygonArea, randomPointInPolygon } from "../lib/geometry";
 import { createRng, seedFrom } from "../lib/random";
-import { groundY, worldZoomOf } from "./worldScale";
+import { cameraWorldZoom } from "./cameraView";
+import { groundY } from "./worldScale";
 
 interface Puff {
   x: number;
@@ -77,7 +78,7 @@ export function FogOfWar({ terrain, visibility, seed, animate }: FogOfWarProps) 
     const mesh = ref.current;
     if (!mesh) return;
     // Yaklaştıkça bulutlar incelir; yakın planı kapatmasınlar.
-    const worldZoom = worldZoomOf((camera as { zoom: number }).zoom, size);
+    const worldZoom = cameraWorldZoom(camera, size);
     material.opacity = 0.55 - 0.3 * Math.min(1, Math.max(0, (worldZoom - 1.5) / 4));
     const t = animate ? clock.elapsedTime : 0;
     puffs.forEach((puff, i) => {

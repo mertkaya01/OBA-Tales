@@ -20,7 +20,7 @@
  * takipçinin kendi renkleridir. Parça kimlikleri "buyucu-" ile başlar.
  *
  * Hikâye kadrosu, egetunce ve mhellingtr de takipçilerin insansı gövdesini giyer: kendi renkleri ve imza eşyalarıyla
- * (Baturay tolga, egetunce kova şapka ve Gün Kılıcı, mhellingtr kapüşon ve hale…). BinTaş kullanıcının alev kadını
+ * (Baturay tolga, egetunce kova şapka ve Gün Kılıcı, mhellingtr kapüşon ve hale…). Alev Hatun kullanıcının alev kadını
  * modelini giyer. Kodla kurulan kare gövde (BASE_PARTS) artık yalnızca yedek olarak durur.
  *
  * Üç kademe (LOD): en uzakta yalnızca `core` parçalar (gövde, kafa, atkı, başlık, pelerin) çizilir; orta mesafede
@@ -122,7 +122,7 @@ export interface KitChoice {
   strap: boolean;
   /** Büyücü-şifacı modeli (efsanevi Ocakcan, Dede Toygar). */
   wizard: boolean;
-  /** Kendi modelini giyen kahraman ya da kişiye özel yoldaş: ortak gövde yerine kendi parçaları (BinTaş, utkumataraci). */
+  /** Kendi modelini giyen kahraman ya da kişiye özel yoldaş: ortak gövde yerine kendi parçaları (Alev Hatun, utkumataraci). */
   hero: HeroId | null;
   /** Takipçi modeli kademesi (sınıfın savaşçı / okçu / büyücü modeli); kadroda ve büyücü-şifacıda null. */
   model: FollowerTier | null;
@@ -485,18 +485,18 @@ const WIZARD_PARTS: readonly PartSpec[] = [
   },
 ];
 
-// ── Kendi modelini giyen kahramanlar (BinTaş) ─────────────────────
+// ── Kendi modelini giyen kahramanlar (Alev Hatun) ─────────────────────
 //
 // Ortak gövde yerine kendi parçalarını giyerler; renkler composeSprite'taki sabit kadro renklerinden gelir
 // (2D portreyle aynı). Parça kimlikleri kahramanın adıyla başlar: "egetunce-kilic", "mhellingtr-yay" …
 
-/** Kendi modelini giyenler: BinTaş (kullanıcının alev kadını) ve kişiye özel yoldaşlar. Öteki kahramanlar insansı gövdededir. */
+/** Kendi modelini giyenler: Alev Hatun (kullanıcının alev kadını) ve kişiye özel yoldaşlar. Öteki kahramanlar insansı gövdededir. */
 export type HeroId = "bintas" | "utkumataraci";
 
 type HeroPart = readonly [name: string, geometry: BufferGeometry, color: Paint, flags: Flags];
 const GLASS = "#15121c";
 
-// BinTaş: kullanıcının alev kadını modeli (modeller/kaynak/efsanevi-alev-kadini.obj, npm run model:cevir).
+// Alev Hatun: kullanıcının alev kadını modeli (modeller/kaynak/efsanevi-alev-kadini.obj, npm run model:cevir).
 // Renkleri modeldeki gibidir; alev parçaları kendi ışığıyla parlar, ateş küresi kaldırdığı sol elindedir (x > 0).
 const BINTAS_FLAGS: Readonly<Record<string, Flags>> = {
   bacaklar: { legs: true },

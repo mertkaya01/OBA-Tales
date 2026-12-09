@@ -102,7 +102,7 @@ export function FilterPanel({ facets, resultCount }: FilterPanelProps) {
               title="Sınıf / Platform"
               options={CLASS_LIST.map((c) => ({
                 value: c.id,
-                label: `${c.name} · ${c.platformLabel}`,
+                label: `${c.name} · ${c.archetypeLabel}`,
                 icon: <ClassIcon classId={c.id} />,
                 count: facets.classes[c.id],
               }))}

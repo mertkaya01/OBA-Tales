@@ -1,17 +1,17 @@
 /**
  * GÜN DÜZENİ — kahramanlar İstanbul saatine göre ne yapar?
  *
- *   01–05  çadırında uyur (BinTaş biraz önce kalkar, ocağı yakar)
+ *   01–05  çadırında uyur (Alev Hatun biraz önce kalkar, ocağı yakar)
  *   05–07  çadırdan eğilerek çıkar, gerinir, derede yüz yıkar, ateş başında kahvaltı
- *   07–12  odun: egetunce ağaç keser ve yarar, mhellingtr odunu istife taşır; BinTaş dereden su taşır, kazana bakar
- *   12–15  toplama: mhellingtr meyve, egetunce ve BinTaş ot toplar
+ *   07–12  odun: egetunce ağaç keser ve yarar, mhellingtr odunu istife taşır; Alev Hatun dereden su taşır, kazana bakar
+ *   12–15  toplama: mhellingtr meyve, egetunce ve Alev Hatun ot toplar
  *   15–19  av: mhellingtr çayırda iz sürer, günün avına göre pusu kurar (geyik, tavşan, kuş; huntScenes.ts);
- *          egetunce iz arar; BinTaş otları kurutur, ocağa bakar
- *   19–01  ateş başında oturur, sohbet eder; BinTaş ara ara ateşe odun atar. Ara ara bir uğraş: en sevdiği
- *          (egetunce kılıç bakımı, mhellingtr yıldız gözlemi, BinTaş alev dansı) ya da günün boş vakit uğraşı
+ *          egetunce iz arar; Alev Hatun otları kurutur, ocağa bakar
+ *   19–01  ateş başında oturur, sohbet eder; Alev Hatun ara ara ateşe odun atar. Ara ara bir uğraş: en sevdiği
+ *          (egetunce kılıç bakımı, mhellingtr yıldız gözlemi, Alev Hatun alev dansı) ya da günün boş vakit uğraşı
  *          (leisure.ts: kopuz, bileme, gözlem, alev dansı, uyuklama; herkes bir haftada hepsini oynar).
  *          egetunce 23.10'dan uykuya kadar Kut Kapısı'nda nöbet tutar.
- *   Ayrıca: BinTaş kazanı kepçeyle karıştırır, egetunce iz sürerken tavşan tuzağı kurar, talimden önce kuklanın
+ *   Ayrıca: Alev Hatun kazanı kepçeyle karıştırır, egetunce iz sürerken tavşan tuzağı kurar, talimden önce kuklanın
  *   kazığını çekiçle çakar.
  *
  *   · Her kahramanın günü bir kez, sıralı parçalar (yürü, dur, gizli) olarak kurulur; o andaki duruş bu çizelgeden
@@ -328,7 +328,7 @@ export function poseAt(timeline: readonly Segment[], seconds: number, out?: Sche
 
 // ── Günün kurgusu ──────────────────────────────────────────────────
 
-/** Uyku ve uyanış saatleri (BinTaş önce kalkar, ocağı yakar). */
+/** Uyku ve uyanış saatleri (Alev Hatun önce kalkar, ocağı yakar). */
 export const SLEEP_AT: Readonly<Record<ArrivalHeroId, number>> = { mhellingtr: at(0, 50), egetunce: at(0, 55), bintas: at(1, 0) };
 export const WAKE_AT: Readonly<Record<ArrivalHeroId, number>> = { mhellingtr: at(5, 0), egetunce: at(5, 6), bintas: at(4, 48) };
 const WORK_START = at(7);
@@ -348,7 +348,7 @@ const toward = (from: Coordinates, to: Coordinates, d: number): Coordinates => {
   return { x: from.x + ((to.x - from.x) / len) * d, y: from.y + ((to.y - from.y) / len) * d };
 };
 
-/** Ateş başında: oturur, ara ara sohbet eder (BinTaş arada ateşe odun atar), arada bir uğraşa dalar. */
+/** Ateş başında: oturur, ara ara sohbet eder (Alev Hatun arada ateşe odun atar), arada bir uğraşa dalar. */
 function campfire(b: Builder, sites: KutadaSites, id: ArrivalHeroId, until: number, rng: Rng, plan: DayPlan) {
   const seat = sites.homes[id].seat;
   let nextFeed = b.t + between(rng, 900, 1500);
@@ -391,7 +391,7 @@ function pastime(b: Builder, sites: KutadaSites, id: ArrivalHeroId, clip: Leisur
       b.stay(between(rng, 120, 300), "kopuz", "ates", KOPUZ, seat.yaw);
       return;
     case "alev-dansi":
-      // BinTaş ocağın dibinde, öbürleri kütüğünün önünde.
+      // Alev Hatun ocağın dibinde, öbürleri kütüğünün önünde.
       if (id === "bintas") {
         b.walk(sites.fireSpot.at, "yuru", "ates").stay(between(rng, 40, 70), "alev-dansi", "ates", NO_PROPS, sites.fireSpot.yaw).walk(seat.at, "yuru", "yol");
         return;
@@ -516,7 +516,7 @@ function carryWood(b: Builder, sites: KutadaSites, chops: readonly ChopEvent[], 
   b.cutAt(GATHER_START);
 }
 
-/** BinTaş sabah: dereden su taşır, kazanı karıştırır. */
+/** Alev Hatun sabah: dereden su taşır, kazanı karıştırır. */
 function fetchWater(b: Builder, sites: KutadaSites, rng: Rng) {
   while (b.t < GATHER_START) {
     b.work(sites.water, 8, "topla", "su")
@@ -621,7 +621,7 @@ function track(b: Builder, sites: KutadaSites, rng: Rng, until: number) {
   b.cutAt(until);
 }
 
-/** BinTaş ikindi: otları kurutur, ocağa bakar, biraz dinlenir. */
+/** Alev Hatun ikindi: otları kurutur, ocağa bakar, biraz dinlenir. */
 function dryHerbs(b: Builder, sites: KutadaSites, rng: Rng, until: number) {
   const seat = sites.homes.bintas.seat;
   while (b.t < until) {
@@ -646,7 +646,7 @@ function buildTimeline(sites: KutadaSites, id: ArrivalHeroId, heroes: readonly A
   goToSleep(b, sites, id, WAKE_AT[id]);
   wakeUp(b, sites, id);
 
-  // Sabah: BinTaş önce ocağı yakar; herkes derede yüzünü yıkar, ateş başında kahvaltı eder.
+  // Sabah: Alev Hatun önce ocağı yakar; herkes derede yüzünü yıkar, ateş başında kahvaltı eder.
   if (id === "bintas") b.work(sites.fireSpot, between(rng, 140, 200), "topla", "sabah");
   b.work(sites.water, between(rng, 70, 110), "yika", "sabah");
   if (id === "bintas") b.work(sites.cauldronSpot, 1, "topla", "sabah").stayUntil(WORK_START, "kazan", "sabah", LADLE, sites.cauldronSpot.yaw);
@@ -668,7 +668,7 @@ function buildTimeline(sites: KutadaSites, id: ArrivalHeroId, heroes: readonly A
     gather(b, sites.herbs, mine, sites.rackSpot, rng, plan.herbPicks);
   }
 
-  // Av ya da iz sürme, kurutma; akşamüstü egetunce ile BinTaş talim meydanında çalışır (mhellingtr avdan sonra).
+  // Av ya da iz sürme, kurutma; akşamüstü egetunce ile Alev Hatun talim meydanında çalışır (mhellingtr avdan sonra).
   if (id === "mhellingtr") hunt(b, sites, id, rng, plan, huntEvents);
   else {
     const drillAt = sites.training ? TRAIN_AT[id] : HOME_AT;

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createStarterCharacter } from "../lib/rules";
+import { starter } from "../test/starter";
 import { RAID_DAY_LENGTH, actAt } from "../world3d/living/raidDay";
 import { ORB_STAGGER, orbAt } from "../world3d/story/arrival";
 import { AKIN_REEL_START, ARRIVAL_REEL_AT, SKILL_PART, TEMPLATE_IDS, WORD_INTERVAL, buildTemplate, cameraAt, cameraDirection, captionAt, cardAt, signatureFrom, totalDuration, type StudioContext } from "./reel";
 
 const raiders = ["kalkan_a", "ok_b", "ocak_c"].map((handle, i) =>
-  createStarterCharacter({ handle, platform: (["instagram", "tiktok", "youtube"] as const)[i], region: "ayazbogazi", coordinates: { x: 236, y: 336 }, now: new Date("2026-11-26T12:00:00Z") }),
+  starter({ handle, platform: (["instagram", "tiktok", "youtube"] as const)[i], region: "ayazbogazi", coordinates: { x: 236, y: 336 }, now: new Date("2026-11-26T12:00:00Z") }),
 );
 
 const ctx: StudioContext = {
@@ -19,9 +19,9 @@ const ctx: StudioContext = {
   boss: { name: "Buzkıran Tekgöz" },
   hero: { id: "baturay", position: { x: 220, y: 570 }, displayName: "Baturay", handle: "baturay", title: "Akın Lideri", rarity: "Efsanevi", className: "Kalkaneri", region: "Akınburnu" },
   heroes: [
-    { character: { ...raiders[1], id: "mhellingtr", displayName: "mhellingtr", title: "Yıldızların Okçusu" }, position: { x: 210, y: 575 }, skill: "Gök Gürültüsü" },
-    { character: { ...raiders[0], id: "egetunce", displayName: "egetunce", title: "Gün Kılıçlı Alp" }, position: { x: 222, y: 585 }, skill: "Lavanta Kalkanı · Gün Kılıcı" },
-    { character: { ...raiders[2], id: "bintas", displayName: "BinTaş", title: "Alev Hatun" }, position: { x: 230, y: 572 }, skill: "Bin Taş Ocağı" },
+    { character: { ...raiders[1], id: "mhellingtr", displayName: "Kaya", title: "Yıldızların Okçusu" }, position: { x: 210, y: 575 }, skill: "Gök Gürültüsü" },
+    { character: { ...raiders[0], id: "egetunce", displayName: "Tunce", title: "Gün Kılıçlı Alp" }, position: { x: 222, y: 585 }, skill: "Lavanta Kalkanı · Gün Kılıcı" },
+    { character: { ...raiders[2], id: "bintas", displayName: "Alev Hatun", title: "Bin Taşlı Ocağın Kızı" }, position: { x: 230, y: 572 }, skill: "Bin Taş Ocağı" },
   ],
 };
 
@@ -106,7 +106,7 @@ describe("kamera çekimleri", () => {
     expect(orbAt(landed - ARRIVAL_REEL_AT, 2).revealed).toBe(true);
     const heroesCard = reel.cards[0];
     expect(heroesCard.at).toBeGreaterThanOrEqual(landed);
-    expect(heroesCard.lines).toContain("BİNTAŞ · ALEV HATUN");
+    expect(heroesCard.lines).toContain("ALEV HATUN · BİN TAŞLI OCAĞIN KIZI");
     for (const card of reel.cards) expect(card.at + card.duration).toBeLessThanOrEqual(total);
     // Küreler uçarken kamera kapı ile oba arasında.
     expect(cameraAt(reel.shots, ARRIVAL_REEL_AT + 3.5).shot).toBe(1);
@@ -124,7 +124,7 @@ describe("kamera çekimleri", () => {
       expect(cameraAt(reel.shots, s.at + 1).pose.follow).toBe(s.hero.id);
     });
     // Altyazılar bölümlerle aynı anda değişir: ikinci satır ilk kahramanın bölümünde.
-    expect(captionAt(reel.captions, SKILL_PART + 1.5, total)?.words.join(" ")).toBe("mhellingtr: Gök Gürültüsü");
+    expect(captionAt(reel.captions, SKILL_PART + 1.5, total)?.words.join(" ")).toBe("Kaya: Gök Gürültüsü");
     expect(buildTemplate("yetenekler", { ...ctx, heroes: [] }).template).toBe("katil");
   });
 });
@@ -152,7 +152,9 @@ describe("altyazı ve kartlar", () => {
 
   it("kartlarda Türkçe büyük harf: KALKANERİ, OKYELİ", () => {
     const join = buildTemplate("katil", ctx);
-    expect(join.cards[0].lines).toEqual(["INSTAGRAM → KALKANERİ", "TIKTOK → OKYELİ", "YOUTUBE → OCAKCAN"]);
+    // Sınıfı platform değil kura seçer: kartta platform yazmaz.
+    expect(join.cards[0].title).toBe("SINIFINI KURA SEÇER");
+    expect(join.cards[0].lines).toEqual(["KALKANERİ · SAVAŞÇI", "OKYELİ · OKÇU", "OCAKCAN · ŞİFACI"]);
     expect(buildTemplate("kahraman", ctx).cards[0].lines[0]).toBe("SINIF: KALKANERİ");
   });
 

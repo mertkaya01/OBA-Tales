@@ -30,6 +30,8 @@ dist-ssr
 veri/girdi/
 # Stüdyo için örnek alınan başkalarının videoları ve çıkarılan kareler (yalnızca incelemek için, git'e girmez)
 veri/referans/
+# Stüdyodan çıkan videolar (yayına elle yüklenir, git'e girmez)
+veri/cikti/
 
 # Claude Code yerel ayarları
 .claude/settings.local.json

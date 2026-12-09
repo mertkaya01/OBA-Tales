@@ -8,7 +8,7 @@ const day1: StoryState = { day: 1, arrivals: [] };
 const at = new Date("2026-11-27T09:00:00+03:00");
 
 describe("hikâye: kahramanların gelişi", () => {
-  it("sırayla gelirler: mhellingtr, egetunce, BinTaş; hepsi kadroda var", () => {
+  it("sırayla gelirler: mhellingtr, egetunce, Alev Hatun; hepsi kadroda var", () => {
     expect(ARRIVAL_ORDER).toEqual(["mhellingtr", "egetunce", "bintas"]);
     for (const id of ARRIVAL_ORDER) expect(CAST.some((c) => c.id === id && c.roleType === "hero")).toBe(true);
     let story = day1;

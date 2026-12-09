@@ -1,10 +1,11 @@
 /**
- * KADRO — lider, anlatıcı, 3 ana karakter, 2 yan karakter ve 3 özel kahraman (egetunce, mhellingtr, BinTaş).
+ * KADRO — lider, anlatıcı, 3 ana karakter, 2 yan karakter ve 3 özel kahraman: Tunce (@egetunce), Kaya (@mhellingtr) ve
+ * Alev Hatun (@bintas). Kimlik ve kullanıcı adı değişmez; haritada görünen ad displayName.
  *
  * Kadro üyeleri de birer `Character`'dır; haritada takipçilerle birlikte görünür.
  * Sezon başında hikâye kadrosu Akınburnu'nda, başlangıç limanındadır; özel kahramanlar Kut Kapısı'nın önünde bekler.
  * Özel kahramanların nadirliği efsanevinin üstündedir (Ulu, Göksel); özel yetenekleri ve elle verilmiş nitelikleri vardır.
- * Platform → sınıf kuralı ve çoklu platform rozetleri takipçilerle aynıdır.
+ * Çoklu platform rozetleri takipçilerle aynıdır. Kahramanların sınıfı burada elle verilir (takipçilerinki kurayla gelir).
  */
 import { toClassInfo } from "./classes";
 import type { CastMember, Character, Coordinates, RoleType } from "../types";
@@ -206,7 +207,7 @@ export const CAST: readonly CastMember[] = [
   {
     id: "egetunce",
     handle: "egetunce",
-    displayName: "egetunce",
+    displayName: "Tunce",
     roleType: "hero",
     platform: "instagram",
     linkedPlatforms: ["instagram", "tiktok", "youtube"],
@@ -246,7 +247,7 @@ export const CAST: readonly CastMember[] = [
   {
     id: "mhellingtr",
     handle: "mhellingtr",
-    displayName: "mhellingtr",
+    displayName: "Kaya",
     roleType: "hero",
     platform: "tiktok",
     linkedPlatforms: ["tiktok", "instagram", "youtube"],
@@ -287,13 +288,13 @@ export const CAST: readonly CastMember[] = [
   {
     id: "bintas",
     handle: "bintas",
-    displayName: "BinTaş",
+    displayName: "Alev Hatun",
     roleType: "hero",
     platform: "youtube",
     linkedPlatforms: ["youtube", "instagram", "tiktok"],
     class: toClassInfo("ocakcan"),
     rarity: "efsanevi",
-    title: "Alev Hatun",
+    title: "Bin Taşlı Ocağın Kızı",
     points: 1400,
     region: "kutada",
     coordinates: { x: 1490, y: 1197 },
@@ -314,6 +315,7 @@ export const CAST: readonly CastMember[] = [
       "Bin Taş Ocağı: yere bin küçük kor taşı serper; obanın çevresinde sönmeyen sıcak bir halka yanar.",
       "Alev Kanatları: kanatlarını açar, üşüyen yoldaşları sıcak bir rüzgârla sarar.",
       "Ateş Küresi: avucundaki küreyi fırlatır; yolu kapatan buz duvarı buhar olup uçar.",
+      "Ocak Şifası: avuçlarını toprağa koyar; ocağın sıcağı yeşil bir ışık olup yayılır, yaralı yoldaşlar iyileşir.",
     ],
   },
 ];

@@ -74,7 +74,7 @@ describe("seslenince el sallama", () => {
     expect(pickLine("egetunce", "odun", true, 0)).toBe(WAKE_LINES.egetunce[0]);
     expect(pickLine("egetunce", "odun", false, 0)).toBe(WORK_LINES.egetunce.odun![0]);
     expect(pickLine("egetunce", "odun", false, 1)).not.toBe(pickLine("egetunce", "odun", false, 0));
-    expect(pickLine("bintas", "av", false, 0)).toBe(GREETINGS.bintas[0]); // BinTaş'ın av sözü yok
+    expect(pickLine("bintas", "av", false, 0)).toBe(GREETINGS.bintas[0]); // Alev Hatun'un av sözü yok
     for (const lines of [...Object.values(WAKE_LINES), ...Object.values(GREETINGS)]) for (const line of lines) expect(line.length).toBeLessThanOrEqual(48);
   });
 

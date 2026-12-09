@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getTerrain } from "../../game/terrainCache";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import type { Character, Platform, Rarity } from "../../types";
 import { dayPlan, type Segment } from "./daySchedule";
 import { kutadaSites } from "./kutadaSites";
@@ -13,7 +13,7 @@ const terrain = getTerrain(SEED);
 const sites = kutadaSites(terrain, SEED);
 const now = new Date("2026-11-30T12:00:00Z");
 const follower = (handle: string, platform: Platform, rarity: Rarity): Character => ({
-  ...createStarterCharacter({ handle, platform, region: "kutada", coordinates: { x: 1600, y: 1150 }, now }),
+  ...starter({ handle, platform, region: "kutada", coordinates: { x: 1600, y: 1150 }, now }),
   rarity,
 });
 const PLATFORMS: Platform[] = ["instagram", "tiktok", "youtube"];

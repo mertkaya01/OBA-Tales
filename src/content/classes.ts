@@ -1,11 +1,10 @@
 /**
- * SINIFLAR — takip edilen platform başlangıç sınıfını belirler.
- *   Instagram → Kalkaneri (Savaşçı)
- *   TikTok    → Okyeli    (Menzilli)
- *   YouTube   → Ocakcan   (Destek)
+ * SINIFLAR — Kalkaneri (Savaşçı), Okyeli (Menzilli), Ocakcan (Destek).
+ * Sınıf platformdan gelmez: obaya katılan yoldaş en az kişinin olduğu sınıflardan birine kurayla düşer (lib/rules.ts →
+ * drawClass). Böylece bir platformdan on kişi gelse de on okçu olmaz, oba dengede kalır.
  */
 import { CLASS_IDS } from "../types";
-import type { Catalog, ClassDefinition, ClassId, ClassInfo } from "../types";
+import type { Catalog, ClassDefinition, ClassDrawSettings, ClassId, ClassInfo, Platform } from "../types";
 
 export const CLASSES: Catalog<ClassId, ClassDefinition> = {
   kalkaneri: {
@@ -13,8 +12,6 @@ export const CLASSES: Catalog<ClassId, ClassDefinition> = {
     name: "Kalkaneri",
     archetype: "savasci",
     archetypeLabel: "Savaşçı",
-    platform: "instagram",
-    platformLabel: "Instagram",
     role: "Ön safta durur, arkadaşlarını korur.",
     description:
       "Kalkaneriler obanın duvarıdır. Fırtına ilk onlara çarpar, buz kütleleri ilk onların kalkanında " +
@@ -37,8 +34,6 @@ export const CLASSES: Catalog<ClassId, ClassDefinition> = {
     name: "Okyeli",
     archetype: "menzilli",
     archetypeLabel: "Menzilli",
-    platform: "tiktok",
-    platformLabel: "TikTok",
     role: "Uzaktan isabetli atış yapar, keşifle yolu açar.",
     description:
       "Okyeliler rüzgârın yönünü okur, uzak kıyıları ilk onlar görür. Halat oklarıyla uçurumlar arasına " +
@@ -60,8 +55,6 @@ export const CLASSES: Catalog<ClassId, ClassDefinition> = {
     name: "Ocakcan",
     archetype: "destek",
     archetypeLabel: "Destek",
-    platform: "youtube",
-    platformLabel: "YouTube",
     role: "Can ve moral yükseltir, ekibi sıcak tutar.",
     description:
       "Ocakcanlar obanın kalbidir. Sıcak çayları üşüyen elleri ısıtır, şifalı otları yorgunluğu alır, " +
@@ -81,7 +74,7 @@ export const CLASSES: Catalog<ClassId, ClassDefinition> = {
 };
 
 /** Platformların görünen adları. */
-export const PLATFORM_LABELS: Readonly<Record<ClassDefinition["platform"], string>> = {
+export const PLATFORM_LABELS: Readonly<Record<Platform, string>> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   youtube: "YouTube",
@@ -94,4 +87,36 @@ export const CLASS_LIST: readonly ClassDefinition[] = CLASS_IDS.map((id) => CLAS
 export function toClassInfo(id: ClassId): ClassInfo {
   const def = CLASSES[id];
   return { id: def.id, name: def.name, archetype: def.archetype };
+}
+
+/** Bir sınıfın kuradaki en büyük payı (panelde 0–5). */
+export const CLASS_SHARE_MAX = 5;
+
+/** Kuranın varsayılan ayarı: üç sınıf eşit (world.json'da classDraw yazılmamışsa). */
+export const DEFAULT_CLASS_DRAW: Readonly<ClassDrawSettings> = Object.freeze({ weights: Object.freeze({ kalkaneri: 1, okyeli: 1, ocakcan: 1 }) });
+
+/** "Okyeli ve Ocakcan" / "Kalkaneri, Okyeli ve Ocakcan" */
+function classNames(ids: readonly ClassId[]): string {
+  const names = ids.map((id) => CLASSES[id].name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} ve ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/**
+ * Kuranın kuralı, ikinci tekil kişiyle ("…düşersin"): Katıl sayfası ve önizleme bu cümleyi kullanır. Paylar eşitse
+ * "en az kişinin olduğu sınıf", değilse paylar yazılır; payı 0 olan sınıflar "şimdilik kapalı" diye anılır.
+ */
+export function classDrawRule(settings: ClassDrawSettings = DEFAULT_CLASS_DRAW): string {
+  const open = CLASS_IDS.filter((id) => settings.weights[id] > 0);
+  const closed = CLASS_IDS.filter((id) => settings.weights[id] <= 0);
+  if (open.length === 0) return "en az kişinin olduğu sınıflardan birine düşersin";
+  const even = open.every((id) => settings.weights[id] === settings.weights[open[0]]);
+  const rule =
+    open.length === 1
+      ? `${CLASSES[open[0]].name} olursun`
+      : even
+        ? closed.length
+          ? `${classNames(open)} arasından en az kişinin olduğuna düşersin`
+          : "en az kişinin olduğu sınıflardan birine düşersin"
+        : `paylarına göre en geride kalan sınıfa düşersin (${open.map((id) => `${settings.weights[id]} ${CLASSES[id].name}`).join(" : ")})`;
+  return closed.length ? `${rule}; ${classNames(closed)} şimdilik kapalı` : rule;
 }

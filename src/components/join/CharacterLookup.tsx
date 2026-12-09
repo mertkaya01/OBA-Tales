@@ -1,15 +1,16 @@
 /**
  * Kahramanını bul — kullanıcı adını yaz:
  *   obadaysan  → kartın, "Kartını aç" ve "Haritada gör"
- *   değilsen   → benzer adlar ve karakter önizlemesi: hangi platformlarda takip ettiğini seç, karakterinin
- *                hangi sınıf, nadirlik ve rozetle başlayacağını gör (ilk seçtiğin platform ana platformun olur)
+ *   değilsen   → benzer adlar ve karakter önizlemesi: hangi platformlarda takip ettiğini seç, karakterinin hangi
+ *                nadirlik ve rozetle başlayacağını gör. Sınıf platformdan gelmez: önizleme bugün katılsa kuranın onu
+ *                hangi sınıfa atacağını gösterir (obadakilere göre; kesin sınıf haritaya eklendiği gün belli olur)
  *
  * Hiçbir şey gönderilmez ve kaydedilmez: arama yalnızca tarayıcıda, yüklü kadro listesinde yapılır.
  */
 import { MapPin, Search } from "lucide-react";
 import { useDeferredValue, useId, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { CLASSES, PLATFORM_LABELS } from "../../content/classes";
+import { CLASSES, classDrawRule, PLATFORM_LABELS } from "../../content/classes";
 import { RARITY_INFO } from "../../content/rarities";
 import { useGameData } from "../../data/useGameData";
 import { cn } from "../../lib/cn";
@@ -24,14 +25,14 @@ import { PlatformIcon } from "../character/PlatformIcon";
 import { RARITY_TEXT } from "../character/styles";
 
 export function CharacterLookup() {
-  const { characters } = useGameData();
+  const { characters, world } = useGameData();
   const select = useAppStore((s) => s.select);
   const inputId = useId();
   const [input, setInput] = useState("");
   const [platforms, setPlatforms] = useState<Platform[]>(["instagram"]);
   const query = useDeferredValue(input);
   const result = useMemo(() => lookupHero(characters, query), [characters, query]);
-  const preview = useMemo(() => (result.hero ? null : previewNewcomer(result.handle, platforms)), [result, platforms]);
+  const preview = useMemo(() => (result.hero ? null : previewNewcomer(result.handle, platforms, characters, world.classDraw)), [result, platforms, characters, world.classDraw]);
   const typed = result.handle.length >= 2;
 
   const togglePlatform = (p: Platform) =>
@@ -116,7 +117,6 @@ export function CharacterLookup() {
                     >
                       <PlatformIcon platform={p} className="size-4" />
                       {PLATFORM_LABELS[p]}
-                      {order === 0 && <span className="text-[10px] uppercase tracking-wider text-gunozu-300">ana</span>}
                     </button>
                   );
                 })}
@@ -131,8 +131,8 @@ export function CharacterLookup() {
                       {preview.title} · {RARITY_INFO[preview.rarity].label}
                     </p>
                     <p className="text-sm text-buz-200">
-                      {PLATFORM_LABELS[preview.platform]} ana platformun olduğu için <b>{CLASSES[preview.class.id].name}</b> olarak başlarsın:{" "}
-                      {CLASSES[preview.class.id].role.toLocaleLowerCase("tr")}
+                      Bugün katılsan kura seni <b>{CLASSES[preview.class.id].name}</b> yapardı: {CLASSES[preview.class.id].role.toLocaleLowerCase("tr")} Sınıfın
+                      haritaya eklendiğin gün kesinleşir: o gün {classDrawRule(world.classDraw)}. Platformun sınıfı değiştirmez.
                     </p>
                     <BadgeList badges={preview.badges} className="justify-center sm:justify-start" />
                     <p className="text-xs text-buz-300">

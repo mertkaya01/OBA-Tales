@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAST } from "../../content/cast";
-import { createStarterCharacter, raiseRarity } from "../../lib/rules";
+import { raiseRarity } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import { RARITIES } from "../../types";
 import type { Character, Rarity } from "../../types";
 import { RARITY_COLORS, hexToRgba } from "../palette";
@@ -19,7 +20,7 @@ import {
 
 const now = new Date("2026-11-24T15:00:00Z");
 const make = (handle: string, platform: Character["platform"], rarity: Rarity = "siradan"): Character => {
-  const base = createStarterCharacter({ handle, platform, region: "akinburnu", coordinates: { x: 215, y: 560 }, now });
+  const base = starter({ handle, platform, region: "akinburnu", coordinates: { x: 215, y: 560 }, now });
   return { ...base, rarity };
 };
 

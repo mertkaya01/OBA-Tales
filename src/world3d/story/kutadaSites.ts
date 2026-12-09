@@ -4,7 +4,7 @@
  *   · Konuk obasında: ocak, kazan, odun yığını (ve gün içinde büyüyen istif), ateş başı oturakları, her kahramanın
  *     kendi çadırı (kapısı ocağa bakar).
  *   · Obanın dışında, ağaçsız çayırın içinde: kesilebilir ağaç korusu, meyve çalıları, ot öbekleri; daha uzakta av
- *     çayırı; en yakın dere ya da göl kıyısında yüz yıkama yeri; BinTaş'ın çadırının yanında ot kurutma sehpası.
+ *     çayırı; en yakın dere ya da göl kıyısında yüz yıkama yeri; Alev Hatun'un çadırının yanında ot kurutma sehpası.
  *   · Obanın yanında talim meydanı: her kahramanın şeridi ve kuklaları (training.ts).
  *   · Kut Kapısı'na dönük yanda yoldaş kampı: takipçilerin ocağı, yatakları ve iş yerleri (yoldasSites.ts).
  *   · Konuk obasının kahramanlara kalmayan çadırları ve ateş başının öbür oturakları konuklara (kişiye özel yoldaşlar,
@@ -347,7 +347,7 @@ function buildSites(terrain: Terrain, seed: number): KutadaSites {
     }
   }
 
-  // ── BinTaş'ın ot kurutma sehpası: çadırının yanında ──
+  // ── Alev Hatun'un ot kurutma sehpası: çadırının yanında ──
   const bintas = homes.bintas;
   const doorDir = { x: Math.sin(bintas.inYaw + Math.PI), y: Math.cos(bintas.inYaw + Math.PI) };
   const sideDir = { x: doorDir.y, y: -doorDir.x };

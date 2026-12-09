@@ -2,17 +2,17 @@
  * YÖNETİM PANELİ · TAKİPÇİLER — haritadaki takipçileri bul, düzenle, elle ekle, sil; sosyal medya ve destek bağlantıları.
  *
  *   · Liste: ad, kullanıcı adı ya da unvanla arama; platform ve nadirlik süzgeci; sayfa sayfa.
- *   · Düzenleyici: görünen ad, unvan (boşsa otomatik), ana platform (sınıfı belirler), bağlı platformlar, nadirlik
+ *   · Düzenleyici: görünen ad, unvan (boşsa otomatik), ana platform, sınıf (kurayla gelir, elle değişebilir), bağlı platformlar, nadirlik
  *     (takipçide en çok Efsanevi), puan, rozetler ve haritadaki yer (Kut Kapısı, bir oba ya da küçük haritada tıklanan
  *     nokta). Kurallar sunucuda: scripts/lib/followerEdit.ts. Hatalar (denizde nokta, geçersiz ad…) burada gösterilir.
  *   · Değişiklikler public/data/roster.json ve world.json'a yazılır; yayına almak için commit + push.
  */
 import { Check, ChevronLeft, ChevronRight, Link2, MapPin, Plus, Save, Search, Trash2, Users, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CharacterPortrait } from "../components/character/CharacterPortrait";
 import { PlatformIcon } from "../components/character/PlatformIcon";
 import { BADGES } from "../content/badges";
-import { PLATFORM_LABELS } from "../content/classes";
+import { CLASS_LIST, PLATFORM_LABELS } from "../content/classes";
 import { RARITY_INFO } from "../content/rarities";
 import { useGameData } from "../data/useGameData";
 import { getPaintedTerrain } from "../game/terrainCache";
@@ -22,8 +22,10 @@ import { ATTRIBUTE_INFO, attributesOf } from "../lib/attributes";
 import { cn } from "../lib/cn";
 import { formatNumber } from "../lib/text";
 import { JOB_LABEL, nextJob, yoldasJob } from "../lib/yoldasJobs";
-import { ATTRIBUTE_IDS, BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type AttributeId, type BadgeId, type Character, type Coordinates, type Platform, type Rarity, type SocialLinks } from "../types";
+import { ATTRIBUTE_IDS, BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type AttributeId, type BadgeId, type Character, type ClassId, type Coordinates, type Platform, type Rarity, type SocialLinks } from "../types";
+import { multiPlatformBadge } from "../lib/rules";
 import { api } from "./adminApi";
+import { danger, Field, field, input, primary, secondary } from "./ui";
 
 interface FollowerSummary {
   id: string;
@@ -48,25 +50,9 @@ interface ListResponse {
 }
 type Home = { kind: "kapi" } | { kind: "oba"; village: string } | { kind: "nokta"; x: number; y: number };
 
+/** Elle verilmeyen rozetler: çok platform rozetleri platform sayısından gelir, Kurucu Oba yalnızca kadronundur. */
+const AUTO_BADGES: readonly BadgeId[] = ["cift_iz", "oba_onculugu", "kurucu_oba"];
 const FOLLOWER_RARITIES = RARITIES.slice(0, RARITIES.indexOf(FOLLOWER_RARITY_CAP) + 1);
-
-const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
-const primary = `${button} bg-gunozu-400 text-gece-900 hover:bg-gunozu-300`;
-const secondary = `${button} border border-white/15 text-buz-100 hover:bg-white/10`;
-const danger = `${button} bg-alev-500 text-white hover:bg-alev-400`;
-const field = "rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-buz-50 placeholder:text-buz-400 focus:border-gunozu-400 focus:outline-none";
-const input = `w-full ${field}`;
-const label = "mb-1 block text-xs font-semibold uppercase tracking-wide text-buz-300";
-
-function Field({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
-  return (
-    <div>
-      <span className={label}>{title}</span>
-      {children}
-      {hint && <p className="mt-1 text-xs text-buz-400">{hint}</p>}
-    </div>
-  );
-}
 
 // ── Küçük harita: hikâyede açık kara, takipçilerin yerleri; tıklayınca yeni yer ──
 
@@ -200,7 +186,7 @@ function PlatformChecks({ main, value, onChange }: { main: Platform; value: Plat
 
 function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes: ListResponse["homes"]; dots: ListResponse["dots"]; onSaved: (message: string) => void; onClose: () => void }) {
   const [original, setOriginal] = useState<Character | null>(null);
-  const [form, setForm] = useState<{ displayName: string; title: string; platform: Platform; linked: Platform[]; rarity: Rarity; points: string; badges: BadgeId[] } | null>(null);
+  const [form, setForm] = useState<{ displayName: string; title: string; platform: Platform; linked: Platform[]; cls: ClassId; rarity: Rarity; points: string; badges: BadgeId[] } | null>(null);
   const [home, setHome] = useState<Home | null>(null);
   // Nitelikler: elle verilmişse kutular açık; değilse sınıftan ve nadirlikten hesaplanan değer gösterilir.
   const [attrs, setAttrs] = useState<{ manual: boolean; values: Record<AttributeId, string> } | null>(null);
@@ -213,7 +199,7 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
       .then((c) => {
         setError(null);
         setOriginal(c);
-        setForm({ displayName: c.displayName, title: c.title, platform: c.platform, linked: c.linkedPlatforms, rarity: c.rarity, points: String(c.points), badges: c.badges });
+        setForm({ displayName: c.displayName, title: c.title, platform: c.platform, linked: c.linkedPlatforms, cls: c.class.id, rarity: c.rarity, points: String(c.points), badges: c.badges });
         setHome(null);
         const shown = attributesOf(c).values;
         setAttrs({ manual: !!c.attributes, values: Object.fromEntries(ATTRIBUTE_IDS.map((a) => [a, String(shown[a])])) as Record<AttributeId, string> });
@@ -234,6 +220,7 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
       patch.platform = form.platform;
       patch.linkedPlatforms = form.linked;
     }
+    if (form.cls !== original.class.id) patch.class = form.cls;
     if (form.rarity !== original.rarity) patch.rarity = form.rarity;
     if (form.points !== String(original.points)) patch.points = Number(form.points);
     if (form.badges.join() !== original.badges.join()) patch.badges = form.badges;
@@ -294,7 +281,7 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
         <Field title="Unvan" hint="Boş bırakırsan nadirlik ve sınıftan kurulur.">
           <input className={input} value={form.title} maxLength={60} placeholder="Otomatik" onChange={(e) => set("title", e.target.value)} />
         </Field>
-        <Field title="Ana platform" hint="Sınıfı belirler: Instagram → Kalkaneri, TikTok → Okyeli, YouTube → Ocakcan.">
+        <Field title="Ana platform" hint="İlk takip ettiği platform. Sınıfı belirlemez.">
           <select
             className={input}
             value={form.platform}
@@ -307,6 +294,15 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
             {PLATFORMS.map((p) => (
               <option key={p} value={p}>
                 {PLATFORM_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field title="Sınıf" hint="Yeni gelen kurayla en az kişinin olduğu sınıfa düşer; burada elle değiştirebilirsin.">
+          <select className={input} value={form.cls} onChange={(e) => set("cls", e.target.value as ClassId)}>
+            {CLASS_LIST.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.archetypeLabel})
               </option>
             ))}
           </select>
@@ -356,9 +352,22 @@ function FollowerForm({ id, homes, dots, onSaved, onClose }: { id: string; homes
         </p>
       </Field>
 
-      <Field title="Rozetler">
+      <Field title="Rozetler" hint="Çift İz ve Oba Öncülüğü platform sayısından kendiliğinden gelir; Kurucu Oba yalnızca kadronundur.">
         <div className="flex flex-wrap gap-2">
           {BADGE_IDS.map((b) => {
+            if (AUTO_BADGES.includes(b)) {
+              const on = b === multiPlatformBadge(new Set([form.platform, ...form.linked]).size);
+              return (
+                <span
+                  key={b}
+                  title={b === "kurucu_oba" ? "Yalnızca kadroya verilir" : "Bağlı platform sayısından kendiliğinden"}
+                  className={cn("rounded-full border border-dashed px-3 py-1 text-xs", on ? "border-zumrut-400/50 text-zumrut-200" : "border-white/10 text-buz-400")}
+                >
+                  {on && <Check aria-hidden className="mr-1 inline size-3" />}
+                  {BADGES[b].name}
+                </span>
+              );
+            }
             const on = form.badges.includes(b);
             return (
               <button

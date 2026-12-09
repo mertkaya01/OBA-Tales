@@ -89,7 +89,7 @@ if (roster) {
 
   report(errors, "roster.json: koordinatı kendi bölgesinin dışında kalan takipçiler", outside);
   report(errors, "roster.json: kadroyla aynı kimliği kullanan kayıtlar", castClash);
-  report(errors, "roster.json: platform sayısıyla uyuşmayan rozetler", platformBadge);
+  report(errors, "roster.json: platform sayısıyla uyuşmayan rozetler (panelde: Kontrol et → Rozetleri düzelt)", platformBadge);
   report(errors, "roster.json: takipçiye verilmiş kadro rozeti", castOnlyBadge);
 }
 

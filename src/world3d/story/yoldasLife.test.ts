@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getTerrain } from "../../game/terrainCache";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import type { Character, Platform, Rarity } from "../../types";
 import { kutadaSites } from "./kutadaSites";
 import { at, DAY_SECONDS } from "./storyClock";
@@ -17,7 +17,7 @@ const camp = sites.yoldas!;
 const now = new Date("2026-11-30T12:00:00Z");
 
 function follower(handle: string, platform: Platform, rarity: Rarity, extra: Partial<Character> = {}): Character {
-  return { ...createStarterCharacter({ handle, platform, region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity, ...extra };
+  return { ...starter({ handle, platform, region: "kutada", coordinates: { x: 1600, y: 1150 }, now }), rarity, ...extra };
 }
 
 const PLATFORMS: Platform[] = ["instagram", "tiktok", "youtube"];

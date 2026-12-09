@@ -34,7 +34,7 @@ export const WORK_LINES: Readonly<Record<ArrivalHeroId, Partial<Record<Activity,
   },
   egetunce: {
     odun: ["Selam! Odun bitmez buralarda.", "Bir vuruş daha, devrilecek!", "Kılıç dinleniyor, balta çalışıyor."],
-    toplama: ["Lavanta buldum, kokla bak!", "Şifalı otlar BinTaş'a."],
+    toplama: ["Lavanta buldum, kokla bak!", "Şifalı otlar Alev Hatun'a."],
     iz: ["Bak, taze bir iz!", "Geyik buradan geçmiş."],
     ates: ["Ateş harlı, sohbet tatlı!", "Dede bir hikâye daha anlatsa…"],
     sabah: ["Günaydın! Güneş benden önce kalkmış.", "Dere suyu adamı uyandırır!"],

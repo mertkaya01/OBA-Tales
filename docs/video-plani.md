@@ -60,7 +60,7 @@ oturunca soru açık uçlu oluyor ("büyünün adını yorum koysun", "buna nas�
 
 Kurallar bizim dünyamıza göre yazıldı. Sitede çalışanlar hazır, sonradan eklenecek olan ayrıca belirtildi.
 
-1. **Takip et → yarın Kut Kapısı'ndan doğ.** Instagram → Kalkaneri, TikTok → Okyeli, YouTube → Ocakcan. *(hazır)*
+1. **Takip et → yarın Kut Kapısı'ndan doğ.** Sınıfını kura seçer: en az kişinin olduğu sınıflardan biri, oba hep dengede. *(hazır)*
 2. **Yorumuna "ad: Kahramanının Adı" yaz → kahramanın o adı taşır.** *(hazır)*
 3. **En çok beğenilen yorum obanın kararını verir.** *(senin seçimin; videoda adıyla anılır)*
 4. **Her beğeni obaya bir odun.** Ateş büyüdükçe karanlık geriler. Kaynak dönem dönem değişebilir: fener, ok, kalkan.
@@ -134,7 +134,7 @@ Başlangıçta takipçi yok. Bu yüzden ilk videoların görevi farklı: yabanc�
 | 0,0–2 | Kutada yukarıdan, kamera alçalıyor. Yazı: **OBA-TALES · 1. GÜN** / **TAKİP EDEN HERKES BURADA KAHRAMAN OLUR** | "Bu ada bomboş. Yarın senin kahramanın burada olabilir." |
 | 2–8 | Kamera dönüyor, etraftaki "?" adalar karanlık | "Etraftaki bütün adaları karanlık yuttu. Bir tek Kutada kaldı." |
 | 8–20 | Kut Kapısı açılır, ışık iner: mhellingtr gelir (Hikâye kartındaki geliş sineması) | "Ama dün gece Kut Kapısı açıldı. İlk gelen: Yıldızların Okçusu." |
-| 20–34 | egetunce ve BinTaş da gelir, üçü yan yana (stüdyo: karşılama şablonu) | "Ardından Gün Kılıçlı Alp ve Alev Hatun. Üç kahraman, koca bir karanlık." |
+| 20–34 | Tunce ve Alev Hatun da gelir, üçü yan yana (stüdyo: karşılama şablonu) | "Ardından Gün Kılıçlı Alp ve Alev Hatun. Üç kahraman, koca bir karanlık." |
 | 34–42 | Gece, Konuk obasında ateş başı. Kamera Kartalyuva'nın karanlığına döner, karanlıkta bir göz parlar | "Sonra… karanlığın içinde bir şey gözünü açtı." |
 | 42–52 | Kural kartları: **TAKİP ET → YARIN KUT KAPISI'NDAN SEN DOĞ** / **YORUMA YAZ: "AD: KAHRAMANININ ADI"** | "Takip et, yarın kapıdan sen geç. Yorumuna adını yaz." |
 | 52–60 | Soru kartı: **İLK İŞ NE OLSUN? A) ATEŞİ BÜYÜT · B) KARANLIĞA BİR OK AT** | "Kahramanlar senin sözünü bekliyor. A mı, B mi?" |
@@ -169,8 +169,8 @@ N. gün: [dünün kararı tek cümle] (teşekkürler @yazan). [Ne oldu, 1–2 c�
 #obatales #pixelart #rpg #oyun #türkmitolojisi
 ```
 
-Aynı video üç platforma da girer. Açıklamada o platformun sınıfını an: Instagram'da "Kalkaneriler", TikTok'ta
-"Okyeliler", YouTube'da "Ocakcanlar". Her gün aynı saatte paylaş, örneğin 19:00.
+Aynı video üç platforma da girer. Sınıf platformdan gelmez (kura), açıklamada platforma özel sınıf vaadi yazma.
+Her gün aynı saatte paylaş, örneğin 19:00.
 
 ---
 

@@ -21,6 +21,9 @@
  *   POST /__yonetim/takipci    { islem: "ekle" | "guncelle" | "sil", ... } → roster.json
  *   GET  /__yonetim/baglantilar                                   → sosyal medya ve destek bağlantıları
  *   POST /__yonetim/baglantilar { socialLinks, supportUrl }       → world.json
+ *   GET  /__yonetim/kura                                          → sınıf payları, sayılar, hedefler, dengeleme önerisi
+ *   POST /__yonetim/kura       { islem: "kaydet", weights } | { islem: "dengele" } → world.json → classDraw | roster.json
+ *   POST /__yonetim/onar                                          → platform sayısıyla uyuşmayan rozetleri düzeltir
  *
  * Güvenlik: başka bir sitenin tarayıcın üzerinden istek atmasına karşı yalnızca bu sunucunun kendi adresinden gelen,
  * "X-Yonetim: 1" başlıklı ve JSON gövdeli istekler kabul edilir; Host başlığı localhost olmalıdır.
@@ -72,6 +75,10 @@ interface AdminLib {
   removeFollower(id: string): void;
   links(): unknown;
   setLinks(input: unknown): unknown;
+  classDrawState(): unknown;
+  setClassDraw(input: unknown): unknown;
+  applyRebalance(): { moves: unknown[]; state: unknown };
+  repairBadges(): { fixed: string[] };
 }
 interface YoutubeSettings {
   key: string;
@@ -175,6 +182,7 @@ async function handle(server: ViteDevServer, req: IncomingMessage, res: ServerRe
   }
   if (req.method === "GET" && route === "/takipci") return attempt(() => admin.follower(params.get("id") ?? ""));
   if (req.method === "GET" && route === "/baglantilar") return attempt(() => admin.links());
+  if (req.method === "GET" && route === "/kura") return attempt(() => admin.classDrawState());
   if (req.method === "GET" && route === "/yerler") return attempt(() => places().then((p) => p.placeList()));
   if (req.method === "GET" && route === "/durum") {
     const env = existsSync(resolve(".env.local")) ? readFileSync(resolve(".env.local"), "utf8") : "";
@@ -271,6 +279,20 @@ async function handle(server: ViteDevServer, req: IncomingMessage, res: ServerRe
     }
     case "/baglantilar":
       return attempt(() => ({ message: "Bağlantılar kaydedildi.", ...(admin.setLinks(body) as object) }));
+    case "/kura": {
+      if (body.islem === "kaydet") return attempt(() => ({ message: "Paylar kaydedildi. Bundan sonra gelenler bu paylara göre dağılır.", state: admin.setClassDraw(body) }));
+      if (body.islem === "dengele")
+        return attempt(() => {
+          const r = admin.applyRebalance();
+          return { message: r.moves.length ? `${r.moves.length} yoldaşın sınıfı değişti.` : "Oba zaten paylara uygun, kimse yer değiştirmedi.", ...r };
+        });
+      return send(res, 400, { error: "Bilinmeyen kura işlemi" });
+    }
+    case "/onar":
+      return attempt(() => {
+        const r = admin.repairBadges();
+        return { message: r.fixed.length ? `Rozetler düzeltildi: ${r.fixed.map((h) => `@${h}`).join(", ")}.` : "Düzeltilecek rozet yok.", ...r };
+      });
     case "/kontrol": {
       const run = await runScript("scripts/validate-data.ts");
       send(res, 200, { ok: run.code === 0, output: run.output.trim() });

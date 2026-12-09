@@ -16,7 +16,8 @@ import { HiddenMark } from "../../components/ui/HiddenMark";
 import { cn } from "../../lib/cn";
 import type { Coordinates } from "../../types";
 import { placeOverlay } from "../overlayPlacement";
-import { groundY, worldZoomOf } from "../worldScale";
+import { cameraWorldZoom } from "../cameraView";
+import { groundY } from "../worldScale";
 
 export interface PlaceLabel {
   key: string;
@@ -90,7 +91,7 @@ export function PlaceLabelProjector({ labels, refs, terrain }: { labels: readonl
   const scratch = useMemo(() => new Vector3(), []);
 
   useFrame(() => {
-    const worldZoom = worldZoomOf((camera as { zoom: number }).zoom, size);
+    const worldZoom = cameraWorldZoom(camera, size);
     anchors.forEach((anchor, i) => {
       const el = refs.current[i];
       if (!el) return;

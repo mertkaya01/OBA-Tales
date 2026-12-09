@@ -20,7 +20,8 @@ import { readWorldHour } from "../../state/useWorldTime";
 import type { Coordinates } from "../../types";
 import { MONUMENTS } from "../../content/sites";
 import { LANDMARKS, VILLAGES } from "../layout";
-import { groundY, worldZoomOf } from "../worldScale";
+import { cameraWorldZoom, cinemaFocus } from "../cameraView";
+import { groundY } from "../worldScale";
 import { skyAt, type Rgb, type SkyRuntime } from "./sky";
 
 const LIGHT_DISTANCE = 900;
@@ -31,6 +32,8 @@ const LAMP_POOL = 6;
 const SHADOW_EVERY_FRAME_ZOOM = 1;
 /** Gölge alanının yarı genişliği sınırları (dünya birimi). */
 const SHADOW_EXTENT = { min: 110, max: 1700 };
+/** Sinema kamerasında gölge alanı daha dar olabilir: yakın çekimde gölge pikselleri ince kalsın. */
+const CINEMA_SHADOW_MIN = 70;
 
 /** Gece yanan sıcak ışıklar: oba ocakları, şenlik ocağı, tapınak, fenerler, gözcü kuleleri. */
 const LAMP_SPOTS: readonly { at: Coordinates; color: string; power: number }[] = [
@@ -69,7 +72,7 @@ export function DayNight({ terrain, sky, visibility }: DayNightProps) {
     return { sun: light, hemi: hemisphere, lamps: points, spots };
   }, [terrain, visibility]);
 
-  const { camera, gl, size } = useThree();
+  const { gl, size } = useThree();
   // Gölge haritası elle güncellenir: yakında her karede, uzakta (gölgeler zaten seçilemez) birkaç karede bir.
   useEffect(() => {
     gl.shadowMap.autoUpdate = false;
@@ -80,21 +83,33 @@ export function DayNight({ terrain, sky, visibility }: DayNightProps) {
   }, [gl]);
   const work = useMemo(() => ({ dir: new Vector3(), look: new Vector3(), right: new Vector3(), up: new Vector3(), extent: 0, lampX: Infinity, lampZ: Infinity, frame: 0 }), []);
 
-  useFrame(() => {
+  // Kamera karenin durumundan okunur: stüdyo aynı karede sinema kamerasına geçebilir.
+  useFrame(({ camera }) => {
     const hour = readWorldHour();
     const state = skyAt(hour);
     const [dx, dy, dz] = state.lightDirection;
 
-    // Kameranın baktığı yer (bakış ışınının zeminle kesiştiği nokta) ve görünen alanın yarıçapı.
-    const cam = camera as OrthographicCamera;
-    cam.getWorldDirection(work.look);
-    const down = Math.max(0.25, -work.look.y);
-    const t = (cam.position.y - 10) / down;
-    const cx = cam.position.x + work.look.x * t;
-    const cz = cam.position.z + work.look.z * t;
-    const halfW = (cam.right - cam.left) / (2 * cam.zoom);
-    const halfH = (cam.top - cam.bottom) / (2 * cam.zoom) / down;
-    const wanted = Math.min(SHADOW_EXTENT.max, Math.max(SHADOW_EXTENT.min, Math.hypot(halfW, halfH) * 1.1 + 30));
+    // Kameranın baktığı yer (bakış ışınının zeminle kesiştiği nokta) ve görünen alanın yarıçapı. Stüdyonun sinema
+    // kamerası (perspektif) baktığı noktayı kendisi söyler; gölge onun çevresini kaplar (uzakta gölge seçilmez).
+    let cx: number;
+    let cz: number;
+    let wanted: number;
+    const focus = cinemaFocus(camera);
+    if (focus) {
+      cx = focus.x;
+      cz = focus.z;
+      wanted = Math.min(SHADOW_EXTENT.max, Math.max(CINEMA_SHADOW_MIN, focus.distance * 2.2 + 30));
+    } else {
+      const cam = camera as OrthographicCamera;
+      cam.getWorldDirection(work.look);
+      const down = Math.max(0.25, -work.look.y);
+      const t = (cam.position.y - 10) / down;
+      cx = cam.position.x + work.look.x * t;
+      cz = cam.position.z + work.look.z * t;
+      const halfW = (cam.right - cam.left) / (2 * cam.zoom);
+      const halfH = (cam.top - cam.bottom) / (2 * cam.zoom) / down;
+      wanted = Math.min(SHADOW_EXTENT.max, Math.max(SHADOW_EXTENT.min, Math.hypot(halfW, halfH) * 1.1 + 30));
+    }
     // Alan %12'den fazla değişince yenilenir (her karede izdüşüm matrisi kurulmasın).
     if (Math.abs(wanted - work.extent) > work.extent * 0.12 || wanted === SHADOW_EXTENT.max) {
       if (wanted !== work.extent) {
@@ -118,7 +133,7 @@ export function DayNight({ terrain, sky, visibility }: DayNightProps) {
     sun.target.position.copy(center);
     sun.position.copy(center).addScaledVector(work.dir, LIGHT_DISTANCE);
     work.frame++;
-    if (worldZoomOf(cam.zoom, size) >= SHADOW_EVERY_FRAME_ZOOM || work.frame % 8 === 0) gl.shadowMap.needsUpdate = true;
+    if (cameraWorldZoom(camera, size) >= SHADOW_EVERY_FRAME_ZOOM || work.frame % 8 === 0) gl.shadowMap.needsUpdate = true;
     setColor(sun.color, state.lightColor);
     sun.intensity = state.lightIntensity;
     setColor(hemi.color, state.skyColor);

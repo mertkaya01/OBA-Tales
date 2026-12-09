@@ -44,7 +44,7 @@ describe("karşılama", () => {
 
   it("tanıtım kartı: unvan, sınıf · nadirlik, üç özel yetenek ve imza yeteneği", () => {
     const ege = heroIntro(CAST.find((c) => c.id === "egetunce")!);
-    expect(ege).toMatchObject({ name: "egetunce", title: "Gün Kılıçlı Alp", tags: "Kalkaneri · Ulu", epithet: "Kut Kapısı'nın Bekçisi", skill: "Lavanta Kalkanı · Gün Kılıcı" });
+    expect(ege).toMatchObject({ name: "Tunce", title: "Gün Kılıçlı Alp", tags: "Kalkaneri · Ulu", epithet: "Kut Kapısı'nın Bekçisi", skill: "Lavanta Kalkanı · Gün Kılıcı" });
     expect(ege.features).toEqual(["Gün Kılıcı", "Lavanta Kalkanı", "Uyumayan Gözler"]);
     expect(heroIntro(CAST.find((c) => c.id === "mhellingtr")!).skill).toBe("Gök Gürültüsü");
     expect(heroIntro(CAST.find((c) => c.id === "bintas")!).features).toHaveLength(3);

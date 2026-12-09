@@ -1,23 +1,102 @@
 /**
- * OYUN KURALLARI — platform → sınıf, çoklu abonelik, nadirlik kademeleri ve rozetler.
+ * OYUN KURALLARI — sınıf kurası, çoklu abonelik, nadirlik kademeleri ve rozetler.
  *
- *   - Ana platform sınıfı belirler (Instagram → Kalkaneri, TikTok → Okyeli, YouTube → Ocakcan).
+ *   - Sınıf platformdan gelmez: yeni yoldaş, payına göre en geride kalan sınıfa kurayla düşer (drawClass). Paylar
+ *     yönetim panelinden girilir (world.json → classDraw; varsayılan 1 : 1 : 1, yani takipçisi en az olan sınıf). Bir
+ *     platformdan on kişi gelse de on okçu olmaz; oba paylar oranında dengede kalır.
  *   - 2 ya da 3 platform: başlangıç nadirliği bir kademe yükselir (Sıradan → Nadir).
  *   - 2 platform `cift_iz`, 3 platform `oba_onculugu` rozeti verir.
  *   - Boss ve özel bölüm akınlarına katılım ile çok oy kullanmak ayrıca rozet kazandırır.
  */
-import { BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, PLATFORM_TO_CLASS, RARITIES } from "../types";
-import type { BadgeId, Character, ClassId, Coordinates, Platform, Rarity, RegionId, RoleType } from "../types";
-import { CLASSES, toClassInfo } from "../content/classes";
+import { BADGE_IDS, CLASS_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES } from "../types";
+import type { BadgeId, Character, ClassDrawSettings, ClassId, Coordinates, Platform, Rarity, RegionId, RoleType } from "../types";
+import { CLASSES, DEFAULT_CLASS_DRAW, toClassInfo } from "../content/classes";
 import { RARITY_INFO } from "../content/rarities";
 import { clamp } from "./geometry";
+import { seedFrom } from "./random";
 import { slugify } from "./text";
 
-// ── Sınıf ve nadirlik ──────────────────────────────────────────────
+// ── Sınıf kurası ───────────────────────────────────────────────────
 
-export function classForPlatform(platform: Platform): ClassId {
-  return PLATFORM_TO_CLASS[platform];
+type Counted = Pick<Character, "roleType" | "class">;
+
+/** Obadaki takipçilerin sınıf sayıları (kahramanlar ve kadro sayılmaz). */
+export function classCounts(characters: readonly Counted[]): Record<ClassId, number> {
+  const counts = Object.fromEntries(CLASS_IDS.map((id) => [id, 0])) as Record<ClassId, number>;
+  for (const c of characters) if (c.roleType === "follower") counts[c.class.id]++;
+  return counts;
 }
+
+/** Kuranın açık sınıfları: payı 0'dan büyük olanlar (hepsi 0 yazılmışsa hepsi; kura hiçbir zaman boşa düşmez). */
+export function openClasses(settings: ClassDrawSettings = DEFAULT_CLASS_DRAW): ClassId[] {
+  const open = CLASS_IDS.filter((id) => settings.weights[id] > 0);
+  return open.length ? open : [...CLASS_IDS];
+}
+
+/**
+ * Sıradaki gelenin düşebileceği sınıflar: payına göre en geride kalanlar, yani (sayı + ½) / pay değeri en küçük olanlar
+ * (Sainte-Laguë). Eşit paylarda bunlar takipçisi en az olan sınıflardır. Birden çoksa adın tohumu seçer (drawClass).
+ */
+export function drawCandidates(counts: Readonly<Record<ClassId, number>>, settings: ClassDrawSettings = DEFAULT_CLASS_DRAW): ClassId[] {
+  const weight = (id: ClassId) => settings.weights[id] || 1;
+  // a, b'den daha gerideyse (2·sayı + 1) / pay daha küçüktür; kesirsiz karşılaştırılır (eşitlik kesin olsun).
+  const behind = (a: ClassId, b: ClassId) => (2 * counts[a] + 1) * weight(b) - (2 * counts[b] + 1) * weight(a);
+  let best: ClassId[] = [];
+  for (const id of openClasses(settings)) {
+    const d = best.length ? behind(id, best[0]) : -1;
+    if (d < 0) best = [id];
+    else if (d === 0) best.push(id);
+  }
+  return best;
+}
+
+/** Sayılar ve paylar belliyken bu adın düşeceği sınıf (eşitlikte adın tohumu karar verir). */
+export function drawFrom(handle: string, counts: Readonly<Record<ClassId, number>>, settings: ClassDrawSettings = DEFAULT_CLASS_DRAW): ClassId {
+  const candidates = drawCandidates(counts, settings);
+  return candidates[seedFrom("sinif", cleanHandle(handle).toLowerCase()) % candidates.length];
+}
+
+/**
+ * Yeni yoldaşın sınıfı: platformdan bağımsız, obayı paylar oranında dengede tutan kura. Eşit paylarda takipçisi en az
+ * olan sınıflardan biri seçilir; eşitlikte kullanıcı adının tohumu karar verir (aynı ad aynı obada hep aynı sonucu alır,
+ * liste yeniden işlense de). Dengedeki bir obada sınıflar arasındaki fark hiçbir zaman bir kişiyi geçmez; dengesiz
+ * kalmış bir obada yeni gelenler önce eksik sınıflara düşer. Payı 0 olan sınıfa kimse düşmez.
+ */
+export function drawClass(handle: string, characters: readonly Counted[] = [], settings: ClassDrawSettings = DEFAULT_CLASS_DRAW): ClassId {
+  return drawFrom(handle, classCounts(characters), settings);
+}
+
+/**
+ * Art arda gelenler için kura: obadakileri bir kez sayar, her çekilişte yeni geleni ekler. Sonuç her kişi için
+ * drawClass'la aynıdır ama binlerce kişilik bir listede obayı her seferinde baştan saymaz.
+ */
+export function classDrawer(characters: readonly Counted[] = [], settings: ClassDrawSettings = DEFAULT_CLASS_DRAW) {
+  const counts = classCounts(characters);
+  return {
+    counts: counts as Readonly<Record<ClassId, number>>,
+    draw(handle: string): ClassId {
+      const id = drawFrom(handle, counts, settings);
+      counts[id]++;
+      return id;
+    },
+  };
+}
+
+/**
+ * Paylara göre hedef sayılar: `total` kişi sırayla kuraya girseydi her sınıfta kaç kişi olurdu (Sainte-Laguë). Eşitlikte
+ * `prefer`'de kalabalık olan sınıf öne alınır (yeniden dağıtımda en az kişi yer değiştirsin diye).
+ */
+export function classTargets(total: number, settings: ClassDrawSettings = DEFAULT_CLASS_DRAW, prefer?: Readonly<Record<ClassId, number>>): Record<ClassId, number> {
+  const target = classCounts([]);
+  for (let i = 0; i < total; i++) {
+    const candidates = drawCandidates(target, settings);
+    const id = prefer ? candidates.reduce((a, b) => (prefer[b] > prefer[a] ? b : a)) : candidates[0];
+    target[id]++;
+  }
+  return target;
+}
+
+// ── Nadirlik ───────────────────────────────────────────────────────
 
 /** "siradan" → 0 … "efsanevi" → 3 */
 export function rarityRank(rarity: Rarity): number {
@@ -125,6 +204,11 @@ export interface StarterInput {
   linkedPlatforms?: readonly Platform[];
   region: RegionId;
   coordinates: Coordinates;
+  /**
+   * Sınıf. Verilmezse boş bir obaya göre kura çekilir (drawClass): obadakileri bilen çağıran
+   * `drawClass(handle, obadakiler)` ile dengeli kurayı kendisi verir.
+   */
+  classId?: ClassId;
   /** Varsayılan: şu an. */
   now?: Date;
 }
@@ -136,7 +220,7 @@ export interface StarterInput {
 export function createStarterCharacter(input: StarterInput): Character {
   const handle = cleanHandle(input.handle);
   const linkedPlatforms = uniquePlatforms(input.platform, input.linkedPlatforms);
-  const classId = classForPlatform(input.platform);
+  const classId = input.classId ?? drawClass(handle);
   const rarity = startingRarity(linkedPlatforms.length);
 
   return {

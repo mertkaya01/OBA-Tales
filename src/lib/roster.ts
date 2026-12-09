@@ -12,8 +12,8 @@ import { CAST } from "../content/cast";
 import { LANDMARKS } from "../content/sites";
 import { ARRIVAL_ORDER, type ArrivalHeroId } from "../content/story";
 import { RARITIES } from "../types";
-import type { Character, Platform, Rarity } from "../types";
-import { cleanHandle, createStarterCharacter, rarityRank } from "./rules";
+import type { Character, ClassDrawSettings, Platform, Rarity } from "../types";
+import { cleanHandle, createStarterCharacter, drawClass, rarityRank } from "./rules";
 import { roundPercents } from "./season";
 import { normalizeSearch, slugify } from "./text";
 
@@ -125,16 +125,19 @@ export function isValidHandle(handle: string): boolean {
 }
 
 /**
- * Henüz obada olmayan birinin başlangıç karakteri: ana platform sınıfı belirler, takip edilen her ek
- * platform nadirliği ve rozeti etkiler. Yeni yoldaşlar takımadanın ortasındaki Kutada'da, Kut Kapısı'nın önünde başlar.
+ * Henüz obada olmayan birinin başlangıç karakteri: takip edilen her ek platform nadirliği ve rozeti etkiler. Sınıf
+ * platformdan gelmez: obadakiler ve kuranın payları verilirse "bugün katılsa" düşeceği sınıf (drawClass), verilmezse
+ * boş obadaki kurası.
+ * Yeni yoldaşlar takımadanın ortasındaki Kutada'da, Kut Kapısı'nın önünde başlar.
  */
-export function previewNewcomer(handle: string, platforms: readonly Platform[]): Character | null {
+export function previewNewcomer(handle: string, platforms: readonly Platform[], characters: readonly Character[] = [], classDraw?: ClassDrawSettings): Character | null {
   if (!isValidHandle(handle) || platforms.length === 0) return null;
   const [primary, ...linked] = platforms;
   return createStarterCharacter({
     handle,
     platform: primary,
     linkedPlatforms: linked,
+    classId: drawClass(handle, characters, classDraw),
     // Her yeni yoldaş Kutada'da, Kut Kapısı'nın önünde başlar.
     region: "kutada",
     coordinates: { x: LANDMARKS.kutKapisi.x, y: LANDMARKS.kutKapisi.y + 50 },

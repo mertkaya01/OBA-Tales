@@ -1,7 +1,7 @@
 /**
  * KİŞİYE ÖZEL YOLDAŞLAR — kendi modelini giyen takipçiler (modelleri Blender'da elle yapıldı).
  *
- *   · Sınıf, nadirlik ve hesaplar yine takipçi kaydından gelir (sınıf platformdan). Burada yalnızca görünüş, eldeki
+ *   · Sınıf, nadirlik ve hesaplar yine takipçi kaydından gelir (sınıf kurayla ya da panelden). Burada yalnızca görünüş, eldeki
  *     silah ve obadaki iş değişir.
  *   · Model hattı:
  *       modeller/kaynak/ozel/<model>.obj (+ .mtl)            Blender'dan dışa aktarılan model (dokunulmaz)

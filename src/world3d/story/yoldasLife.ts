@@ -868,7 +868,7 @@ function evening(b: Builder, plan: YoldasPlan, sites: KutadaSites, m: YoldasMemb
       b.stay(Math.max(0.05, Math.min(wait, between(rng, 60, 150))), "otur", "ates", 0, m.bed.yaw);
       continue;
     }
-    // Kimi zaman ateşe odun atar (kamptakiler; Konuk obasının ateşine BinTaş bakar).
+    // Kimi zaman ateşe odun atar (kamptakiler; Konuk obasının ateşine Alev Hatun bakar).
     if ((chat || rng.next() < 0.12) && b.t + 60 < until && m.home === "kamp") {
       const fire = beside({ at: towardPoint(m.fire, m.bed.at, 4.4), target: m.fire, yaw: yawTo(m.bed.at, m.fire) }, 0);
       b.work(camp.stackSpot, 3, "topla", "ates").walk(fire.at, "tasi", "ates", MASK.odun).stay(3, "topla", "ates", 0, fire.yaw);

@@ -2,7 +2,7 @@ import { Box3 } from "three";
 import { describe, expect, it } from "vitest";
 import { CAST } from "../../content/cast";
 import { resolveLook } from "../../game/sprites/composeSprite";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import type { Character, Rarity } from "../../types";
 import { generateTerrain } from "../../game/terrain";
 import { placeCharacters } from "../living/placement";
@@ -12,7 +12,7 @@ import { buildInstanceData, characterScale } from "./instanceData";
 
 const now = new Date("2026-11-24T15:00:00Z");
 const make = (handle: string, platform: Character["platform"], rarity: Rarity = "siradan"): Character => ({
-  ...createStarterCharacter({ handle, platform, region: "akinburnu", coordinates: { x: 215, y: 560 }, now }),
+  ...starter({ handle, platform, region: "akinburnu", coordinates: { x: 215, y: 560 }, now }),
   rarity,
 });
 /** Kodla kurulan kit artık kadronun: onu denemek için kadrodan sayılan (takipçi olmayan) bir karakter. */
@@ -239,7 +239,7 @@ describe("kadro kiti (kodla kurulan)", () => {
     for (const id of ["egetunce-kilic", "egetunce-lavanta", "mhellingtr-yay-uclari"]) expect(PARTS.find((p) => p.id === id)?.rig, id).toBe("takipci");
   });
 
-  it("BinTaş alev kadını modelini giyer: alev taç, kanatlar, ateş küresi; akın işareti saçının üstünde", () => {
+  it("Alev Hatun alev kadını modelini giyer: alev taç, kanatlar, ateş küresi; akın işareti saçının üstünde", () => {
     const bintas = CAST.find((c) => c.id === "bintas")!;
     const p = parts(bintas);
     expect(p).toEqual(expect.arrayContaining(["bintas-tac", "bintas-alev-saci", "bintas-alev-kanatlari", "bintas-alev-kuresi", "bintas-alev-dilleri"]));
@@ -325,7 +325,7 @@ describe("kopya verisi", () => {
     expect(data.ids).toHaveLength(everyone.length);
     expect(wizards.map((c) => c.id).sort()).toEqual([healer.id]);
     expect(heroes.map((c) => c.id).sort()).toEqual(["bintas"]);
-    // Kadro (BinTaş dışında) ve takipçiler insansı modeli giyer.
+    // Kadro (Alev Hatun dışında) ve takipçiler insansı modeli giyer.
     expect(models.map((c) => c.id).sort()).toEqual([...CAST.filter((c) => c.id !== "bintas").map((c) => c.id), "kalkan_iki", "ocak_uc", "okcu_bir"].sort());
     expect(part("govde").count).toBe(everyone.length - wizards.length - heroes.length - models.length);
     for (const cls of ["kalkaneri", "okyeli", "ocakcan"]) expect(part(`${cls}-govde`).count, cls).toBe(models.filter((c) => c.class.id === cls).length);

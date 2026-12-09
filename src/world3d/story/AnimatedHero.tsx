@@ -292,10 +292,12 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
     let act: PerformanceFrame | null = null;
     let running: { x: number; z: number; yaw: number } | null = null;
     let blinking: { x: number; z: number; yaw: number; hidden: boolean } | null = null;
+    let waiting: { x: number; z: number; yaw: number } | null = null;
     let rate = 1;
     if (perf) {
       const skill = SKILLS[perf.skill];
-      if (!perf.anchor && t - perf.start >= 0) {
+      // Stüdyonun bekleyen gösterisi yerini hemen alır (başlamadan önce orada durur).
+      if (!perf.anchor && (t - perf.start >= 0 || perf.stay)) {
         // Uyuyorsa çadırının önünde belirir.
         const at = pose.hidden ? { x: sites.homes[hero].front.x, z: sites.homes[hero].front.y } : s.placed ? { x: s.x, z: s.z } : { x: pose.x, z: pose.z };
         let stage: { x: number; z: number; yaw: number };
@@ -305,7 +307,9 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
           stage = chooseStage(at.x, at.z, toCamera, skill, stageOpen(sites.grid, [sites.center]));
         }
         const away = Math.hypot(stage.x - at.x, stage.z - at.z);
-        if (away > BLINK_FROM) {
+        if (perf.stay) {
+          // Stüdyo: koşmaz, ışıkla da gelmez; sahne geçişinin ardında yerinde belirir.
+        } else if (away > BLINK_FROM) {
           // Çok uzak: Kut ışığıyla gelir (ışıkta kaybolur, şeridinde belirir).
           perf.blink = { x: at.x, z: at.z };
           perf.lead = blinkLead();
@@ -339,9 +343,19 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
         const p = there ? perf.anchor : perf.blink;
         blinking = { x: p.x, z: p.z, yaw: there ? perf.anchor.yaw : s.yaw, hidden: since >= BLINK.vanish * 0.8 && since < BLINK.vanish + BLINK.gap + BLINK.appear * 0.25 };
       }
-      act = perf.anchor ? performanceFrame(skill, u, performScratch.current ?? undefined, perf.back) : null;
+      // Stüdyo: başlamadan önce ve bitince (after saniye) gösteri yerinde hazır bekler; dönüş ondan sonra.
+      const after = perf.stay?.after ?? 0;
+      if (perf.anchor && perf.stay && (u < 0 || (u >= skill.length && u < skill.length + after))) {
+        const a = perf.anchor;
+        const done = u >= skill.length;
+        const ahead = done ? skill.dashes.reduce((sum, d) => sum + d.distance, 0) : 0;
+        const turn = done ? (skill.steps[skill.steps.length - 1]?.turn ?? 0) : 0;
+        waiting = { x: a.x + Math.sin(a.yaw) * ahead, z: a.z + Math.cos(a.yaw) * ahead, yaw: a.yaw + turn };
+      }
+      const uAct = perf.stay && u >= skill.length ? u - after : u;
+      act = perf.anchor && !waiting ? performanceFrame(skill, uAct, performScratch.current ?? undefined, perf.back) : null;
       if (act) performScratch.current = act;
-      else if (perf.anchor && u >= 0) story.performances.delete(hero);
+      else if (perf.anchor && !waiting && uAct >= 0) story.performances.delete(hero);
     }
 
     // Bu karenin duruşu: tepki (varsa) gün düzeninin üstüne biner.
@@ -391,6 +405,14 @@ function AnimatedHero({ hero, character, model, placement, world, onSelect, onHo
       clipTime = 0;
       hidden = blinking.hidden;
       targetYaw = blinking.yaw;
+      speech = null;
+    }
+    if (waiting) {
+      x = waiting.x;
+      z = waiting.z;
+      clip = "hazir";
+      hidden = false;
+      targetYaw = waiting.yaw;
       speech = null;
     }
     if (act && perf?.anchor) {

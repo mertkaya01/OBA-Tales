@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PLATFORM_LABELS } from "../content/classes";
 import { PLATFORMS, type Platform } from "../types";
 import { api } from "./adminApi";
+import { field, primary, secondary } from "./ui";
 
 interface PlaceRow {
   id: string;
@@ -31,11 +32,6 @@ interface Candidate {
   likes: number;
   text: string;
 }
-
-const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
-const primary = `${button} bg-gunozu-400 text-gece-900 hover:bg-gunozu-300`;
-const secondary = `${button} border border-white/15 text-buz-100 hover:bg-white/10`;
-const field = "rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-buz-50 placeholder:text-buz-400 focus:border-gunozu-400 focus:outline-none";
 
 /** Seçim listesinde gruplar: obalar, yabani adalar, yapılar ve anıtlar. */
 function groupOf(id: string): string {

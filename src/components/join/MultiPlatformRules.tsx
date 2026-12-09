@@ -3,7 +3,7 @@
  *   1 platform  → Sıradan (Çırak)
  *   2 platform  → bir kademe yukarı: Nadir (Yoldaş) + Çift İz rozeti
  *   3 platform  → Nadir (Yoldaş) + Oba Öncülüğü rozeti
- * Ana platform (ilk takip edilen) sınıfı belirler; diğerleri yalnızca nadirliği ve rozeti etkiler.
+ * Platformlar yalnızca nadirliği ve rozeti etkiler; sınıfı kura belirler (lib/rules.ts → drawClass).
  */
 import { ChevronRight } from "lucide-react";
 import { Fragment, useMemo } from "react";
@@ -18,7 +18,7 @@ import { PlatformIcon } from "../character/PlatformIcon";
 import { RARITY_TEXT } from "../character/styles";
 
 const STEPS: readonly { platforms: Platform[]; note: string }[] = [
-  { platforms: ["instagram"], note: "Ana platformun sınıfını belirler." },
+  { platforms: ["instagram"], note: "Sıradan başlarsın; sınıfını kura seçer." },
   { platforms: ["instagram", "tiktok"], note: "İkinci iz: nadirlik bir kademe yükselir." },
   { platforms: ["instagram", "tiktok", "youtube"], note: "Üç kıyıdan sancak: öncülük rozeti." },
 ];

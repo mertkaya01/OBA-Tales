@@ -17,7 +17,7 @@ import { CAST } from "../src/content/cast";
 import { SPECIAL_MODEL_IDS } from "../src/content/specialFollowers";
 import { resolveLook } from "../src/game/sprites/composeSprite";
 import { createStarterCharacter } from "../src/lib/rules";
-import type { Character, Platform, Rarity } from "../src/types";
+import type { Character, ClassId, Platform, Rarity } from "../src/types";
 import { PARTS, kitChoice, type KitChoice } from "../src/world3d/characters/characterKit";
 
 const OUT = resolve("modeller/referans");
@@ -35,9 +35,12 @@ const now = new Date("2026-11-25T12:00:00Z");
  * İstenen seçimleri veren bir örnek karakter bulur (seçimler kimlikten türediği için adları dener).
  * Kodla kurulan kit artık kadronundur: kalıp dosyaları için örnekler kadrodan sayılır (takipçiler sınıf modelini giyer).
  */
+/** Örneklerin sınıfı. Sınıf artık kurayla gelir; örnek adları eski kalıp dosyaları aynı çıksın diye platformlu kalır. */
+const SAMPLE_CLASS: Readonly<Record<Platform, ClassId>> = { instagram: "kalkaneri", tiktok: "okyeli", youtube: "ocakcan" };
+
 function sample(platform: Platform, rarity: Rarity, wanted: Partial<KitChoice>, roleType: Character["roleType"] = "side"): Character {
   for (let i = 0; i < 5000; i++) {
-    const c: Character = { ...createStarterCharacter({ handle: `referans_${platform}_${i}`, platform, region: "kutada", coordinates: { x: 1600, y: 1140 }, now }), rarity, roleType };
+    const c: Character = { ...createStarterCharacter({ handle: `referans_${platform}_${i}`, platform, region: "kutada", coordinates: { x: 1600, y: 1140 }, classId: SAMPLE_CLASS[platform], now }), rarity, roleType };
     const k = kitChoice(c, resolveLook(c));
     if (Object.entries(wanted).every(([key, value]) => k[key as keyof KitChoice] === value)) return c;
   }

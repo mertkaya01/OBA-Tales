@@ -1,7 +1,7 @@
 /**
  * HİKÂYE — 1. günden başlayan akış.
  *
- * Ada boştur. Kahramanlar sırayla gelir (ARRIVAL_ORDER): önce mhellingtr, sonra egetunce, sonra BinTaş. Gelişleri
+ * Ada boştur. Kahramanlar sırayla gelir (ARRIVAL_ORDER): önce Kaya (mhellingtr), sonra Tunce (egetunce), sonra Alev Hatun (bintas). Gelişleri
  * yönetim paneli world.json → story.arrivals listesine yazar; sitede o kahraman Kut Kapısı'ndan doğar.
  * Hikâye kadrosu (Baturay, Dede Toygar …) şimdilik haritada yok; kodda durur, ileride hikâyeyle gelebilir. Dede Toygar
  * haritada olmadan anlatıcıdır (tanıtım turu).

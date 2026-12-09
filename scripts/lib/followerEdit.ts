@@ -1,14 +1,18 @@
 /**
  * TAKİPÇİ DÜZENLEME — yönetim panelindeki "Takipçiler" kartının kuralları (roster.json üzerinde, dosyaya yazmaz).
  *
- *   · Görünen ad, unvan, nadirlik, rozetler, puan, ana platform, bağlı platformlar, haritadaki yer ve nitelikler (Güç,
+ *   · Görünen ad, unvan, nadirlik, sınıf, rozetler, puan, ana platform, bağlı platformlar, haritadaki yer ve nitelikler (Güç,
  *     Çeviklik, Dayanıklılık, Kut; 1–99, boşsa otomatik) değişebilir.
  *     Kullanıcı adı ve kimlik değişmez (kişinin izi): yanlışsa silip yeniden eklenir.
- *   · Sınıf ana platformdan gelir (Instagram → Kalkaneri, TikTok → Okyeli, YouTube → Ocakcan).
+ *   · Sınıf platformdan gelmez: yeni eklenen, payına göre en geride kalan sınıfa kurayla düşer (drawClass). Ana
+ *     platform değişince sınıf değişmez; sınıf panelden elle de seçilebilir.
+ *   · Dengele (planRebalance → rebalance): oba paylardan saptıysa en az kişiyi yer değiştirerek paylara oturtur;
+ *     fazlası olan sınıflardan en son katılanlar eksik sınıflara geçer, kişiye özel yoldaşlar yerinde kalır.
  *   · Takipçinin nadirliği en çok Efsanevi'dir; Alp ve Gökeri yalnızca özel kahramanlarındır.
  *   · Unvan boş bırakılırsa nadirlik ve sınıftan kendiliğinden kurulur ("Nadir Okyeli"). Otomatik unvan, nadirlik ya
  *     da sınıf değişince güncellenir; elle yazılmış unvan korunur.
- *   · Bağlı platformlar değişince çift iz / oba öncülüğü rozeti kendiliğinden güncellenir (rozetler elle de seçilebilir).
+ *   · Çift iz / oba öncülüğü rozeti elle verilmez, bağlı platform sayısından gelir; her kayıtta yeniden kurulur
+ *     (fixPlatformBadges eski kayıtlardaki uyuşmazlığı topluca düzeltir). Öteki rozetler elle seçilir.
  *   · Yer: Kut Kapısı'nın çevresi, hikâyede açık bir oba ya da haritada seçilen bir nokta (kuru ve açık kara olmalı).
  *
  * Hatalar Türkçe mesajlı Error olarak fırlatılır; panel olduğu gibi gösterir. Testleri followerEdit.test.ts içinde.
@@ -20,9 +24,10 @@ import { isHiddenAt, type LandVisibility } from "../../src/game/visibility";
 import { findContaining } from "../../src/lib/geometry";
 import { hashString } from "../../src/lib/random";
 import { followerId, heroForHandle, isValidHandle } from "../../src/lib/roster";
-import { classForPlatform, createStarterCharacter, defaultTitle, multiPlatformBadge, rarityRank } from "../../src/lib/rules";
-import { ATTRIBUTE_IDS, BADGE_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type BadgeId, type Character, type CharacterAttributes, type Coordinates, type Platform, type Rarity, type RegionId, type RosterFile } from "../../src/types";
-import { toClassInfo } from "../../src/content/classes";
+import { classCounts, classTargets, createStarterCharacter, defaultTitle, drawClass, drawFrom, multiPlatformBadge, rarityRank } from "../../src/lib/rules";
+import { ATTRIBUTE_IDS, BADGE_IDS, CLASS_IDS, FOLLOWER_RARITY_CAP, PLATFORMS, RARITIES, type BadgeId, type Character, type CharacterAttributes, type ClassDrawSettings, type ClassId, type Coordinates, type Platform, type Rarity, type RegionId, type RosterFile } from "../../src/types";
+import { DEFAULT_CLASS_DRAW, toClassInfo } from "../../src/content/classes";
+import { specialFollower } from "../../src/content/specialFollowers";
 import { structureObstacles } from "../../src/world3d/layout";
 
 export type HomeChoice = { kind: "kapi" } | { kind: "oba"; village: string } | { kind: "nokta"; x: number; y: number };
@@ -32,6 +37,8 @@ export interface FollowerPatch {
   /** Boş ya da null: nadirlik ve sınıftan otomatik unvan. */
   title?: string | null;
   rarity?: Rarity;
+  /** Sınıf (kuradan geleni elle değiştirmek için). */
+  class?: ClassId;
   badges?: BadgeId[];
   points?: number;
   platform?: Platform;
@@ -47,6 +54,8 @@ export interface EditContext {
   visibility: LandVisibility;
   /** Kut Kapısı'nın çevresinde yer bulan işlev (followers.ts → arrivalPoint). */
   arrivalPoint: (handle: string) => Coordinates;
+  /** Sınıf kurasının payları (world.json → classDraw; verilmezse eşit). */
+  classDraw?: ClassDrawSettings;
   now?: Date;
 }
 
@@ -187,8 +196,10 @@ export function patchFollower(roster: RosterFile, id: string, patch: FollowerPat
     const main = patch.platform ?? old.platform;
     next.platform = main;
     next.linkedPlatforms = cleanPlatforms(main, patch.linkedPlatforms ?? old.linkedPlatforms);
-    const classId = classForPlatform(main);
-    next.class = toClassInfo(classId);
+  }
+  if (patch.class !== undefined) {
+    if (!CLASS_IDS.includes(patch.class)) throw new Error(`"${patch.class}" diye bir sınıf yok.`);
+    next.class = toClassInfo(patch.class);
   }
   if (patch.rarity !== undefined) {
     checkRarity(patch.rarity);
@@ -201,12 +212,11 @@ export function patchFollower(roster: RosterFile, id: string, patch: FollowerPat
   if (patch.badges !== undefined) {
     const unknown = patch.badges.filter((b) => !BADGE_IDS.includes(b));
     if (unknown.length) throw new Error(`Bilinmeyen rozet: ${unknown.join(", ")}`);
-    next.badges = [...new Set(patch.badges)];
-  } else if (next.linkedPlatforms.length !== old.linkedPlatforms.length) {
-    // Platform sayısı değişti: çok platform rozeti güncellenir.
-    const badge = multiPlatformBadge(next.linkedPlatforms.length);
-    next.badges = [...next.badges.filter((b) => !MULTI_BADGES.includes(b)), ...(badge ? [badge] : [])];
+    // Kurucu Oba yalnızca kadronundur (veri denetimi takipçide reddeder).
+    next.badges = [...new Set(patch.badges)].filter((b) => b !== "kurucu_oba");
   }
+  // Çok platform rozeti platform sayısından gelir; elle seçilen rozetler ne olursa olsun yeniden kurulur.
+  next.badges = withPlatformBadge(next.badges, next.linkedPlatforms.length);
   // Unvan: elle yazılan korunur; boşsa ya da otomatik unvansa nadirlik ve sınıfa göre kurulur.
   const wasAuto = old.title === defaultTitle(old.rarity, old.class.id);
   if (patch.title !== undefined) {
@@ -249,9 +259,82 @@ export function addFollower(
   // Kimlik kadroyla ve listedekilerle çakışmaz (ör. gerçek bir "kursat" → kursat_yoldas).
   const id = followerId(handle, new Set(roster.characters.map((c) => c.id)));
   if (!/^[a-z0-9]/.test(id)) throw new Error(`"${input.handle}" kullanıcı adından kimlik çıkmıyor (en az bir harf ya da rakam olmalı).`);
-  const character = { ...createStarterCharacter({ handle, displayName: input.displayName, platform: input.platform, linkedPlatforms: linked, region: regionAt(coordinates), coordinates, now: ctx.now }), id };
+  const classId = drawClass(handle, roster.characters, ctx.classDraw);
+  const character = { ...createStarterCharacter({ handle, displayName: input.displayName, platform: input.platform, linkedPlatforms: linked, region: regionAt(coordinates), coordinates, classId, now: ctx.now }), id };
   const now = (ctx.now ?? new Date()).toISOString();
   return { roster: { ...roster, characters: [...roster.characters, character], generatedAt: now }, character };
+}
+
+/** Rozetlerin çok platform kısmını platform sayısına göre kurar (Çift İz 2, Oba Öncülüğü 3; tek platformda hiçbiri). */
+function withPlatformBadge(badges: readonly BadgeId[], platformCount: number): BadgeId[] {
+  const badge = multiPlatformBadge(platformCount);
+  const kept = badges.filter((b) => !MULTI_BADGES.includes(b) || b === badge);
+  return badge && !kept.includes(badge) ? [...kept, badge] : kept;
+}
+
+/** Eski kayıtlarda platform sayısıyla uyuşmayan çok platform rozetlerini düzeltir (veri denetiminin bulduğu hata). */
+export function fixPlatformBadges(roster: RosterFile, now = new Date()): { roster: RosterFile; fixed: string[] } {
+  const fixed: string[] = [];
+  const characters = roster.characters.map((c) => {
+    const badges = withPlatformBadge(c.badges, c.linkedPlatforms.length);
+    if (badges.join() === c.badges.join()) return c;
+    fixed.push(c.handle);
+    return { ...c, badges, updatedAt: now.toISOString() };
+  });
+  return { roster: fixed.length ? { ...roster, characters, generatedAt: now.toISOString() } : roster, fixed };
+}
+
+export interface ClassMove {
+  id: string;
+  handle: string;
+  displayName: string;
+  from: ClassId;
+  to: ClassId;
+}
+
+/**
+ * Obayı paylara en az değişiklikle oturtur. Önce paylara göre hedef sayılar çıkar (classTargets; eşitlikte bugün
+ * kalabalık olan sınıf öne alınır), sonra fazlası olan sınıflardan en son katılanlar (liste sırası katılış sırasıdır)
+ * eksik sınıflara geçer: eskiler sınıfını korur. Kişiye özel yoldaşlar (kendi modelleri olanlar) yerinde kalır.
+ * Geçenin yeni sınıfı yine kurayla seçilir: eksik sınıflardan payına göre en geride kalanı, eşitlikte adın tohumu.
+ */
+export function planRebalance(characters: readonly Character[], settings: ClassDrawSettings = DEFAULT_CLASS_DRAW): ClassMove[] {
+  const followers = characters.filter((c) => c.roleType === "follower");
+  const counts = classCounts(followers);
+  const target = classTargets(followers.length, settings, counts);
+  const left = { ...counts };
+  const movers: Character[] = [];
+  for (let i = followers.length - 1; i >= 0; i--) {
+    const c = followers[i];
+    if (left[c.class.id] > target[c.class.id] && !specialFollower(c)) {
+      movers.push(c);
+      left[c.class.id]--;
+    }
+  }
+  const moves: ClassMove[] = [];
+  for (const c of movers.reverse()) {
+    const short = CLASS_IDS.filter((id) => left[id] < target[id]);
+    if (!short.length) break;
+    const weights = Object.fromEntries(CLASS_IDS.map((id) => [id, short.includes(id) ? Math.max(1, settings.weights[id]) : 0])) as Record<ClassId, number>;
+    const to = drawFrom(c.handle, left, { weights });
+    left[to]++;
+    moves.push({ id: c.id, handle: c.handle, displayName: c.displayName, from: c.class.id, to });
+  }
+  return moves;
+}
+
+/** planRebalance'ın önerdiği yer değiştirmeleri uygular; otomatik unvan yeni sınıfı izler, elle yazılan korunur. */
+export function rebalance(roster: RosterFile, settings: ClassDrawSettings = DEFAULT_CLASS_DRAW, now = new Date()): { roster: RosterFile; moves: ClassMove[] } {
+  const moves = planRebalance(roster.characters, settings);
+  if (!moves.length) return { roster, moves };
+  const byId = new Map(moves.map((m) => [m.id, m]));
+  const characters = roster.characters.map((c) => {
+    const move = byId.get(c.id);
+    if (!move) return c;
+    const title = c.title === defaultTitle(c.rarity, c.class.id) ? defaultTitle(c.rarity, move.to) : c.title;
+    return { ...c, class: toClassInfo(move.to), title, updatedAt: now.toISOString() };
+  });
+  return { roster: { ...roster, characters, generatedAt: now.toISOString() }, moves };
 }
 
 /** Bir takipçiyi siler. */

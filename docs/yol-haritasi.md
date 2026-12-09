@@ -20,7 +20,7 @@ Sıra şöyle:
 - Kar ve bulut gölgeleri var.
 
 **Kahramanlar**
-- Üç kahraman var: mhellingtr, egetunce ve BinTaş.
+- Üç kahraman var: Kaya (@mhellingtr), Tunce (@egetunce) ve Alev Hatun (@bintas).
 - İstanbul saatine bağlı bir günleri var:
   - odun keserler, toplarlar, avlanırlar,
   - talim ederler,

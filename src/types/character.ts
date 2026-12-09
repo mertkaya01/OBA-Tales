@@ -17,13 +17,6 @@ export type ClassId = (typeof CLASS_IDS)[number];
 export const ARCHETYPES = ['savasci', 'menzilli', 'destek'] as const;
 export type Archetype = (typeof ARCHETYPES)[number];
 
-/** Ana platform → başlangıç sınıfı. Eşleşme bire birdir. */
-export const PLATFORM_TO_CLASS = {
-  instagram: 'kalkaneri',
-  tiktok: 'okyeli',
-  youtube: 'ocakcan',
-} as const satisfies Record<Platform, ClassId>;
-
 /** Sınıf → arketip. */
 export const CLASS_ARCHETYPE = {
   kalkaneri: 'savasci',
@@ -101,7 +94,7 @@ export interface Character {
   handle: string;
   displayName: string;
   roleType: RoleType;
-  /** Ana platform: sınıfı belirler. */
+  /** Ana platform: ilk takip edilen (sınıfı belirlemez; sınıf kurayla gelir, bkz. lib/rules.ts → drawClass). */
   platform: Platform;
   /** Takip edilen tüm platformlar; ana platformu da içerir. */
   linkedPlatforms: Platform[];
@@ -164,9 +157,6 @@ export interface ClassDefinition {
   archetype: Archetype;
   /** "Savaşçı", "Menzilli", "Destek". */
   archetypeLabel: string;
-  platform: Platform;
-  /** "Instagram", "TikTok", "YouTube". */
-  platformLabel: string;
   /** Tek cümlelik rol özeti. */
   role: string;
   description: string;

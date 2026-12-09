@@ -12,7 +12,8 @@ import type { Terrain } from "../game/terrain";
 import { formatNumber } from "../lib/text";
 import type { RegionId } from "../types";
 import { placeOverlay } from "./overlayPlacement";
-import { groundY, worldZoomOf } from "./worldScale";
+import { cameraWorldZoom } from "./cameraView";
+import { groundY } from "./worldScale";
 
 /** Bu dünya yakınlıkları arasında bölge adları solar: yakından bakınca yer etiketleri (Kut Kapısı, obalar) konuşsun. */
 const FADE_FROM = 1.8;
@@ -69,7 +70,7 @@ export function LabelProjector({ refs, terrain }: { refs: LabelRefs; terrain: Te
   const point = useMemo(() => ({ x: 0, y: 0 }), []);
 
   useFrame(() => {
-    const zoom = worldZoomOf((camera as { zoom: number }).zoom, size);
+    const zoom = cameraWorldZoom(camera, size);
     const fade = Math.min(1, Math.max(0, (zoom - FADE_FROM) / (FADE_TO - FADE_FROM)));
     const opacity = 1 - fade * fade * (3 - 2 * fade);
     anchors.forEach((anchor, i) => {

@@ -26,7 +26,7 @@ import { BINTAS_LANE, EGETUNCE_LANE, lanePoint, MHELLINGTR_LANE, type Field, typ
 
 // ── Donanım ve klip uzunlukları ────────────────────────────────────
 
-/** Dövüş donanımı: egetunce kılıç ve lavanta, mhellingtr yay, BinTaş ateş; takipçilerde Kalkaneri kılıç, Okyeli yay,
+/** Dövüş donanımı: egetunce kılıç ve lavanta, mhellingtr yay, Alev Hatun ateş; takipçilerde Kalkaneri kılıç, Okyeli yay,
  * Ocakcan ve büyücü-şifacı asa. */
 export type Kit = "kilic" | "yay" | "ates" | "asa";
 export const HERO_KIT: Readonly<Record<ArrivalHeroId, Kit>> = { mhellingtr: "yay", egetunce: "kilic", bintas: "ates" };
@@ -81,6 +81,7 @@ export type SkillId =
   | "bin-tas-ocagi"
   | "alev-kanatlari"
   | "ates-kuresi"
+  | "ocak-sifasi"
   | "av-dizisi"
   | "fener-oku"
   | "davul-kubbesi"
@@ -103,7 +104,7 @@ export type SkillId =
 export type SkillKind = "imza" | "saldiri" | "savunma" | "destek" | "dovus";
 
 /** Efekt rengi (fxCatalog.ts → RAMPS): kahramanların kendi renkleri ve nadirlik renkleri (sınıf setleri). */
-export type Ramp = "gunes" | "lavanta" | "yildiz" | "alev" | "fener" | Rarity;
+export type Ramp = "gunes" | "lavanta" | "yildiz" | "alev" | "fener" | "sifa" | Rarity;
 /** Sınıf setinin rengi takipçinin nadirliğinden: sıradan gri, nadir mavi, destansı mor, efsanevi altın. */
 export const RARITY_RAMP: Readonly<Record<Rarity, Ramp>> = { siradan: "siradan", nadir: "nadir", destansi: "destansi", efsanevi: "efsanevi", ulu: "ulu", goksel: "goksel" };
 export type Hand = "L" | "R";
@@ -162,6 +163,8 @@ export type FxEvent =
   | { kind: "goz"; at: number; end: number }
   /** Yaydan göğe çıkan kutup yıldızı ve yerde obaya giden ışık yolu. */
   | { kind: "kutup"; at: number; end: number; hand: Hand }
+  /** Şifa: yerde dışa yayılan yeşil halkalar ve parıltı, çevreden göğe süzülen ışık zerreleri ve "+" kıvılcımları. */
+  | { kind: "sifa"; at: number; end: number; radius: number }
   /** Ayak altında toz (sıçrayış, iniş, atılış). */
   | ({ kind: "toz"; at: number; size: number } & Placed)
   /** Atılışta hız çizgileri. */
@@ -279,6 +282,8 @@ export function fxEndOf(e: FxEvent): number {
     case "kor-halkasi":
     case "kutup":
       return e.end + 0.7;
+    case "sifa":
+      return e.end + 0.9;
     case "muhur":
       return Math.max(e.end, e.flare) + 0.4;
     case "gunes-carki":
@@ -327,7 +332,7 @@ function reachOf(fx: readonly FxEvent[], dashes: readonly { distance: number }[]
   for (const e of fx) {
     if ("ahead" in e) reach = Math.max(reach, Math.abs(e.ahead));
     if (e.kind === "gun-yolu" || e.kind === "iz") reach = Math.max(reach, e.to);
-    if (e.kind === "kubbe" || e.kind === "kor-halkasi") reach = Math.max(reach, e.radius);
+    if (e.kind === "kubbe" || e.kind === "kor-halkasi" || e.kind === "sifa") reach = Math.max(reach, e.radius);
     if (e.kind === "takimyildiz") for (const p of e.targets) reach = Math.max(reach, Math.hypot(p.ahead, p.left));
     if (e.kind === "buz-mermisi") reach = Math.max(reach, e.from.ahead);
   }
@@ -346,7 +351,7 @@ function clearanceOf(fx: readonly FxEvent[], dashes: readonly { distance: number
     if (e.kind === "ok" && e.up < 10) {
       for (const k of [0.33, 0.66, 1]) out.push({ ahead: e.ahead * k, left: (e.left ?? 0) * k, turn });
     } else if (e.kind === "takimyildiz") for (const p of e.targets) out.push({ ahead: p.ahead, left: p.left, turn: 0 });
-    else if (e.kind === "kubbe" || e.kind === "kor-halkasi") ring(e.radius);
+    else if (e.kind === "kubbe" || e.kind === "kor-halkasi" || e.kind === "sifa") ring(e.radius);
     else if (e.kind === "kanat") ring(5 * e.size);
     else if (e.kind === "darbe") out.push({ ahead: e.ahead, left: e.left ?? 0, turn });
     else if (e.kind === "gun-yolu") for (const k of [0.5, 1]) out.push({ ahead: e.from + (e.to - e.from) * k, left: 0, turn: 0 });
@@ -664,7 +669,7 @@ const SPECS: readonly SkillSpec[] = [
     },
   },
 
-  // ── BinTaş: sol avucunda ateş küresi, sağ eli boş; sırtında alev kanatları ──
+  // ── Alev Hatun: sol avucunda ateş küresi, sağ eli boş; sırtında alev kanatları ──
   {
     id: "kor-atisi",
     hero: "bintas",
@@ -715,6 +720,21 @@ const SPECS: readonly SkillSpec[] = [
       { kind: "toplama", at: at(1, 0.05), end: at(1, A.firlat), hand: "R", ramp: "alev", size: 1.5 },
       { kind: "ok", at: at(1, A.firlat), dur: flight(B.dummy.ahead, 30), hand: "R", ahead: B.dummy.ahead, up: BODY, style: "ates" },
       { kind: "darbe", at: at(1, A.firlat) + flight(B.dummy.ahead, 30), ahead: B.dummy.ahead - 0.8, power: 1.8, ramp: "alev" },
+    ],
+  },
+  {
+    id: "ocak-sifasi",
+    hero: "bintas",
+    name: "Ocak Şifası",
+    kind: "destek",
+    line: "Avuçlarını toprağa koyar; ocağın sıcağı yeşil bir ışık olup çevresine yayılır, yaralar kapanır, üşüyenler ısınır.",
+    facing: "on",
+    steps: [{ clip: "hazir", dur: 0.3 }, { clip: "yetenek" }, { clip: "hazir", dur: 0.4 }],
+    fx: (at) => [
+      { kind: "toplama", at: at(1, 0.05), end: at(1, A.avuc), hand: "R", ramp: "sifa", size: 1.1 },
+      { kind: "sifa", at: at(1, A.avuc), end: at(2, 0.4) + 0.6, radius: 6.5 },
+      // Kalkarken gökten inen ışık sütunu ve yerde ışınlar (kuklaya değmez).
+      { kind: "darbe", at: at(1, A.kalkis), ahead: 0, power: 0.9, ramp: "sifa", pillar: true, soft: true },
     ],
   },
 
@@ -968,6 +988,11 @@ export interface Performance {
   lead: number;
   /** Gösteriden sonra işine dönüş süresi (saniye). */
   back: number;
+  /**
+   * Stüdyo: kahraman gösteri yerinde belirir (koşu ve ışıkla geliş yok; sahne geçişinin ışığı örter), başlamadan önce
+   * orada hazır bekler, bitince de after saniye bekler; işine dönüşü ondan sonra. Yoksa oyundaki gibi.
+   */
+  stay?: { after: number };
 }
 
 export interface PerformanceFrame {

@@ -10,6 +10,7 @@
  * Tekrarlanan parçalar InstancedParts ile tek çizimde; her şey kodla, basit şekillerden kurulur.
  */
 import { useFrame } from "@react-three/fiber";
+import { isPerspective } from "./cameraView";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
@@ -70,6 +71,8 @@ function glowTexture(): DataTexture {
 const SMOKE = new IcosahedronGeometry(0.9, 0);
 /** Oba ateşinin boyu (karakterler 1,8 kat iri olduğu için ateş de büyütüldü). */
 const FIRE_SCALE = 2.4;
+/** Stüdyonun göz hizası sinema kamerasında alev küçülür: haritada okunsun diye insan boyunda, yakından bakınca ateş kadar. */
+const CINEMA_FLAME = { width: 0.62, height: 0.5 };
 /** Tuğ sancakları uzaktan seçilsin: obanın simgesi. */
 const BANNER_SCALE = 2.6;
 
@@ -334,15 +337,17 @@ export function Settlements({ terrain, fogUniforms, animate, sky, visibility }: 
   const work = useMemo(() => ({ matrix: new Matrix4(), q: new Quaternion(), e: new Euler(), p: new Vector3(), s: new Vector3() }), []);
   const fireBases = useMemo(() => camps.map((c) => at(c.fire, -0.05)), [camps, at]);
 
-  const placeFlames = useCallback((t: number) => {
+  const placeFlames = useCallback((t: number, cinema = false) => {
     const { matrix, q, e, p, s } = work;
+    const w = FIRE_SCALE * (cinema ? CINEMA_FLAME.width : 1);
+    const h = FIRE_SCALE * (cinema ? CINEMA_FLAME.height : 1);
     fireBases.forEach((base, i) => {
       const flicker = animate ? 0.85 + Math.sin(t * 9 + i * 1.7) * 0.12 + Math.sin(t * 13 + i) * 0.07 : 1;
       q.setFromEuler(e.set(0, t * 0.6 + i, 0));
       p.set(base[0], base[1] + 0.35, base[2]);
-      flameRef.current?.setMatrixAt(i, matrix.compose(p, q, s.set(FIRE_SCALE, flicker * FIRE_SCALE, FIRE_SCALE)));
-      p.set(base[0] + 0.35, base[1] + 0.35, base[2] + 0.25);
-      coreRef.current?.setMatrixAt(i, matrix.compose(p, q, s.set(FIRE_SCALE, (2 - flicker) * FIRE_SCALE, FIRE_SCALE)));
+      flameRef.current?.setMatrixAt(i, matrix.compose(p, q, s.set(w, flicker * h, w)));
+      p.set(base[0] + 0.35 * (w / FIRE_SCALE), base[1] + 0.35, base[2] + 0.25 * (w / FIRE_SCALE));
+      coreRef.current?.setMatrixAt(i, matrix.compose(p, q, s.set(w, (2 - flicker) * h, w)));
       for (let k = 0; k < 3; k++) {
         const phase = animate ? (t * 0.28 + k / 3 + i * 0.13) % 1 : k / 3;
         p.set(base[0] + Math.sin(t * 0.7 + k * 2 + i) * phase * 2.5, base[1] + 4 + phase * 11, base[2] + phase * 2);
@@ -359,13 +364,13 @@ export function Settlements({ terrain, fogUniforms, animate, sky, visibility }: 
   useLayoutEffect(() => placeFlames(0), [placeFlames]);
 
   const beamsRef = useRef<Group[]>([]);
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, camera }, delta) => {
     m.glow.opacity = sky.lamp * 0.8;
     m.beam.opacity = 0.14 + sky.lamp * 0.3;
     m.rune.emissiveIntensity = 0.4 + sky.lamp * 2.2;
     m.flame.emissiveIntensity = 1.6 + sky.lamp * 0.8;
     if (!animate) return;
-    placeFlames(clock.elapsedTime);
+    placeFlames(clock.elapsedTime, isPerspective(camera));
     beamsRef.current.forEach((beam, i) => {
       if (beam) beam.rotation.y += delta * (0.6 + i * 0.15);
     });

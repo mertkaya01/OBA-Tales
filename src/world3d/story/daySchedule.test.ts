@@ -21,7 +21,7 @@ const solo = dayPlan(sites, ["mhellingtr"], DAY);
 const day1 = createVisibility(["kutada"], []);
 
 describe("gün düzeni", () => {
-  it("akşamüstü egetunce ve BinTaş talim meydanında ısınır, yeteneklerini sırayla kuklalara dener", () => {
+  it("akşamüstü egetunce ve Alev Hatun talim meydanında ısınır, yeteneklerini sırayla kuklalara dener", () => {
     const field = sites.training;
     expect(field).not.toBeNull();
     for (const id of ["egetunce", "bintas"] as const) {
@@ -43,7 +43,7 @@ describe("gün düzeni", () => {
     }
   });
 
-  it("ateş başında kendi uğraşları: egetunce kılıç bakımı, mhellingtr gece yıldız gözlemi, BinTaş alev dansı", () => {
+  it("ateş başında kendi uğraşları: egetunce kılıç bakımı, mhellingtr gece yıldız gözlemi, Alev Hatun alev dansı", () => {
     const clips = (id: ArrivalHeroId) => new Set(full.timelines.get(id)!.map((s) => s.clip));
     expect(clips("egetunce").has("bileme")).toBe(true);
     expect(clips("mhellingtr").has("gozlem")).toBe(true);
@@ -55,7 +55,7 @@ describe("gün düzeni", () => {
     const seen = new Map<ArrivalHeroId, Set<string>>(ALL.map((id) => [id, new Set<string>()]));
     for (let d = DAY; d < DAY + 7; d++) for (const [id, tl] of dayPlan(sites, ALL, d).timelines) for (const seg of tl) seen.get(id)!.add(seg.clip);
     for (const id of ALL) for (const clip of LEISURE_CLIPS) expect(seen.get(id)!.has(clip), `${id} ${clip}`).toBe(true);
-    // BinTaş kazanı karıştırır; egetunce tuzak kurar, kuklanın kazığını çakar, gece nöbet tutar.
+    // Alev Hatun kazanı karıştırır; egetunce tuzak kurar, kuklanın kazığını çakar, gece nöbet tutar.
     expect(seen.get("bintas")!.has("kazan")).toBe(true);
     for (const clip of ["tuzak", "cekic", "nobet"]) expect(seen.get("egetunce")!.has(clip), clip).toBe(true);
     // Elde tutulan eşya klibine uyar: kopuzda kopuz, kazanda kepçe, çekiçte çekiç.
@@ -95,7 +95,7 @@ describe("gün düzeni", () => {
       expect(poseAt(tl, WAKE_AT[id] + 60).hidden).toBe(false);
       expect(segmentAt(tl, WAKE_AT[id] + 1).clip).toBe("cadir"); // eğilerek çıkar
     }
-    expect(WAKE_AT.bintas).toBeLessThan(WAKE_AT.mhellingtr); // ocağı BinTaş yakar
+    expect(WAKE_AT.bintas).toBeLessThan(WAKE_AT.mhellingtr); // ocağı Alev Hatun yakar
   });
 
   it("her saatin bir işi var", () => {
@@ -176,7 +176,7 @@ describe("gün düzeni", () => {
     expect(full.kill).not.toBeNull();
     expect(full.kill!.hang).toBeLessThan(at(18, 40));
     expect(full.feeds.length).toBeGreaterThan(5);
-    expect(solo.feeds.length).toBe(0); // ateşe odun atan BinTaş
+    expect(solo.feeds.length).toBe(0); // ateşe odun atan Alev Hatun
   });
 
   it("aynı gün herkes için aynı, ertesi gün farklı", () => {

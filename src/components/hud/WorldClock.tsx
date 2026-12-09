@@ -2,7 +2,7 @@
  * Adalar saati (sağ alt): gün evresi, saat, sezonun kaçıncı günü ve hava.
  * Tıklanınca günün anları açılır: dünya o saate atlar ve oradan gerçek hızda yaşar (Sabah işi, Av vakti, Ateş başı);
  * "Hızlı zaman" bir günü iki dakikada geçirir; "Canlıya dön" gerçek İstanbul saatine döner. Canlı değilken saatte
- * "canlı değil" yazar.
+ * "canlı değil" yazar (telefonda yer kalmadığı için yazı yerine köşede altın bir nokta ve altın kenar).
  * Telefonda kısa: yalnızca simge ve saat (gün evresi, sezon günü ve hava geniş ekranda).
  */
 import { Axe, CloudSnow, FastForward, Flame, Moon, Radio, Snowflake, Sun, Sunrise, Sunset, Target } from "lucide-react";
@@ -152,10 +152,12 @@ export function WorldClock({ seasonStart, weather, onMoment }: WorldClockProps) 
         title="Günün anları ve hızlı zaman"
         aria-label={`Adalar saati: ${DAY_PHASES[phase]} ${formatHour(hour)}${live ? "" : ", canlı değil"}. Günün anlarını aç`}
         className={cn(
-          "flex items-center gap-2 rounded-xl border border-white/15 bg-gece-900/90 px-3 py-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-gece-800/95 max-md:h-11 max-md:gap-1.5 max-md:px-2.5",
+          "relative flex items-center gap-2 rounded-xl border border-white/15 bg-gece-900/90 px-3 py-1.5 text-left shadow-lg backdrop-blur transition-colors hover:bg-gece-800/95 max-md:h-11 max-md:gap-1.5 max-md:px-2.5",
           !live && "border-gunozu-400/70",
         )}
       >
+        {/* Telefonda yazı yerine köşede nokta: saat genişlemez, alt ortadaki hızlı görünümlerin üstüne binmez. */}
+        {!live && <span aria-hidden className="absolute -right-1 -top-1 size-2.5 rounded-full bg-gunozu-400 ring-2 ring-gece-900 md:hidden" />}
         <Icon aria-hidden className={cn("size-5 shrink-0", phase === "gece" ? "text-buz-200" : "text-gunozu-400")} />
         <span className="grid leading-tight">
           <span className="font-display text-sm text-buz-50">
@@ -174,7 +176,7 @@ export function WorldClock({ seasonStart, weather, onMoment }: WorldClockProps) 
           </span>
         </span>
         {!live && (
-          <span className="inline-flex items-center gap-1 rounded-md border border-gunozu-400/40 bg-gunozu-400/10 px-1.5 py-0.5 text-[11px] font-semibold text-gunozu-200">
+          <span className="inline-flex items-center gap-1 rounded-md border border-gunozu-400/40 bg-gunozu-400/10 px-1.5 py-0.5 text-[11px] font-semibold text-gunozu-200 max-md:hidden">
             {lapse && <FastForward aria-hidden className="size-3" />}
             {lapse ? "hızlı" : "canlı değil"}
           </span>

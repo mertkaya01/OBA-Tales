@@ -1,28 +1,38 @@
 /**
  * GÜNLÜK BÖLÜM DÜZENLEYİCİSİ — Reel Stüdyosu'nun "Günlük bölüm" kipi.
  *
- *   kitaplık   bölüm seç, yeni bölüm, ertesi güne kopyala, sil, JSON olarak dışa/içe aktar
- *   bölüm      gün, ad, saat, hava
- *   sahneler   ekle, kopyala, sil, yukarı/aşağı taşı; her sahnede yer, hareket, yakınlık, açı, saat, altyazı,
- *              ad plakaları, efekt ve kartlar (kapak, dünün kararı, sayaç, şerit, kural, soru)
+ *   kitaplık   bölüm seç, yeni bölüm, hazır 1. gün taslağı, ertesi güne kopyala, sil, JSON olarak dışa/içe aktar
+ *   bölüm      gün, ad, saat, hava, üstteki oba büyümesi çubuğu
+ *   sahneler   ekle, kopyala, sil, yukarı/aşağı taşı; her sahnede yer, kamera (harita ya da sinema), hareket,
+ *              yakınlık, açı, saat, altyazı, ad plakaları, efekt ve kartlar (kapak, dünün kararı, sayaç, şerit, kural,
+ *              soru, "dur, adını bul" listesi, sınıf kartı, kapanış çağrısı), sahnede kimler görünür, sahneye geçiş
+ *              (düz kesme ya da portaldan ışıklı geçiş)
  *   uyarılar   sığmayan altyazı, taşan kart, boş alanlar
  *
  * Değişiklikler anında önizlemeye yansır ve bu tarayıcıya kaydedilir (episodeStore.ts). Veri modeli: episode.ts
  */
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FilePlus2, FileUp, Play, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Clapperboard, Copy, FilePlus2, FileUp, Play, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../lib/cn";
-import { WEATHERS, type Weather } from "../types";
+import { CLASS_IDS, WEATHERS, type ClassId, type Weather } from "../types";
+import { CLASSES } from "../content/classes";
+import { firstDayEpisode } from "./pilot";
 import { downloadBlob } from "./recorder";
 import {
+  CAMERA_LABELS,
+  CAMERA_STYLES,
   DOC_OVERLAY_KINDS,
   EFFECT_LABELS,
   HOUR_CHOICES,
   LIMITS,
   MOTIONS,
   MOTION_LABELS,
+  CLASS_TITLES,
   OVERLAY_LABELS,
+  PEOPLE_LABELS,
   TAG_MODE_LABELS,
+  TRANSITIONS,
+  TRANSITION_LABELS,
   TONE_LABELS,
   WEATHER_LABELS,
   defaultEpisode,
@@ -33,6 +43,7 @@ import {
   newScene,
   nextDayEpisode,
   sceneStarts,
+  shotSizeLabel,
   type DocOverlay,
   type DocOverlayKind,
   type EpisodeDoc,
@@ -40,7 +51,7 @@ import {
   type SceneEffect,
 } from "./episode";
 import { episodeBlob, episodeFilename, readEpisodeFile, type EpisodeLibrary } from "./episodeStore";
-import { TAG_MODES, TONES, type TagMode, type Tone } from "./overlays";
+import { PEOPLE_MODES, TAG_MODES, TONES, type PeopleMode, type TagMode, type Tone } from "./overlays";
 import { HERO_KIT, skillsOf, type Skill, type SkillKind } from "../world3d/story/combat";
 
 const SKILL_KIND_LABELS: Readonly<Record<SkillKind, string>> = { imza: "imza", saldiri: "saldırı", savunma: "savunma", destek: "destek", dovus: "dövüş" };
@@ -61,14 +72,6 @@ const input = "w-full rounded-lg border border-white/15 bg-gece-950/80 px-2.5 py
 const smallButton = "inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-xs text-buz-100 hover:bg-white/10 disabled:opacity-40";
 
 const formatTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
-
-function zoomLabel(zoom: number): string {
-  if (zoom < 2) return "bütün adalar";
-  if (zoom < 4) return "ada";
-  if (zoom < 8) return "oba";
-  if (zoom < 14) return "yakın";
-  return "çok yakın";
-}
 
 function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
@@ -177,6 +180,40 @@ function OverlayFields({ overlay, onChange }: { overlay: DocOverlay; onChange: (
           </Field>
           <Field label="Seçenekler (her satıra bir tane, en çok 4; boş bırakılırsa açık uçlu)" className="sm:col-span-2">
             <textarea value={overlay.options.join("\n")} rows={3} onChange={(e) => onChange({ ...overlay, options: lines(e.target.value).slice(0, 4) })} className={input} />
+          </Field>
+        </>
+      );
+    case "liste":
+      return (
+        <>
+          <Field label="Başlık" className="sm:col-span-2">
+            <input value={overlay.title} maxLength={40} onChange={(e) => onChange({ ...overlay, title: e.target.value })} placeholder="DUR! ADINI BUL" className={input} />
+          </Field>
+          <Field label="Alt satır" hint="{sayi} obadaki takipçi sayısıyla değişir. Adlar haritadan, katılış sırasıyla gelir." className="sm:col-span-2">
+            <input value={overlay.sub} maxLength={60} onChange={(e) => onChange({ ...overlay, sub: e.target.value })} placeholder="{sayi} yoldaş obada" className={input} />
+          </Field>
+        </>
+      );
+    case "sinif":
+      return (
+        <Field label="Sınıf" hint="Kartta sınıfın adı ve işi yazar (sınıfı kura seçer, platform değil)." className="sm:col-span-2">
+          <select value={overlay.cls} onChange={(e) => onChange({ ...overlay, cls: e.target.value as ClassId })} className={input}>
+            {CLASS_IDS.map((c) => (
+              <option key={c} value={c}>
+                {CLASS_TITLES[c]} ({CLASSES[c].name})
+              </option>
+            ))}
+          </select>
+        </Field>
+      );
+    case "cagri":
+      return (
+        <>
+          <Field label="Başlık" className="sm:col-span-2">
+            <input value={overlay.title} maxLength={40} onChange={(e) => onChange({ ...overlay, title: e.target.value })} placeholder="YARIN SIRA SENDE" className={input} />
+          </Field>
+          <Field label="Satırlar (her satır: EYLEM → sonucu, en çok 4)" className="sm:col-span-2">
+            <textarea value={overlay.lines.join("\n")} rows={3} onChange={(e) => onChange({ ...overlay, lines: lines(e.target.value).slice(0, 4) })} className={input} />
           </Field>
         </>
       );
@@ -330,7 +367,16 @@ function SceneCard({ scene, index, count, start, open, active, places, heroes, b
               </Field>
             )}
 
-            <Field label={`Yakınlık: ${scene.zoom.toFixed(1)} (${zoomLabel(scene.zoom)})`}>
+            <Field label="Kamera" hint={scene.camera === "harita" ? undefined : "Perspektif: ufuk, gök ve uzak pus görünür; yakınlık plan boyunu seçer."}>
+              <select value={scene.camera} onChange={(e) => set("camera", e.target.value as Scene["camera"])} className={input}>
+                {CAMERA_STYLES.map((c) => (
+                  <option key={c} value={c}>
+                    {CAMERA_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={`Yakınlık: ${scene.zoom.toFixed(1)} (${shotSizeLabel(scene.zoom, scene.camera)})`}>
               <input type="range" min={LIMITS.zoom.min} max={LIMITS.zoom.max} step={0.5} value={scene.zoom} onChange={(e) => set("zoom", Number(e.target.value))} className="accent-gunozu-400" />
             </Field>
             <Field label={`Açı: ${Math.round(scene.angle)}°`}>
@@ -352,6 +398,24 @@ function SceneCard({ scene, index, count, start, open, active, places, heroes, b
                 {TAG_MODES.map((m) => (
                   <option key={m} value={m}>
                     {TAG_MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Sahnede kimler var">
+              <select value={scene.people} onChange={(e) => set("people", e.target.value as PeopleMode)} className={input}>
+                {PEOPLE_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {PEOPLE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Bu sahneye geçiş" hint={scene.transition === "portal" ? "Önceki sahnenin sonunda portal açılır, ekran ışığa boğulur, bu sahne ışığın içinden çıkar." : undefined}>
+              <select value={scene.transition} onChange={(e) => set("transition", e.target.value as Scene["transition"])} className={input}>
+                {TRANSITIONS.map((m) => (
+                  <option key={m} value={m}>
+                    {TRANSITION_LABELS[m]}
                   </option>
                 ))}
               </select>
@@ -506,6 +570,8 @@ interface EditorProps {
   onLibrary: (library: EpisodeLibrary) => void;
   places: readonly PlaceOption[];
   heroes: readonly { id: string; name: string }[];
+  /** Haritadaki takipçi sayısı (üst çubuk ve "dur, adını bul" listesi). */
+  followerCount: number;
   /** Önizlemedeki sahne (vurgulanır). */
   activeScene: number;
   onSeek: (t: number) => void;
@@ -514,7 +580,7 @@ interface EditorProps {
   saved: boolean;
 }
 
-export function EpisodeEditor({ library, onLibrary, places, heroes, activeScene, onSeek, onPlayFrom, busy, saved }: EditorProps) {
+export function EpisodeEditor({ library, onLibrary, places, heroes, followerCount, activeScene, onSeek, onPlayFrom, busy, saved }: EditorProps) {
   const doc = library.episodes.find((e) => e.id === library.currentId) ?? library.episodes[0];
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([doc.scenes[0]?.id]));
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -579,6 +645,9 @@ export function EpisodeEditor({ library, onLibrary, places, heroes, activeScene,
           </button>
           <button type="button" className={smallButton} disabled={busy} onClick={() => addDoc(defaultEpisode(maxDay + 1), `${maxDay + 1}. gün için şablondan yeni bölüm.`)}>
             <FilePlus2 aria-hidden className="size-3.5" /> Şablondan yeni
+          </button>
+          <button type="button" className={smallButton} disabled={busy} onClick={() => addDoc(firstDayEpisode(), "Hazır taslak: 1. gün · Kapı açıldı (kapıya dalış, sınıflar ve yetenekleri, gizemli oba çubuğu, kapanış çağrısı).")}>
+            <Clapperboard aria-hidden className="size-3.5" /> 1. gün taslağı
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -647,6 +716,51 @@ export function EpisodeEditor({ library, onLibrary, places, heroes, activeScene,
             ))}
           </select>
         </Field>
+      </div>
+      {/* Üst çubuk: obanın büyümesi bölüm boyunca görünür */}
+      <div className="grid gap-2 rounded-xl border border-white/10 p-3 sm:grid-cols-3">
+        <label className="flex min-h-11 items-center gap-2 text-sm text-buz-100 sm:col-span-3">
+          <input type="checkbox" checked={doc.bar.show} onChange={(e) => replaceDoc({ ...doc, bar: { ...doc.bar, show: e.target.checked } })} className="size-4 accent-gunozu-400" />
+          Üstte oba büyümesi çubuğu (yoldaş sayısı ve bir sonraki eşik)
+        </label>
+        {doc.bar.show && (
+          <>
+            <label className="flex min-h-11 items-center gap-2 text-sm text-buz-100 sm:col-span-3">
+              <input type="checkbox" checked={doc.bar.mystery} onChange={(e) => replaceDoc({ ...doc, bar: { ...doc.bar, mystery: e.target.checked } })} className="size-4 accent-gunozu-400" />
+              Sayıyı gizle: çubukta "???" yazar, dolgu pusla örtülü (kaç kişi olduğumuzu izleyen sitede görsün)
+            </label>
+            {/* Gizemli çubukta sayı, dün gelen ve dolma anı kullanılmaz. */}
+            {!doc.bar.mystery && (
+              <>
+                <Field label="Yoldaş sayısı" hint={`Boş: haritadaki ${followerCount} takipçi`}>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    value={doc.bar.value ?? ""}
+                    placeholder={String(followerCount)}
+                    onChange={(e) => replaceDoc({ ...doc, bar: { ...doc.bar, value: e.target.value === "" ? null : Math.max(0, Math.round(Number(e.target.value)) || 0) } })}
+                    className={input}
+                  />
+                </Field>
+                <NumberField label="Dün gelen" hint="Çubuk bu kadar dolar" value={doc.bar.gained} min={0} max={1e6} step={1} onChange={(gained) => replaceDoc({ ...doc, bar: { ...doc.bar, gained: Math.round(gained) } })} />
+                <NumberField label="Dolma anı (sn)" value={doc.bar.growAt} min={0} max={600} step={0.5} onChange={(growAt) => replaceDoc({ ...doc, bar: { ...doc.bar, growAt } })} />
+              </>
+            )}
+            <Field label="Büyük hedef" hint="Boş: bir sonraki büyüme eşiği. Doluysa çubuk o sayıya giden bir yol olur, aşamalar üstünde işaretli.">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                value={doc.bar.goal ?? ""}
+                placeholder="ör. 100"
+                onChange={(e) => replaceDoc({ ...doc, bar: { ...doc.bar, goal: e.target.value === "" ? null : Math.max(1, Math.round(Number(e.target.value)) || 1) } })}
+                className={input}
+              />
+            </Field>
+            <NumberField label="Görünme anı (sn)" hint="Açılış kancasında ekran sade kalsın" value={doc.bar.showAt} min={0} max={600} step={0.5} onChange={(showAt) => replaceDoc({ ...doc, bar: { ...doc.bar, showAt } })} />
+          </>
+        )}
       </div>
 
       {/* Sahneler */}

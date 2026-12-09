@@ -51,7 +51,7 @@ describe("kahraman modelleri (npm run blender:kahramanlar)", () => {
     expect([...model.clips.keys()].sort()).toEqual([...HERO_CLIPS].sort());
 
     const hero = CAST.find((c) => c.id === "bintas");
-    if (!hero) throw new Error("BinTaş kadroda yok");
+    if (!hero) throw new Error("Alev Hatun kadroda yok");
     const a = model.instantiate();
     const b = model.instantiate();
     const before: Mesh[] = [];

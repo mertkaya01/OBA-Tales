@@ -71,7 +71,7 @@ const CAST_LOOKS: Readonly<Record<string, LookOverride>> = {
     colors: { s: "#eebd94", S: "#d39a6f", c: "#1a2150", C: "#121738", p: "#161b3c", b: "#1d2142", h: "#4a2e1c", m: "#e8ebf6", M: "#ffffff", g: "#f2c84b", i: "#f4f1e6", l: "#7fd8ff", L: "#d9f6ff", v: "#1b2766", k: "#2a2440", w: "#f2c84b" },
     hair: "kisa",
   },
-  // BinTaş: kırmızı-altın elbise, koyu kızıl saç, alev rengi parıltılar.
+  // Alev Hatun: kırmızı-altın elbise, koyu kızıl saç, alev rengi parıltılar.
   bintas: {
     colors: { s: "#db8b67", S: "#be6a4e", c: "#b4211c", C: "#7a1515", p: "#392322", b: "#1e171b", h: "#4f1012", k: "#1e171b", g: "#edbd45", m: "#edbd45", M: "#ffdb57", l: "#f65612", L: "#ffdb57", v: "#961f19", i: "#fff7df" },
     hair: "uzun",

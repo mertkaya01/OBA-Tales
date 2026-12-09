@@ -1,10 +1,11 @@
 /**
  * OBAYA KATIL ( /katil )
  *
- *   üç adım           takip et → sınıfın belli olur, adını sen seçersin → yorumlarla hikâyeye yön ver
+ *   üç adım           takip et → sınıfın kurayla belli olur, adını sen seçersin → yorumlarla hikâyeye yön ver
  *   kahramanını bul   kullanıcı adıyla obada ara; yoksa karakterinin nasıl başlayacağını önizle
  *   yorumla katıl     "ad: Kara Şahin" ile kahraman adı, "yer: …" ile ad koyma oylaması
- *   sınıflar          Instagram → Kalkaneri · TikTok → Okyeli · YouTube → Ocakcan
+ *   sınıflar          Kalkaneri · Okyeli · Ocakcan; sınıf kurayla (paylarına göre en geride kalan sınıf, oba dengede;
+ *                     paylar yönetim panelinden, world.json → classDraw)
  *   çoklu takip       2 platform: bir kademe nadirlik + Çift İz · 3 platform: Oba Öncülüğü
  *   nadirlik ve rozetler
  *   KVKK              adımların altında kısa not ve aydınlatma metnine bağlantı (/kvkk)
@@ -14,12 +15,13 @@ import { Link } from "react-router";
 import { CharacterDrawer } from "../components/character/CharacterDrawer";
 import { BadgeList } from "../components/character/BadgeList";
 import { CharacterLookup } from "../components/join/CharacterLookup";
+import { ClassGuide } from "../components/join/ClassGuide";
 import { CommentJoinGuide } from "../components/join/CommentJoinGuide";
 import { MultiPlatformRules } from "../components/join/MultiPlatformRules";
-import { PlatformClassGuide } from "../components/join/PlatformClassGuide";
 import { RarityGuide } from "../components/join/RarityGuide";
 import { SectionTitle } from "../components/ui/SectionTitle";
 import { BADGE_IDS } from "../types";
+import { classDrawRule } from "../content/classes";
 import { followerCount, nextStage } from "../content/growth";
 import { WORLD } from "../content/world";
 import { formatNumber, withSuffix } from "../lib/text";
@@ -27,7 +29,7 @@ import { useGameData } from "../data/useGameData";
 
 const STEPS = [
   { icon: UserPlus, title: "Takip et", text: "Instagram, TikTok ya da YouTube'da OBA-Tales hesabını takip et. Birden fazlasında takip edersen daha güçlü başlarsın." },
-  { icon: Compass, title: "Sınıfın belli olur, adını sen seçersin", text: "Ana platformun sınıfını seçer: Kalkaneri, Okyeli ya da Ocakcan. Yorumuna “ad: Kahramanının Adı” yazarsan haritada o adla belirirsin." },
+  { icon: Compass, title: "Sınıfın kurayla belli olur, adını sen seçersin", text: "Kura seni Kalkaneri, Okyeli ya da Ocakcan yapar ve obayı dengede tutar; platformun sınıfı değiştirmez. Yorumuna “ad: Kahramanının Adı” yazarsan haritada o adla belirirsin." },
   { icon: MessageCircle, title: "Hikâyeye yön ver", text: "Yorumlarla yerlere ad koy, kapalı adaların açılmasına destek ol, rozet topla. Oba senin kararınla ilerler." },
 ] as const;
 
@@ -95,9 +97,12 @@ export default function JoinPage() {
       </section>
 
       <section aria-labelledby="siniflar" className="mt-14">
-        <SectionTitle title={<span id="siniflar">Hangi platform, hangi sınıf?</span>} description="OBA-Tales hesabını ilk takip ettiğin platform ana platformun olur ve sınıfını belirler." />
+        <SectionTitle
+          title={<span id="siniflar">Üç sınıf, tek kura</span>}
+          description={`Sınıfını platform değil kura belirler: obaya katıldığında ${classDrawRule(world.classDraw)}. Bir platformdan on kişi gelse de on Okyeli olmaz, oba hep dengede kalır.`}
+        />
         <div className="mt-5">
-          <PlatformClassGuide socialLinks={world.socialLinks} />
+          <ClassGuide socialLinks={world.socialLinks} characters={characters} classDraw={world.classDraw} />
         </div>
       </section>
 

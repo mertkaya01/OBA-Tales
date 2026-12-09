@@ -6,17 +6,21 @@
  *     elle liste (dosya tarayıcıda okunur; sunucuya yalnızca kullanıcı adları ve seçilen kahraman adları gider).
  *     Yorumunda "ad: Kara Şahin" yazan o adla doğar (src/lib/heroNames.ts). Önce önizleme, sonra "Haritaya ekle".
  *   · Yer adları: ad koyma oylaması (YouTube yorumları beğeniye göre ya da elle), "adını koyan @…" etiketi
- *   · Takipçiler: listede ara, tek tek düzenle (ad, unvan, nadirlik, rozet, puan, platform, yer), elle ekle, sil
+ *   · Takipçiler: listede ara, tek tek düzenle (ad, unvan, sınıf, nadirlik, rozet, puan, platform, yer), elle ekle, sil
+ *   · Sınıf kurası: sınıfların payı (yeni gelen payına göre en geride kalan sınıfa düşer) ve en az değişiklikle dengeleme
  *   · Bağlantılar: sosyal medya hesapları ve destek bağlantısı (üst menüde görünür)
  *   · Haritadan çıkar: çıkmak isteyen kişiler için
  *   · Sıfırla: örnek (sahte) takipçileri siler; "SIFIRLA" yazarak onaylanır
- *   · Yayına al: değişiklikler public/data/ içine yazılır; git ile commit + push yapınca site güncellenir
+ *   · Yayına al: veri denetimi ve otomatik düzeltme (platform sayısıyla uyuşmayan rozetler); değişiklikler public/data/
+ *     içine yazılır, git ile commit + push yapınca site güncellenir
  * Uç noktalar: scripts/yonetimPlugin.ts · kurallar: scripts/lib/followers.ts · dosya okuyucular: src/admin/followerFiles.ts
  */
-import { BookOpen, Download, FileUp, Link2, RefreshCw, ShieldAlert, Signpost, Sparkles, Trash2, Undo2, UserMinus, UserPlus, Users } from "lucide-react";
+import { BookOpen, Download, FileUp, Link2, RefreshCw, ShieldAlert, Shuffle, Signpost, Sparkles, Trash2, Undo2, UserMinus, UserPlus, Users, Wrench } from "lucide-react";
 import { api } from "../admin/adminApi";
 import { FollowersCard, LinksCard } from "../admin/FollowerEditor";
 import { PlaceNamingCard } from "../admin/PlaceNaming";
+import { ClassDrawCard } from "../admin/ClassDrawCard";
+import { button, danger, primary, secondary } from "../admin/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { parseFollowerFile, parsePastedComments, readFollowerFile, type FollowerEntry, type ReadFile } from "../admin/followerFiles";
 import { SectionTitle } from "../components/ui/SectionTitle";
@@ -84,10 +88,6 @@ function Card({ title, icon, children }: { title: string; icon: ReactNode; child
   );
 }
 
-const button = "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
-const primary = `${button} bg-gunozu-400 text-gece-900 hover:bg-gunozu-300`;
-const secondary = `${button} border border-white/15 text-buz-100 hover:bg-white/10`;
-const danger = `${button} bg-alev-500 text-white hover:bg-alev-400`;
 
 /** Platformdan takipçi listesinin nasıl alınacağı. Menü adları uygulama sürümüne göre biraz değişebilir. */
 const GUIDES: Readonly<Record<Platform, { title: string; steps: string[]; file: string; accept: string }>> = {
@@ -427,6 +427,10 @@ export default function AdminPage() {
         <FollowersCard onChanged={refresh} />
       </Card>
 
+      <Card title="Sınıf kurası" icon={<Shuffle aria-hidden className="size-5 text-gunozu-300" />}>
+        <ClassDrawCard onChanged={refresh} />
+      </Card>
+
       <Card title="Bağlantılar" icon={<Link2 aria-hidden className="size-5 text-buz-300" />}>
         <p className="mb-3 text-sm text-buz-300">Sosyal medya hesapların üst menüde ve Obaya Katıl sayfasında görünür; destek bağlantısı yoksa düğme "yakında" der.</p>
         <LinksCard />
@@ -611,9 +615,28 @@ export default function AdminPage() {
       </Card>
 
       <Card title="Kontrol et ve yayına al" icon={<Download aria-hidden className="size-5 rotate-180 text-gunozu-300" />}>
-        <button type="button" className={secondary} disabled={busy} onClick={() => void api<{ ok: boolean; output: string }>("/kontrol", {}).then(setCheck)}>
-          Veri denetimini çalıştır
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondary} disabled={busy} onClick={() => void api<{ ok: boolean; output: string }>("/kontrol", {}).then(setCheck)}>
+            Veri denetimini çalıştır
+          </button>
+          {check && !check.ok && /rozet/.test(check.output) && (
+            <button
+              type="button"
+              className={primary}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const r = await api<{ message: string }>("/onar", {});
+                  setCheck(await api<{ ok: boolean; output: string }>("/kontrol", {}));
+                  return r.message;
+                })
+              }
+            >
+              <Wrench aria-hidden className="size-4" />
+              Rozetleri düzelt
+            </button>
+          )}
+        </div>
         {check && <pre className={`mt-3 max-h-48 overflow-auto rounded-xl bg-black/40 p-3 text-xs ${check.ok ? "text-zumrut-300" : "text-alev-300"}`}>{check.output}</pre>}
         <p className="mt-3 text-sm text-buz-300">Her şey yolundaysa değişiklikleri sitene göndermek için terminalde:</p>
         <pre className="mt-2 overflow-auto rounded-xl bg-black/40 p-3 text-sm text-buz-100">{'git add public/data\ngit commit -m "Takipçiler güncellendi"\ngit push'}</pre>

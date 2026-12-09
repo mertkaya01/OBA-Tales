@@ -7,11 +7,22 @@
  *   serit    üstte kayarak gelen tek satırlık şerit ("@kara.sahin BİZİ UYARDI")
  *   kural    başlık ve satırlar (kural kartı)
  *   soru     "EN İYİ YORUM KARAR VERİR" ve seçenekler
+ *   liste    "DUR! ADINI BUL": obadaki bütün takipçilerin adları tam ekran (videoyu durdurup kendini arasın)
+ *   cagri    kapanış çağrısı: eylem → sonuç satırları ("TAKİP ET → yarın Kut Kapısı'ndan sen doğ")
+ *
+ * Bölüm boyunca duran üst çubuk (ProgressBar): obanın yoldaş sayısı ve bir sonraki büyüme eşiği; dün gelenlerle dolar.
  *
  * Ayrıca zamanlı altyazılar (her satır kendi diliminde kelime kelime), ad plakası pencereleri ve sahne saatleri.
  * Çizim: episodeDraw.ts · senaryo: episode.ts
  */
+import type { ClassId } from "../types";
 import type { CaptionState } from "./reel";
+
+/** Listede bir takipçi: adı ve sınıfının rengi. */
+export interface ListedName {
+  name: string;
+  cls: ClassId | null;
+}
 
 export const TONES = ["altin", "kizil", "mavi"] as const;
 export type Tone = (typeof TONES)[number];
@@ -22,7 +33,11 @@ export type OverlayContent =
   | { kind: "sayac"; value: number; label: string; sub: string }
   | { kind: "serit"; text: string; tone: Tone }
   | { kind: "kural"; title: string; lines: string[] }
-  | { kind: "soru"; title: string; question: string; options: string[] };
+  | { kind: "soru"; title: string; question: string; options: string[] }
+  | { kind: "liste"; title: string; sub: string; names: ListedName[] }
+  | { kind: "cagri"; title: string; lines: { verb: string; result: string }[] }
+  /** Sınıf kartı: rozet ("ÜÇ SINIFTAN BİRİ"), videodaki adı, oyundaki adı ve işi. Sınıfı platform değil kura belirler. */
+  | { kind: "sinif"; cls: ClassId; badge: string; title: string; name: string; line: string };
 
 export type OverlayKind = OverlayContent["kind"];
 
@@ -90,7 +105,7 @@ export function timedCaptionAt(list: readonly TimedCaption[], t: number): Captio
 
 // ── Ad plakaları ───────────────────────────────────────────────────
 
-export const TAG_MODES = ["yok", "secilen", "kadraj"] as const;
+export const TAG_MODES = ["yok", "secilen", "kadraj", "kahramanlar"] as const;
 export type TagMode = (typeof TAG_MODES)[number];
 
 export interface TagWindow {
@@ -123,4 +138,79 @@ export function hourAt(list: readonly HourMark[], t: number): number | null | un
   let current: number | null | undefined;
   for (const mark of list) if (mark.at <= t + 1e-6) current = mark.hour;
   return current;
+}
+
+// ── Üst çubuk ──────────────────────────────────────────────────────
+
+/** Bölüm boyunca duran oba büyümesi çubuğu. */
+export interface ProgressBar {
+  /** Dünkü sayı (çubuk buradan başlar) ve bugünkü sayı. */
+  from: number;
+  value: number;
+  /** Bir sonraki büyüme eşiği; null = bütün aşamalar açık. */
+  goal: number | null;
+  /** Eşikte ne olur (ör. "Gözcü kulesi"); büyük bir hedefte boş (çubukta "HEDEF" yazar). */
+  reward: string;
+  /** Çubuğun dolmaya başladığı saniye. */
+  growAt: number;
+  /** Büyük hedefe giden yoldaki büyüme aşamaları (çubukta işaret; sıradaki altta yazar). */
+  milestones?: readonly { value: number; name: string }[];
+  /** Çubuk bu saniyeden sonra görünür (açılış kancasında ekran sade kalsın). */
+  showAt?: number;
+  /** Gizemli çubuk: sayı yok, dolgu pusla örtülü (from ve value 0). */
+  mystery?: boolean;
+}
+
+/** Çubuğun dolma süresi (saniye). */
+export const BAR_GROW = 1.6;
+
+/** t anında çubuğun gösterdiği sayı (dolarken yavaşlayarak), dolumun kesirli hâli ve dolma bittikten sonraki parıltı (1 → 0). */
+export function barAt(bar: ProgressBar, t: number): { value: number; exact: number; flash: number } {
+  const k = Math.min(1, Math.max(0, (t - bar.growAt) / BAR_GROW));
+  const eased = 1 - (1 - k) ** 3;
+  const after = t - bar.growAt - BAR_GROW;
+  const flash = bar.value > bar.from && after >= -1e-6 ? Math.min(1, Math.max(0, 1 - after / 0.8)) : 0;
+  const exact = bar.from + (bar.value - bar.from) * eased;
+  return { value: Math.round(exact), exact, flash };
+}
+
+// ── Portal geçişi ──────────────────────────────────────────────────
+
+/** Kesmeden önce portalın açılıp ekranı ışığa boğduğu süre ve kesmeden sonra ışığın çekildiği süre (saniye). */
+export const PORTAL_OUT = 0.45;
+export const PORTAL_IN = 0.6;
+
+/**
+ * t anında portal geçişinin evresi: −1 → 0 kesmeye doğru (portal büyür, ekran ışıklanır), 0 → 1 kesmeden sonra
+ * (ışık dağılır, yeni sahne görünür). Geçiş yoksa null.
+ */
+export function portalAt(cuts: readonly number[], t: number): number | null {
+  for (const at of cuts) {
+    if (t >= at - PORTAL_OUT && t < at) return (t - at) / PORTAL_OUT;
+    if (t >= at && t < at + PORTAL_IN) return (t - at) / PORTAL_IN;
+  }
+  return null;
+}
+
+// ── Sahnede kimler görünür ─────────────────────────────────────────
+
+export const PEOPLE_MODES = ["hepsi", "kahramanlar", "yok"] as const;
+export type PeopleMode = (typeof PEOPLE_MODES)[number];
+
+export interface PeopleWindow {
+  at: number;
+  duration: number;
+  mode: Exclude<PeopleMode, "hepsi">;
+}
+
+/** t anında kimler görünür (pencere yoksa herkes). */
+export function peopleAt(list: readonly PeopleWindow[], t: number): PeopleMode {
+  for (const w of list) if (t >= w.at && t < w.at + w.duration) return w.mode;
+  return "hepsi";
+}
+
+/** "TAKİP ET → yarın kapıdan sen doğ" satırını eylem ve sonuç diye ayırır (ok ya da dikey çizgiyle). */
+export function splitCallLine(line: string): { verb: string; result: string } {
+  const [verb, ...rest] = line.split(/→|->|\|/);
+  return { verb: verb.trim(), result: rest.join(" ").trim() };
 }

@@ -7,6 +7,7 @@
  * Three.js bu değerleri (x, z) düzleminde, Leaflet ise [-y, x] olarak okur.
  */
 import type { GrowthRecord } from "../content/growth";
+import type { ClassId } from "./character";
 
 export const WORLD_SIZE = { width: 3200, height: 2240 } as const;
 
@@ -78,6 +79,16 @@ export interface SocialLinks {
   instagram: string | null;
   tiktok: string | null;
   youtube: string | null;
+}
+
+/**
+ * Sınıf kurasının ayarı (yönetim panelinden girilir). Yeni gelen yoldaş, payına göre en geride kalan sınıfa düşer
+ * (lib/rules.ts → drawClass). Eşit paylarda bu, takipçisi en az olan sınıftır. Payı 0 olan sınıf kapalıdır: kura oraya
+ * kimseyi atmaz (elle verilen sınıflar kalır).
+ */
+export interface ClassDrawSettings {
+  /** Sınıfların payı, 0–5 (ör. 2 : 1 : 1 → her iki Kalkaneri'ye bir Okyeli, bir Ocakcan). */
+  weights: Record<ClassId, number>;
 }
 
 /**
@@ -185,6 +196,8 @@ export interface WorldState {
   socialLinks: SocialLinks;
   /** Destek bağlantısı; yoksa üst menüdeki "Destek" düğmesi "yakında" der (yönetim panelinden girilir). */
   supportUrl: string | null;
+  /** Sınıf kurasının payları (yazılmazsa eşit: 1 : 1 : 1). */
+  classDraw: ClassDrawSettings;
   /** Hikâye: gün ve gelen kahramanlar (yazılmazsa 1. gün, kimse yok). */
   story: StoryState;
   /** Oba büyümesi: aşamaların açılış anları (content/growth.ts; yazılmazsa boş). */

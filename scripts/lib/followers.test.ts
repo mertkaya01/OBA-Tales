@@ -68,3 +68,20 @@ describe("yorumla kahraman adı", () => {
     expect(r.rejectedNames).toEqual([{ handle: "zq.kufur", name: "siktir", reason: "uygunsuz söz" }]);
   });
 });
+
+describe("içe aktarımda sınıf kurası", () => {
+  const empty = { version: 1 as const, season: 1, generatedAt: "2026-11-01T00:00:00.000Z", characters: [] };
+  const entries = Array.from({ length: 10 }, (_, i) => ({ platform: "tiktok" as const, handle: `zq.kura.${i}`, displayName: "" }));
+
+  it("aynı platformdan on kişi gelse de sınıflar dengede kalır", () => {
+    const counts = { kalkaneri: 0, okyeli: 0, ocakcan: 0 };
+    for (const c of applyEntries(entries, { roster: empty, classDraw: { weights: { kalkaneri: 1, okyeli: 1, ocakcan: 1 } } }).roster.characters) counts[c.class.id]++;
+    expect(Object.values(counts).sort()).toEqual([3, 3, 4]);
+  });
+
+  it("paneldeki paylara uyar: payı 0 olan sınıfa kimse düşmez", () => {
+    const classes = applyEntries(entries, { roster: empty, classDraw: { weights: { kalkaneri: 2, okyeli: 0, ocakcan: 3 } } }).roster.characters.map((c) => c.class.id);
+    expect(classes.filter((c) => c === "kalkaneri")).toHaveLength(4);
+    expect(classes.filter((c) => c === "ocakcan")).toHaveLength(6);
+  });
+});

@@ -30,12 +30,15 @@ import { useWorldTime } from "../state/useWorldTime";
 import { REEL, ensureReelFonts } from "../studio/compositor";
 import { WEATHER_LABELS, compileEpisode, sceneIndexAt, sceneStarts, type CompileEnv, type PlaceTarget } from "../studio/episode";
 import { EpisodeEditor, type PlaceOption } from "../studio/EpisodeEditor";
+import type { PeopleMode } from "../studio/overlays";
 import { QUALITIES, loadLibrary, loadMode, loadQuality, saveLibrary, saveMode, saveQuality, type EpisodeLibrary, type QualityId, type StudioMode } from "../studio/episodeStore";
 import { downloadBlob, pickMimeType, recordingSupported, reelFilename, startRecording, type Recording } from "../studio/recorder";
 import { TEMPLATE_IDS, TEMPLATE_LABELS, buildTemplate, createTimeline, signatureFrom, totalDuration, type ReelScript, type StudioContext, type TemplateId, type Timeline } from "../studio/reel";
 import { ReelPainter, StudioDevHandle, StudioDirector } from "../studio/StudioStage";
 import { PLACE_IDS, WEATHERS, WORLD_SIZE, type PlaceId, type Weather } from "../types";
 import { LANDMARKS, VILLAGES, placeAnchors } from "../world3d/layout";
+import { PORTAL_HEART } from "../world3d/Portal";
+import { kutadaSites } from "../world3d/story/kutadaSites";
 import { useWorldScene } from "../world3d/useWorldScene";
 import { WorldContent } from "../world3d/WorldContent";
 
@@ -98,7 +101,13 @@ export default function StudioPage() {
   const [heroQuery, setHeroQuery] = useState("mhellingtr");
   // Doğuş sahnesinde henüz doğmamış kahramanlar sahneden çıkarılır (yönetmen söyler).
   const [hiddenHeroes, setHiddenHeroes] = useState<readonly string[]>([]);
-  const stageCharacters = useMemo(() => (hiddenHeroes.length ? data.characters.filter((c) => !hiddenHeroes.includes(c.id)) : data.characters), [data.characters, hiddenHeroes]);
+  // Günlük bölümde sahne sahne kimler görünür: obayı tanıtırken kimse, sınıf sahnelerinde yalnızca kahramanlar.
+  const [people, setPeople] = useState<PeopleMode>("hepsi");
+  const stageCharacters = useMemo(() => {
+    if (people === "yok") return [];
+    const shown = people === "kahramanlar" ? data.characters.filter((c) => c.roleType === "hero") : data.characters;
+    return hiddenHeroes.length ? shown.filter((c) => !hiddenHeroes.includes(c.id)) : shown;
+  }, [data.characters, hiddenHeroes, people]);
   const [hourId, setHourId] = useState("sablon");
   const [templateWeather, setTemplateWeather] = useState<Weather>(data.world.weather);
   const [showCards, setShowCards] = useState(true);
@@ -126,12 +135,15 @@ export default function StudioPage() {
 
   // ── Dünyadaki yerler ─────────────────────────────────────────────
   const anchors = useMemo(() => placeAnchors(terrain), [terrain]);
+  // Takipçilerin kampı: ateşin yeri (gözcü kulesi, demirci ve öbür büyüme yapıları çevresinde).
+  const camp = useMemo(() => kutadaSites(terrain, data.world.seed).yoldas?.fire ?? null, [terrain, data.world.seed]);
   const placeName = useCallback((id: PlaceId) => data.world.namedPlaces.find((p) => p.place === id)?.name ?? PLACE_NAMES[id], [data.world.namedPlaces]);
   const places = useMemo<PlaceOption[]>(() => {
     const out: PlaceOption[] = [
       { value: "takimada", label: "Takımada (bütün adalar)", group: "Genel" },
       { value: "kapi", label: "Kut Kapısı", group: "Genel" },
       { value: "oba", label: `${placeName("konuk_obasi")} (kahramanların obası)`, group: "Genel" },
+      { value: "kamp", label: "Yoldaş kampı (takipçilerin ateşi, büyüme yapıları)", group: "Genel" },
       ...arrivedHeroes.map((h) => ({ value: `kahraman:${h.id}`, label: `${h.displayName} · ${h.title}`, group: "Kahramanlar (takip eder)" })),
     ];
     for (const id of PLACE_IDS) {
@@ -153,8 +165,9 @@ export default function StudioPage() {
       overview: OVERVIEW,
       resolve: (place) => {
         if (place === "takimada") return OVERVIEW;
-        if (place === "kapi") return LANDMARKS.kutKapisi;
+        if (place === "kapi") return { ...LANDMARKS.kutKapisi, heart: PORTAL_HEART };
         if (place === "oba") return KONUK_OBASI.center;
+        if (place === "kamp") return camp ?? KONUK_OBASI.center;
         if (place.startsWith("kahraman:")) return follow(place.slice(9));
         if (place.startsWith("yoldas:")) {
           const key = place.slice(7).toLowerCase();
@@ -166,8 +179,9 @@ export default function StudioPage() {
       },
       heroById: (id) => arrivedHeroes.find((h) => h.id === id),
       arrivedHeroes: arrivedHeroes.map((h) => h.id),
+      followers: data.characters.filter((c) => c.roleType === "follower").map((c) => ({ name: c.displayName, cls: c.class.id })),
     };
-  }, [data.characters, data.characterById, placements, anchors, arrivedHeroes]);
+  }, [data.characters, data.characterById, placements, anchors, arrivedHeroes, camp]);
 
   // ── Hazır şablonun dünyadaki yerleri ─────────────────────────────
   const hero = useMemo(() => lookupHero(data.characters, heroQuery).hero, [data.characters, heroQuery]);
@@ -424,9 +438,9 @@ export default function StudioPage() {
                 onCreated={({ gl }) => gl.setClearColor(TERRAIN_COLORS.deepSea)}
               >
                 <WorldContent scene={scene} characters={stageCharacters} animate pixelSize={2} weather={weather} />
-                <StudioDirector timeline={timelineRef} scene={scene} onHiddenHeroes={setHiddenHeroes} />
+                <StudioDirector timeline={timelineRef} scene={scene} onHiddenHeroes={setHiddenHeroes} onPeople={setPeople} />
                 <ReelPainter timeline={timelineRef} scene={scene} characters={stageCharacters} />
-                <StudioDevHandle timeline={timelineRef} />
+                <StudioDevHandle timeline={timelineRef} scene={scene} />
               </Canvas>
             </div>
             <canvas
@@ -523,6 +537,7 @@ export default function StudioPage() {
               onLibrary={setLibrary}
               places={places}
               heroes={heroOptions}
+              followerCount={env.followers?.length ?? 0}
               activeScene={activeScene}
               onSeek={seek}
               onPlayFrom={(t) => void play(t)}

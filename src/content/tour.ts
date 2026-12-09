@@ -29,7 +29,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "kahramanlar",
     target: "oba",
     title: "İlk üç kahraman",
-    text: "Kapıdan ilk geçenler onlar oldu: Yıldızların Okçusu mhellingtr, Gün Kılıçlı Alp egetunce ve Alev Hatun BinTaş. Birine dokun, yeteneğini gör.",
+    text: "Kapıdan ilk geçenler onlar oldu: Yıldızların Okçusu Kaya, Gün Kılıçlı Alp Tunce ve Bin Taşlı Ocağın Kızı Alev Hatun. Birine dokun, yeteneğini gör.",
   },
   {
     id: "oba",

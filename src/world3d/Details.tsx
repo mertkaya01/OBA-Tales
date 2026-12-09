@@ -15,7 +15,8 @@ import { scatterSeaRocks, scatterTufts } from "./layout";
 import { isHiddenAt, type LandVisibility } from "../game/visibility";
 import { foggedLambert } from "./materials";
 import type { FogUniforms } from "./shaders/fog";
-import { WATER_LEVEL, groundY, worldZoomOf } from "./worldScale";
+import { cameraWorldZoom } from "./cameraView";
+import { WATER_LEVEL, groundY } from "./worldScale";
 
 const TUFT = merge(cone(0.42, 2.2, 3, { at: [0, 1.1, 0] }), cone(0.38, 1.7, 3, { at: [0.6, 0.85, 0.15], rz: -0.35 }), cone(0.38, 1.9, 3, { at: [-0.55, 0.95, -0.15], rz: 0.35 }));
 const FLOWER = merge(cylinder(0.1, 0.1, 1.6, 3, { at: [0, 0.8, 0] }), box(0.8, 0.5, 0.8, { at: [0, 1.75, 0], ry: 0.6 }), box(0.5, 0.4, 0.5, { at: [0.7, 1.3, 0.3], ry: 0.2 }));
@@ -76,7 +77,7 @@ export function Details({ terrain, seed, fogUniforms, visibility, animate }: Det
   const { camera, size } = useThree();
 
   useFrame(({ clock }) => {
-    if (tuftGroup.current) tuftGroup.current.visible = worldZoomOf((camera as { zoom: number }).zoom, size) >= TUFT_ZOOM;
+    if (tuftGroup.current) tuftGroup.current.visible = cameraWorldZoom(camera, size) >= TUFT_ZOOM;
     const t = animate ? clock.elapsedTime : 0;
     boats.forEach((boat, i) => {
       const group = boatRefs.current[i];

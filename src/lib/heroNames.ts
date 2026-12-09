@@ -135,7 +135,7 @@ const BLOCKED_WORDS = new Set(
 /** Kadronun ve sitenin adları: takipçiler bunları taşıyamaz (karışıklık ve taklit olmasın). */
 const RESERVED = new Set(
   [
-    "Baturay", "Dede Toygar", "Toygar", "Alptuğ", "Süheyla", "Kürşat", "Yalvaç", "Işıkay", "egetunce", "mhellingtr", "BinTaş",
+    "Baturay", "Dede Toygar", "Toygar", "Alptuğ", "Süheyla", "Kürşat", "Yalvaç", "Işıkay", "egetunce", "mhellingtr", "BinTaş", "Tunce", "Kaya", "Alev Hatun",
     "OBA-Tales", "Oba Tales", "Kökobası", "Yönetici", "Yönetim", "Admin", "Moderatör", "Kut Kapısı",
   ].map((n) => compactName(n).replace(/\s/g, "")),
 );

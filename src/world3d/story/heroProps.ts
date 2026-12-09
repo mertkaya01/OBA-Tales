@@ -178,7 +178,7 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
     return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
   })();
 
-  // ── Balta: sap kolun uzantısı gibi aşağı-öne; ağız öne bakar (BinTaş'ta da: ateş başında baltasını biler) ──
+  // ── Balta: sap kolun uzantısı gibi aşağı-öne; ağız öne bakar (Alev Hatun'da da: ateş başında baltasını biler) ──
   let axe: Object3D | null = null;
   if (hand && grip) {
     const handle = new CylinderGeometry(0.065, 0.075, 1.4, 6).translate(0, -0.52, 0);
@@ -231,7 +231,7 @@ export function attachHeroProps(root: Object3D, hero: ArrivalHeroId): HeroPropSe
     attach(chest, woodBundle, new Vector3(...rig.wood), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.12));
   }
 
-  // ── Su testisi (BinTaş): omzunda ──
+  // ── Su testisi (Alev Hatun): omzunda ──
   let jug: Object3D | null = null;
   if (chest && hero === "bintas") {
     const profile = [

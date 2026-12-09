@@ -3,12 +3,16 @@
  *
  * Bir bölüm sahnelerden oluşur. Her sahnenin:
  *   yeri        takımada, Kut Kapısı, oba, bir kahraman ya da yoldaş (kamera onu takip eder), bir ada ya da anıt
- *   hareketi    takımadadan iniş, önceki sahneden uçuş, yaklaş, uzaklaş, etrafında dön, sabit
+ *   kamerası    harita (ortografik piksel diorama) ya da sinema (perspektif: göz hizası, yakın plan, alçak açı, havadan)
+ *   hareketi    takımadadan iniş, önceki sahneden uçuş, yaklaş, uzaklaş, etrafında dön, sabit, yana kayma
  *   altyazısı   satır satır; her satır sahnenin kendi diliminde kelime kelime belirir
- *   katmanları  kapak, dünün kararı, sayaç, şerit, kural, soru (overlays.ts)
+ *   katmanları  kapak, dünün kararı, sayaç, şerit, kural, soru, "dur, adını bul" listesi, kapanış çağrısı (overlays.ts)
  *   ad plakaları seçilen yoldaşların ya da kadrajdakilerin üstünde adları
  *   saati       bölümün saati ya da sahneye özel (ör. düğüm gece)
  *   efekti      kahramanların Kut Kapısı'ndan doğuşu ya da bir kahramanın yetenek gösterisi
+ *
+ * Bölüm boyunca üstte obanın büyüme çubuğu durabilir: yoldaş sayısı (haritadan ya da elle), dün gelenlerle dolar ve bir
+ * sonraki eşiği (content/growth.ts) gösterir.
  *
  * Hikâye, adlar ve düşmanlar serbest metindir; format sabittir. Metinlerde {gun} ve {baslik} bölümün günüyle ve
  * adıyla değişir (ertesi güne kopyalayınca kendiliğinden güncellenir).
@@ -16,15 +20,33 @@
  * Bölüm JSON olarak saklanır (tarayıcıda ve dışa aktarılan dosyada); içe aktarılan dosya normalizeEpisode ile
  * denetlenir: bilinmeyen alanlar atılır, sayılar sınırlara çekilir, bozuk sahne ya da kart düşer.
  */
-import { WEATHERS, type Character, type Coordinates, type Weather } from "../types";
-import { TAG_MODES, TONES, type HourMark, type OverlayContent, type TagMode, type TagWindow, type TimedCaption, type TimedOverlay, type Tone } from "./overlays";
-import type { CamPose, Ease, PerformanceCue, ReelScript, Shot } from "./reel";
+import { CLASS_IDS, WEATHERS, type Character, type ClassId, type Coordinates, type Weather } from "../types";
+import { CLASSES } from "../content/classes";
+import { GROWTH_STAGES, nextStage } from "../content/growth";
+import {
+  PEOPLE_MODES,
+  splitCallLine,
+  TAG_MODES,
+  TONES,
+  type HourMark,
+  type ListedName,
+  type OverlayContent,
+  type PeopleMode,
+  type PeopleWindow,
+  type ProgressBar,
+  type TagMode,
+  type TagWindow,
+  type TimedCaption,
+  type TimedOverlay,
+  type Tone,
+} from "./overlays";
+import type { CamPose, CinemaLens, Ease, PerformanceCue, ReelScript, Shot } from "./reel";
 import type { SkillSegment } from "./skillShow";
 import { isSkillId, SKILLS } from "../world3d/story/combat";
 
 export const EPISODE_VERSION = 1;
 
-export const MOTIONS = ["inis", "ucus", "yaklas", "uzaklas", "don", "sabit"] as const;
+export const MOTIONS = ["inis", "ucus", "yaklas", "uzaklas", "don", "sabit", "kayma", "dalis"] as const;
 export type Motion = (typeof MOTIONS)[number];
 export const MOTION_LABELS: Readonly<Record<Motion, string>> = {
   inis: "Takımadadan iniş",
@@ -33,9 +55,60 @@ export const MOTION_LABELS: Readonly<Record<Motion, string>> = {
   uzaklas: "Uzaklaş",
   don: "Etrafında dön",
   sabit: "Sabit (hafif kayma)",
+  kayma: "Yana kayma (kalabalığın önünden)",
+  dalis: "Dalış (yüksekten yerin kalbine, ör. kapının ışığına)",
 };
 
-export const DOC_OVERLAY_KINDS = ["kapak", "karar", "sayac", "serit", "kural", "soru"] as const;
+/** Sahnenin kamerası: harita ortografik piksel dioramadır; ötekiler perspektif sinema kamerası (ufuk ve gök görünür). */
+export const CAMERA_STYLES = ["harita", "goz", "yakin", "alcak", "havadan"] as const;
+export type CameraStyle = (typeof CAMERA_STYLES)[number];
+export const CAMERA_LABELS: Readonly<Record<CameraStyle, string>> = {
+  harita: "Harita (kuş bakışı diorama)",
+  goz: "Göz hizası (sinema)",
+  yakin: "Yakın plan, baş hizası (sinema)",
+  alcak: "Alçak açı, aşağıdan (sinema)",
+  havadan: "Havadan, ufuk görünür (sinema)",
+};
+
+/** Sinema kamerasında yakınlığın (1–22) uzaklık karşılığı: 22 → 5 birim (baş ve omuz), 18 → ≈12 (boy), 1 → 600 (ada). */
+export function cinemaDistance(zoom: number): number {
+  return 5 * 120 ** ((LIMITS.zoom.max - clampZoom(zoom)) / (LIMITS.zoom.max - LIMITS.zoom.min));
+}
+
+/** Düzenleyicide yakınlığın adı (sinema kamerasında plan adı). */
+export function shotSizeLabel(zoom: number, camera: CameraStyle): string {
+  if (camera === "harita") {
+    if (zoom < 2) return "bütün adalar";
+    if (zoom < 4) return "ada";
+    if (zoom < 8) return "oba";
+    if (zoom < 14) return "yakın";
+    return "çok yakın";
+  }
+  const d = cinemaDistance(zoom);
+  if (d < 9) return "baş ve omuz";
+  if (d < 16) return "boy planı";
+  if (d < 35) return "birkaç kişi";
+  if (d < 80) return "kalabalık";
+  if (d < 200) return "oba";
+  return "ada";
+}
+
+/** Sinema merceği: karakter ≈ 8,3 birim boyunda; yakında baş hizasına, uzakta göğüs hizasına bakılır. */
+export function lensFor(camera: Exclude<CameraStyle, "harita">, distance: number, side = 0): CinemaLens {
+  const head = 4 + Math.min(2.8, 14 / distance);
+  switch (camera) {
+    case "goz":
+      return { fov: 40, distance, look: head, rise: 1.5 + distance * 0.06, side };
+    case "yakin":
+      return { fov: 32, distance, look: head + 0.8, rise: 2 + distance * 0.1, side };
+    case "alcak":
+      return { fov: 46, distance, look: head, rise: -(head - 1.4), side };
+    case "havadan":
+      return { fov: 45, distance, look: 2, rise: distance * 0.3, side };
+  }
+}
+
+export const DOC_OVERLAY_KINDS = ["kapak", "karar", "sayac", "serit", "kural", "soru", "liste", "cagri", "sinif"] as const;
 export type DocOverlayKind = (typeof DOC_OVERLAY_KINDS)[number];
 export const OVERLAY_LABELS: Readonly<Record<DocOverlayKind, string>> = {
   kapak: "Kapak yazısı (gün ve başlık)",
@@ -44,7 +117,30 @@ export const OVERLAY_LABELS: Readonly<Record<DocOverlayKind, string>> = {
   serit: "Şerit (alıntı, uyarı)",
   kural: "Kural kartı",
   soru: "Soru kartı",
+  liste: "Dur, adını bul (bütün takipçiler)",
+  cagri: "Kapanış çağrısı (takip et, beğen, yorum)",
+  sinif: "Sınıf kartı (üç sınıftan biri: adı ve işi)",
 };
+
+/** Videoda sınıfların adı (oyundaki arketip adının izleyiciye tanıdık karşılığı) ve kartın alt satırı. */
+export const CLASS_TITLES: Readonly<Record<ClassId, string>> = { kalkaneri: "Savaşçı", okyeli: "Okçu", ocakcan: "Şifacı" };
+export const CLASS_LINES: Readonly<Record<ClassId, string>> = {
+  kalkaneri: "Ön safta durur, obayı korur",
+  okyeli: "Uzaktan vurur, yolu açar",
+  ocakcan: "Can verir, obayı sıcak tutar",
+};
+
+/** Sahnede kimler görünür: herkes, yalnızca kahramanlar (takipçiler gizli) ya da kimse (yer tanıtımı). */
+export const PEOPLE_LABELS: Readonly<Record<PeopleMode, string>> = {
+  hepsi: "Herkes",
+  kahramanlar: "Yalnızca kahramanlar",
+  yok: "Kimse (yalnızca yer)",
+};
+
+/** Sahneye giriş: düz kesme ya da portaldan ışıklı geçiş. */
+export const TRANSITIONS = ["kesme", "portal"] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+export const TRANSITION_LABELS: Readonly<Record<Transition, string>> = { kesme: "Düz kesme", portal: "Portaldan ışıklı geçiş" };
 export const TONE_LABELS: Readonly<Record<Tone, string>> = { altin: "Altın", kizil: "Kızıl", mavi: "Mavi" };
 export const HOUR_CHOICES: readonly { hour: number; label: string }[] = [
   { hour: 6.5, label: "Şafak (06:30)" },
@@ -58,7 +154,12 @@ export const HOUR_CHOICES: readonly { hour: number; label: string }[] = [
 
 export const WEATHER_LABELS: Readonly<Record<Weather, string>> = { acik: "Açık", kar: "Kar", tipi: "Tipi" };
 
-export const TAG_MODE_LABELS: Readonly<Record<TagMode, string>> = { yok: "Yok", secilen: "Seçtiğim yoldaşlar", kadraj: "Kadrajdakiler (en yakın 10)" };
+export const TAG_MODE_LABELS: Readonly<Record<TagMode, string>> = {
+  yok: "Yok",
+  secilen: "Seçtiğim yoldaşlar",
+  kadraj: "Kadrajdakiler (en yakın 10)",
+  kahramanlar: "Yalnızca kahramanlar",
+};
 
 /** Bölümün içindeki kart: zamanı sahnenin başından sayılır. */
 export type DocOverlay = { id: string; at: number; duration: number } & (
@@ -68,6 +169,9 @@ export type DocOverlay = { id: string; at: number; duration: number } & (
   | { kind: "serit"; text: string; tone: Tone }
   | { kind: "kural"; title: string; lines: string[] }
   | { kind: "soru"; title: string; question: string; options: string[] }
+  | { kind: "liste"; title: string; sub: string }
+  | { kind: "cagri"; title: string; lines: string[] }
+  | { kind: "sinif"; cls: ClassId }
 );
 
 export type SceneEffect =
@@ -97,12 +201,35 @@ export interface Scene {
   zoom: number;
   /** Kameranın yörünge açısı (derece; 0 = güneyden kuzeye bakar). */
   angle: number;
+  /** Harita kamerası ya da sinema kamerası (göz hizası, yakın plan, alçak açı, havadan). */
+  camera: CameraStyle;
   /** Sahnenin saati; null = bölümün saati. */
   hour: number | null;
   captions: string[];
   overlays: DocOverlay[];
   tags: { mode: TagMode; handles: string[] };
   effect: SceneEffect;
+  /** Sahnede kimler görünür (oba tanıtımında kimse, sınıf tanıtımında yalnızca kahramanlar). */
+  people: PeopleMode;
+  /** Sahneye giriş: düz kesme ya da portaldan ışıklı geçiş. */
+  transition: Transition;
+}
+
+/** Bölüm boyunca üstte duran oba büyümesi çubuğu. */
+export interface EpisodeBar {
+  show: boolean;
+  /** Obadaki yoldaş sayısı; null = haritadaki takipçi sayısı. */
+  value: number | null;
+  /** Dün gelen yoldaş: çubuk (sayı − dün gelen)'den dolar. */
+  gained: number;
+  /** Çubuğun dolmaya başladığı saniye. */
+  growAt: number;
+  /** Büyük hedef (ör. 100 yoldaş); null = bir sonraki büyüme eşiği. */
+  goal: number | null;
+  /** Çubuk bu saniyeden sonra görünür. */
+  showAt: number;
+  /** Gizemli çubuk: sayı yazmaz ("OBA ??? / 100"), dolgu pusla örtülü; kaç kişi olduğunu izleyen sitede görür. */
+  mystery: boolean;
 }
 
 export interface EpisodeDoc {
@@ -110,6 +237,7 @@ export interface EpisodeDoc {
   id: string;
   day: number;
   title: string;
+  bar: EpisodeBar;
   /** Bölümün saati; null = şimdiki adalar saati. */
   hour: number | null;
   weather: Weather;
@@ -136,8 +264,23 @@ function overlay<K extends DocOverlay["kind"]>(kind: K, at: number, duration: nu
 }
 
 function scene(fields: Partial<Scene> & Pick<Scene, "label" | "duration" | "place" | "motion" | "zoom">): Scene {
-  return { id: newId(), angle: 0, hour: null, captions: [], overlays: [], tags: { mode: "yok", handles: [] }, effect: { kind: "yok" }, ...fields };
+  return {
+    id: newId(),
+    angle: 0,
+    camera: "harita",
+    hour: null,
+    captions: [],
+    overlays: [],
+    tags: { mode: "yok", handles: [] },
+    effect: { kind: "yok" },
+    people: "hepsi",
+    transition: "kesme",
+    ...fields,
+  };
 }
+
+/** Hazır bölümler (pilot.ts) kart ve sahneyi alanlarıyla birlikte kurar. */
+export { overlay as makeOverlay, scene as makeScene };
 
 /** Yeni bir kart: türüne göre boş alanlarla. */
 export function newOverlay(kind: DocOverlayKind, at = 0): DocOverlay {
@@ -154,8 +297,19 @@ export function newOverlay(kind: DocOverlayKind, at = 0): DocOverlay {
       return overlay("kural", at, 5, { title: "", lines: [] });
     case "soru":
       return overlay("soru", at, 5, { title: "EN İYİ YORUM KARAR VERİR", question: "", options: [] });
+    case "liste":
+      return overlay("liste", at, 4.5, { title: "DUR! ADINI BUL", sub: "{sayi} yoldaş obada" });
+    case "cagri":
+      return overlay("cagri", at, 5, { title: "YARIN SIRA SENDE", lines: [...CALL_LINES] });
+    case "sinif":
+      return overlay("sinif", at, 4, { cls: "kalkaneri" });
   }
 }
+
+/** Kapanış çağrısının hazır satırları: her etkileşimin dünyada neye dönüştüğü. */
+export const CALL_LINES = ["TAKİP ET → yarın Kut Kapısı'ndan sen doğ", "BEĞEN → ateşe bir odun", "YORUMA ad: YAZ → karakterinin adı olsun"] as const;
+
+export const DEFAULT_BAR: EpisodeBar = { show: true, value: null, gained: 0, growAt: 3, goal: null, showAt: 0, mystery: false };
 
 /** Yeni boş sahne. */
 export function newScene(label = "Yeni sahne"): Scene {
@@ -169,6 +323,7 @@ export function defaultEpisode(day = 1): EpisodeDoc {
     id: newId(),
     day,
     title: "",
+    bar: { ...DEFAULT_BAR },
     hour: 16.5,
     weather: "kar",
     updatedAt: new Date().toISOString(),
@@ -283,7 +438,26 @@ function normalizeOverlay(raw: unknown): DocOverlay | null {
       return { ...base, kind: "kural", title: str(raw.title, 40), lines: strList(raw.lines, 5, 50) };
     case "soru":
       return { ...base, kind: "soru", title: str(raw.title, 40), question: str(raw.question, 80), options: strList(raw.options, 4, 40) };
+    case "liste":
+      return { ...base, kind: "liste", title: str(raw.title, 40), sub: str(raw.sub, 60) };
+    case "cagri":
+      return { ...base, kind: "cagri", title: str(raw.title, 40), lines: strList(raw.lines, 4, 60) };
+    case "sinif":
+      return { ...base, kind: "sinif", cls: pick(raw.cls, CLASS_IDS, "kalkaneri") };
   }
+}
+
+function normalizeBar(raw: unknown): EpisodeBar {
+  if (!isRecord(raw)) return { ...DEFAULT_BAR, show: false };
+  return {
+    show: raw.show === true,
+    value: raw.value === null || raw.value === undefined ? null : Math.round(num(raw.value, 0, 1e6, 0)),
+    gained: Math.round(num(raw.gained, 0, 1e6, 0)),
+    growAt: num(raw.growAt, 0, 600, DEFAULT_BAR.growAt),
+    goal: raw.goal === null || raw.goal === undefined ? null : Math.round(num(raw.goal, 1, 1e6, 100)),
+    showAt: num(raw.showAt, 0, 600, 0),
+    mystery: raw.mystery === true,
+  };
 }
 
 function normalizeEffect(raw: unknown): SceneEffect {
@@ -305,11 +479,14 @@ function normalizeScene(raw: unknown): Scene | null {
     motion: pick(raw.motion, MOTIONS, "sabit"),
     zoom: num(raw.zoom, LIMITS.zoom.min, LIMITS.zoom.max, 8),
     angle: num(raw.angle, -360, 360, 0),
+    camera: pick(raw.camera, CAMERA_STYLES, "harita"),
     hour: raw.hour === null || raw.hour === undefined ? null : num(raw.hour, 0, 24, 12),
     captions: strList(raw.captions, LIMITS.captions, 160),
     overlays: (Array.isArray(raw.overlays) ? raw.overlays : []).map(normalizeOverlay).filter((o): o is DocOverlay => o !== null).slice(0, LIMITS.overlays),
     tags: { mode: pick(tags.mode, TAG_MODES, "yok"), handles: strList(tags.handles, 20, 40) },
     effect: normalizeEffect(raw.effect),
+    people: pick(raw.people, PEOPLE_MODES, "hepsi"),
+    transition: pick(raw.transition, TRANSITIONS, "kesme"),
   };
 }
 
@@ -323,6 +500,7 @@ export function normalizeEpisode(raw: unknown): EpisodeDoc | null {
     id: id(raw.id),
     day: Math.round(num(raw.day, 0, 9999, 1)),
     title: str(raw.title, 60),
+    bar: normalizeBar(raw.bar),
     hour: raw.hour === null ? null : num(raw.hour, 0, 24, 17),
     weather: pick(raw.weather, WEATHERS, "kar"),
     scenes,
@@ -390,6 +568,8 @@ export interface PlaceTarget {
   y: number;
   /** Kamera bu karakteri takip eder. */
   follow?: string;
+  /** Yerin kalbinin zeminden yüksekliği (ör. Kut Kapısı'nın girdabı); dalış çekimi oraya girer. */
+  heart?: number;
 }
 
 export interface CompileEnv {
@@ -400,12 +580,77 @@ export interface CompileEnv {
   heroById: (id: string) => Character | undefined;
   /** Doğuş efektinde kahraman seçilmemişse: gelmiş kahramanların hepsi (geliş sırası). */
   arrivedHeroes: readonly string[];
+  /** Obadaki takipçiler (katılış sırasıyla): "dur, adını bul" listesi ve üst çubuğun sayısı. */
+  followers?: readonly ListedName[];
 }
 
 const DEG = Math.PI / 180;
+/**
+ * Doğuş sahnesinde geliş sinemasının ilk saniyesi (oyunda kameranın kapıya uçuşu) atlanır: stüdyonun kendi kamerası
+ * var, kapı sahne açılır açılmaz parlamaya başlar (sinemanın 1,0. saniyesi sahnenin 0,4. saniyesine düşer).
+ */
+const ARRIVAL_LEAD = 0.6;
 const clampZoom = (z: number) => Math.min(LIMITS.zoom.max, Math.max(LIMITS.zoom.min, z));
 
+/** Sinema sahnesinin çekimi: mercek uçlar arasında yumuşakça değişir (uzaklık, yükseklik, yana kayma). */
+function cinemaShot(s: Scene, camera: Exclude<CameraStyle, "harita">, target: PlaceTarget, previous: CamPose | null): Shot {
+  const yaw = s.angle * DEG;
+  const zoom = clampZoom(s.zoom);
+  const distance = cinemaDistance(zoom);
+  const at = { x: target.x, z: target.y, zoom, ...(target.follow ? { follow: target.follow } : {}) };
+  const lens = (d: number, side = 0) => lensFor(camera, d, side);
+  const sky = (d: number) => lensFor("havadan", d);
+  let from: CamPose;
+  let to: CamPose = { ...at, yaw, lens: lens(distance) };
+  let ease: Ease = "inOut";
+  switch (s.motion) {
+    case "inis":
+      // Vinç inişi: yükseklerden ufku göstererek göz hizasına.
+      from = { ...at, yaw: yaw + 0.5, lens: sky(Math.max(420, distance * 4)) };
+      break;
+    case "ucus":
+      // Önceki sinema çekiminden kesintisiz; harita çekiminden geliyorsa onun baktığı yerin üstünden alçalır.
+      from = previous?.lens ? previous : { x: previous?.x ?? at.x, z: previous?.z ?? at.z, zoom, yaw: yaw + 0.4, lens: sky(Math.max(380, distance * 3)) };
+      break;
+    case "yaklas":
+      from = { ...at, yaw: yaw + 0.15, lens: lens(distance * 1.9) };
+      ease = "out";
+      break;
+    case "uzaklas":
+      from = { ...at, yaw, lens: lens(distance) };
+      to = { ...at, yaw: yaw - 0.15, lens: lens(distance * 1.9) };
+      break;
+    case "don":
+      from = { ...at, yaw, lens: lens(distance) };
+      to = { ...at, yaw: yaw - 1.1, lens: lens(distance) };
+      ease = "linear";
+      break;
+    case "sabit":
+      from = { ...at, yaw, lens: lens(distance) };
+      to = { ...at, yaw: yaw - 0.08, lens: lens(distance * 0.95) };
+      ease = "linear";
+      break;
+    case "kayma":
+      from = { ...at, yaw, lens: lens(distance, -distance * 0.7) };
+      to = { ...at, yaw, lens: lens(distance, distance * 0.7) };
+      ease = "linear";
+      break;
+    case "dalis": {
+      // Yüksekten, biraz yandan başlar; hızlanarak yerin kalbine (kapının ışığına) göz hizasında yaklaşır. Işık ekranı
+      // kaplayınca durur (daha yakında halkanın arkası görünür): içeri giriş portal geçişiyle olur.
+      const heart = target.heart ?? lens(distance).look;
+      const far = distance * 2.6;
+      from = { ...at, yaw: yaw + 0.35, lens: { fov: 46, distance: far, look: heart, rise: far * 0.62, pitched: true } };
+      to = { ...at, yaw, lens: { fov: 54, distance: Math.max(4, heart * 0.8), look: heart, rise: 1, pitched: true } };
+      ease = "in";
+      break;
+    }
+  }
+  return { duration: s.duration, from, to, ease };
+}
+
 function sceneShot(s: Scene, target: PlaceTarget, previous: CamPose | null, overview: Coordinates): Shot {
+  if (s.camera !== "harita") return cinemaShot(s, s.camera, target, previous);
   const yaw = s.angle * DEG;
   const zoom = clampZoom(s.zoom);
   const at = { x: target.x, z: target.y, ...(target.follow ? { follow: target.follow } : {}) };
@@ -420,7 +665,8 @@ function sceneShot(s: Scene, target: PlaceTarget, previous: CamPose | null, over
       to = { ...at, zoom, yaw };
       break;
     case "ucus":
-      from = previous ?? top;
+      // Sinema çekiminden geliyorsa merceği bırakır, onun baktığı yerden biraz uzakta başlar.
+      from = previous ? (previous.lens ? { x: previous.x, z: previous.z, zoom: wide, yaw: previous.yaw } : previous) : top;
       to = { ...at, zoom, yaw };
       break;
     case "yaklas":
@@ -428,10 +674,23 @@ function sceneShot(s: Scene, target: PlaceTarget, previous: CamPose | null, over
       to = { ...at, zoom, yaw };
       ease = "out";
       break;
+    case "dalis":
+      from = { ...at, zoom: wide, yaw: yaw + 0.3 };
+      to = { ...at, zoom: clampZoom(zoom * 1.8), yaw };
+      ease = "in";
+      break;
     case "uzaklas":
       from = { ...at, zoom, yaw };
       to = { ...at, zoom: wide, yaw: yaw - 0.2 };
       break;
+    case "kayma": {
+      // Ekranın yatayında kayar: kameranın sağı (cos yaw, −sin yaw) yönünde, yakınlığa göre birkaç karakter boyu.
+      const reach = 160 / zoom;
+      from = { ...at, x: at.x - Math.cos(yaw) * reach, z: at.z + Math.sin(yaw) * reach, zoom, yaw };
+      to = { ...at, x: at.x + Math.cos(yaw) * reach, z: at.z - Math.sin(yaw) * reach, zoom, yaw };
+      ease = "linear";
+      break;
+    }
     case "don":
       from = { ...at, zoom, yaw };
       to = { ...at, zoom: clampZoom(zoom * 1.08), yaw: yaw - 1.1 };
@@ -446,8 +705,8 @@ function sceneShot(s: Scene, target: PlaceTarget, previous: CamPose | null, over
   return { duration: s.duration, from, to, ease };
 }
 
-function overlayContent(o: DocOverlay, doc: EpisodeDoc): OverlayContent {
-  const fill = (text: string) => fillText(text, doc);
+function overlayContent(o: DocOverlay, doc: EpisodeDoc, followers: readonly ListedName[]): OverlayContent {
+  const fill = (text: string) => fillText(text, doc).replace(/\{sayi\}/gi, String(followers.length));
   switch (o.kind) {
     case "kapak":
       return { kind: "kapak", day: doc.day, title: doc.title };
@@ -461,7 +720,38 @@ function overlayContent(o: DocOverlay, doc: EpisodeDoc): OverlayContent {
       return { kind: "kural", title: fill(o.title), lines: o.lines.map(fill).filter((l) => l.trim()) };
     case "soru":
       return { kind: "soru", title: fill(o.title), question: fill(o.question), options: o.options.map(fill).filter((l) => l.trim()) };
+    case "liste":
+      return { kind: "liste", title: fill(o.title), sub: fill(o.sub), names: [...followers] };
+    case "cagri":
+      return { kind: "cagri", title: fill(o.title), lines: o.lines.map(fill).filter((l) => l.trim()).map(splitCallLine) };
+    case "sinif": {
+      const c = CLASSES[o.cls];
+      return { kind: "sinif", cls: o.cls, badge: "Üç sınıftan biri", title: CLASS_TITLES[o.cls], name: c.name, line: CLASS_LINES[o.cls] };
+    }
   }
+}
+
+/**
+ * Üst çubuk: yoldaş sayısı, dünkü sayı ve hedef. Hedef verilmemişse bir sonraki büyüme eşiği; verilmişse (ör. 100)
+ * yoldaki büyüme aşamaları çubukta işaretlenir.
+ */
+export function compileBar(bar: EpisodeBar, followerCount: number): ProgressBar | null {
+  if (!bar.show) return null;
+  const timing = { growAt: bar.growAt, ...(bar.showAt > 0 ? { showAt: bar.showAt } : {}) };
+  // Gizemli çubukta sayı senaryoya hiç girmez: çizimde de yanlışlıkla görünemez.
+  if (bar.mystery) {
+    const goal = bar.goal ?? 100;
+    const milestones = GROWTH_STAGES.filter((s) => s.threshold < goal).map((s) => ({ value: s.threshold, name: s.name }));
+    return { from: 0, value: 0, goal, reward: "", milestones, mystery: true, ...timing };
+  }
+  const value = bar.value ?? followerCount;
+  const from = Math.max(0, value - bar.gained);
+  if (bar.goal !== null) {
+    const milestones = GROWTH_STAGES.filter((s) => s.threshold < bar.goal!).map((s) => ({ value: s.threshold, name: s.name }));
+    return { from, value, goal: bar.goal, reward: "", milestones, ...timing };
+  }
+  const next = nextStage(value);
+  return { from, value, goal: next?.threshold ?? null, reward: next?.name ?? "Bütün aşamalar açık", ...timing };
 }
 
 /** Bölümü stüdyonun oynattığı senaryoya çevirir. */
@@ -473,11 +763,21 @@ export function compileEpisode(doc: EpisodeDoc, env: CompileEnv): ReelScript {
   const hours: HourMark[] = [];
   const skills: SkillSegment[] = [];
   const performances: PerformanceCue[] = [];
+  const portals: number[] = [];
+  const people: PeopleWindow[] = [];
   let arrival: ReelScript["arrival"];
   let start = 0;
   let previous: CamPose | null = null;
 
-  for (const s of doc.scenes) {
+  const starts = sceneStarts(doc);
+  const total = episodeDuration(doc);
+  /** Bu sahneden sonra kahramanların görünmediği ilk sahnenin başı (yoksa bölümün sonu). */
+  const heroesGoneAfter = (index: number) => {
+    const next = doc.scenes.findIndex((s, j) => j > index && s.people === "yok");
+    return next < 0 ? total : starts[next];
+  };
+
+  for (const [index, s] of doc.scenes.entries()) {
     const target = env.resolve(s.place) ?? { x: env.overview.x, y: env.overview.y };
     const shot = sceneShot(s, target, previous, env.overview);
     shots.push(shot);
@@ -490,27 +790,36 @@ export function compileEpisode(doc: EpisodeDoc, env: CompileEnv): ReelScript {
     for (const o of s.overlays) {
       const at = Math.min(Math.max(0, o.at), Math.max(0, s.duration - 0.3));
       const duration = Math.max(0.4, Math.min(o.duration, s.duration - at));
-      overlays.push({ at: start + at, duration, content: overlayContent(o, doc) });
+      overlays.push({ at: start + at, duration, content: overlayContent(o, doc, env.followers ?? []) });
     }
 
     if (s.tags.mode !== "yok") tags.push({ at: start, duration: s.duration, mode: s.tags.mode, handles: s.tags.handles.map((h) => h.trim().replace(/^@+/, "")).filter(Boolean) });
     hours.push({ at: start, hour: s.hour ?? doc.hour });
+    if (s.transition === "portal" && start > 0) portals.push(start);
+    if (s.people !== "hepsi") people.push({ at: start, duration: s.duration, mode: s.people });
 
     if (s.effect.kind === "dogus" && !arrival) {
       const heroes = (s.effect.heroes.length ? s.effect.heroes : env.arrivedHeroes).filter((h) => env.heroById(h));
-      if (heroes.length) arrival = { at: start + 0.4, heroes };
+      if (heroes.length) arrival = { at: start - ARRIVAL_LEAD, heroes };
     } else if (s.effect.kind === "yetenek") {
       const hero = env.heroById(s.effect.hero);
       if (hero && s.duration > 1) skills.push({ hero, at: start + 0.15, duration: s.duration - 0.3 });
     } else if (s.effect.kind === "gosteri") {
       const { hero, skill } = s.effect;
-      if (env.heroById(hero) && isSkillId(skill) && SKILLS[skill].hero === hero) performances.push({ hero, skill, at: start + SHOW_DELAY });
+      if (env.heroById(hero) && isSkillId(skill) && SKILLS[skill].hero === hero) {
+        // Kahraman sahnenin başından gösteri yerinde durur (koşusu görünmez), bitince kahramanların görünmediği bir
+        // sahneye kadar orada bekler: dönüş yolu sonraki sahnelerin kadrajına girmesin.
+        const at = start + SHOW_DELAY;
+        performances.push({ hero, skill, at, early: SHOW_DELAY + 0.1, stay: Math.max(0, heroesGoneAfter(index) - at - SKILLS[skill].length) });
+      }
     }
     start += s.duration;
   }
 
+  const bar = compileBar(doc.bar, env.followers?.length ?? 0);
   return {
     template: "gunluk",
+    ...(bar ? { bar } : {}),
     shots,
     captions: [],
     cards: [],
@@ -522,5 +831,7 @@ export function compileEpisode(doc: EpisodeDoc, env: CompileEnv): ReelScript {
     ...(arrival ? { arrival } : {}),
     ...(skills.length ? { skills } : {}),
     ...(performances.length ? { performances } : {}),
+    ...(portals.length ? { portals } : {}),
+    ...(people.length ? { people } : {}),
   };
 }

@@ -37,7 +37,7 @@ kapak resmini indirir. **Müzik ve efektler** açıksa davul, kopuz ve akın ses
 | Gün | Şablon | Amaç | Örnek açıklama |
 |---|---|---|---|
 | 1 | **Kut Kapısı** (`kapi`) | Tanıtım: "Her takipçi bir karakter" | Takımadanın ortasında Kut Kapısı açıldı. Takip et, yoruma adını yaz: karakterin buradan doğsun. |
-| 2 | **Obaya katıl** (`katil`) | Kurallar: platform = sınıf, çift iz | Instagram Kalkaneri, TikTok Okyeli, YouTube Ocakcan yapar. İkisinde takip edersen nadirliğin artar! |
+| 2 | **Obaya katıl** (`katil`) | Kurallar: sınıf kurası, çift iz | Sınıfını kura seçer, oba hep dengede. İkisinde takip edersen nadirliğin artar! |
 | 3 | **Kahraman** (`kahraman`) | İlk gelenlerden birini öne çıkar | @kullanici obaya katıldı! Sıradaki sen ol. |
 | 4 | **Adsız ada** (`ada`) | Topluluk oyunu: ad koyma | Bu adanın adı yok. En beğenilen yorum adını koyar, haritada adı yazar. |
 | 5 | **Bölüm tanıtımı** (`bolum`) | Sezon başlıyor: Bölüm 1 | Bölüm 1: obanın ilk kararı yorumlarda. Hangisi? |
@@ -46,8 +46,8 @@ kapak resmini indirir. **Müzik ve efektler** açıksa davul, kopuz ve akın ses
 | 7 | **Kahraman** | Ad koyma kazananı | Adayı @kullanici adlandırdı: "…". Haritada adı yazıyor! |
 | 8–14 | Bölüm + Kahraman + Kut Kapısı dönüşümlü | Haftalık döngü | |
 
-Aynı videoyu üç platforma da yükle; her platformun açıklamasında o platformun sınıfını vurgula (Instagram'da
-"Kalkaneriler", TikTok'ta "Okyeliler", YouTube'da "Ocakcanlar").
+Aynı videoyu üç platforma da yükle. Sınıf platformdan gelmez (kura seçer), açıklamada platforma özel sınıf vaadi
+yazma.
 
 **Etiket önerileri:** `#obatales #oba #türkmitolojisi #pixelart #topluluk #rpg #karakteroluştur` (her videoda 4–6 tane yeter).
 

@@ -3,7 +3,7 @@ import { CAST } from "../../content/cast";
 import { ISLAND_IDS } from "../../content/islands";
 import { REGIONS } from "../../content/regions";
 import { generateTerrain, sampleHeightBilinear, sampleTerrain } from "../../game/terrain";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import { BOSS_IDS, PLACE_IDS, REGION_IDS } from "../../types";
 import type { Character, Platform, Rarity } from "../../types";
 import { LANDMARKS, isExcluded, placeAnchors, structureObstacles } from "../layout";
@@ -31,7 +31,7 @@ const now = new Date("2026-11-25T12:00:00Z");
 
 let counter = 0;
 const follower = (platform: Platform, rarity: Rarity = "siradan", coordinates = { ...AYAZ_SQUARE }): Character => ({
-  ...createStarterCharacter({ handle: `akinci_${counter++}`, platform, region: "ayazbogazi", coordinates, now }),
+  ...starter({ handle: `akinci_${counter++}`, platform, region: "ayazbogazi", coordinates, now }),
   rarity,
 });
 
@@ -254,7 +254,7 @@ describe("yerleşim", () => {
   // Evi meydanın tam ortasında olan ama akına katılmayan biri.
   const bystander = follower("tiktok", "siradan", { x: AYAZ_SQUARE.x + 2, y: AYAZ_SQUARE.y + 2 });
   const wanderers = Array.from({ length: 40 }, (_, i) =>
-    createStarterCharacter({ handle: `gezgin_${i}`, platform: "youtube", region: "akinburnu", coordinates: { x: REGIONS.akinburnu.center.x + 20 + (i % 8) * 6, y: REGIONS.akinburnu.center.y - 20 + Math.floor(i / 8) * 8 }, now }),
+    starter({ handle: `gezgin_${i}`, platform: "youtube", region: "akinburnu", coordinates: { x: REGIONS.akinburnu.center.x + 20 + (i % 8) * 6, y: REGIONS.akinburnu.center.y - 20 + Math.floor(i / 8) * 8 }, now }),
   );
   const formation = planFormation(raiders, "ayazbogazi");
   const placements = placeCharacters([...raiders, bystander, ...wanderers, ...CAST], terrain, { obstacles, formation });

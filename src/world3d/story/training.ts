@@ -2,11 +2,11 @@
  * TALİM MEYDANI — Konuk obasının yanında kahramanların yeteneklerini denediği alan (yeri: kutadaSites.ts → training).
  *
  *   · Her kahramanın bir şeridi var: durduğu yer ve önündeki hedefler. Şeritler yan yana (kuzeyden güneye mhellingtr,
- *     egetunce, BinTaş); hedefler obadan uzağa bakar, kamera onları yandan görür.
+ *     egetunce, Alev Hatun); hedefler obadan uzağa bakar, kamera onları yandan görür.
  *       egetunce   : yakın kukla (kılıç), uzak kukla (Gün Kılıcı'nın yolu), arkada kukla (Uyumayan Gözler), buz taşı
  *                    (Lavanta Kalkanı'na buz fırlatır)
  *       mhellingtr : okçuluk hedefi, iki yanda kukla (Takımyıldız Atışı)
- *       BinTaş     : uzak kukla (ateş küresi, korlar)
+ *       Alev Hatun     : uzak kukla (ateş küresi, korlar)
  *   · Kuklalar vuruşta sallanır, ateşte yanar (sonra kararır), oklar hedefte bir süre kalır, buz değince kırağı tutar.
  *     Hepsi gösterinin anlarından hesaplanır (dummyState): kare atlansa, stüdyoda geri sarılsa da aynı görüntü.
  *
@@ -44,7 +44,7 @@ export const MHELLINGTR_LANE = {
   leftDummy: { ahead: 21, left: 7 },
   rightDummy: { ahead: 21, left: -7 },
 } as const;
-/** BinTaş'ın şeridi. */
+/** Alev Hatun'un şeridi. */
 export const BINTAS_LANE = { dummy: { ahead: 16, left: 0 } } as const;
 
 export const LANE_PROPS: Readonly<Record<ArrivalHeroId, readonly LaneProp[]>> = {

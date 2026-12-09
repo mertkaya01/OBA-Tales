@@ -70,6 +70,7 @@ describe("ad denetimi", () => {
     expect(cleanHeroName("Bir İki Üç Dört Beş")).toMatchObject({ ok: false, reason: "en çok 4 sözcük" });
     expect(cleanHeroName("Baturay")).toMatchObject({ ok: false, reason: "kadronun ya da sitenin adı" });
     expect(cleanHeroName("bin taş")).toMatchObject({ ok: false, reason: "kadronun ya da sitenin adı" });
+    for (const name of ["Kaya", "TUNCE", "alev hatun"]) expect(cleanHeroName(name)).toMatchObject({ ok: false, reason: "kadronun ya da sitenin adı" });
     expect(cleanHeroName("OBA Tales")).toMatchObject({ ok: false, reason: "kadronun ya da sitenin adı" });
     expect(cleanHeroName("S1KT1R")).toMatchObject({ ok: false, reason: "uygunsuz söz" });
   });

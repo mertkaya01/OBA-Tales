@@ -49,6 +49,8 @@ const MOTES = 28;
 const PULSE_PERIOD = 5;
 /** Kapının boyu: karakterlerin yaklaşık 6 katı (kilit taşının tepesi ≈ 49 birim). */
 const PORTAL_SCALE = 2.3;
+/** Girdabın merkezinin zeminden yüksekliği (stüdyonun "kapıya dalış" çekimi buraya bakar). */
+export const PORTAL_HEART = 11.6 * PORTAL_SCALE - 0.4;
 
 const VORTEX_VERTEX = /* glsl */ `
 varying vec2 vLocal;

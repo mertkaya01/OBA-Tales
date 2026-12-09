@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import type { Character, Platform } from "../../types";
 import { RAID_ACTS, RAID_DAY_LENGTH, actAt, fillAct, rageAt, raidCallouts } from "./raidDay";
 
 const now = new Date("2026-11-26T12:00:00Z");
-const make = (handle: string, platform: Platform): Character => createStarterCharacter({ handle, platform, region: "ayazbogazi", coordinates: { x: 500, y: 1100 }, now });
+const make = (handle: string, platform: Platform): Character => starter({ handle, platform, region: "ayazbogazi", coordinates: { x: 500, y: 1100 }, now });
 const raiders = [
   ...["kalkan_a", "kalkan_b", "kalkan_c", "kalkan_d"].map((h) => make(h, "instagram")),
   ...["ok_a", "ok_b", "ok_c"].map((h) => make(h, "tiktok")),

@@ -23,12 +23,13 @@ import { PORTAL_RADIUS } from "../src/world3d/layout";
 import { generateTerrain, isWet, sampleTerrain } from "../src/game/terrain";
 import { pointInPolygon, randomPointInPolygon } from "../src/lib/geometry";
 import { createRng, seedFrom, type Rng, type WeightedItem } from "../src/lib/random";
-import { createStarterCharacter, defaultTitle, deriveBadges, raiseRarity, rarityRank } from "../src/lib/rules";
+import { classDrawer, createStarterCharacter, defaultTitle, deriveBadges, raiseRarity, rarityRank } from "../src/lib/rules";
 import { slugify } from "../src/lib/text";
 import { formatDataError, rosterSchema, seasonStateSchema } from "../src/schemas/data";
 import { PLATFORMS } from "../src/types";
 import type {
   Character,
+  ClassId,
   ElementAura,
   EpisodeProgress,
   EpisodeStatus,
@@ -249,7 +250,8 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function makeFollower(rng: Rng, usedIds: Set<string>): GeneratedFollower {
+/** `drawClass`: sınıf kurası (gerçek obadaki gibi dengeli; öncekileri sayar). */
+function makeFollower(rng: Rng, usedIds: Set<string>, drawClass: (handle: string) => ClassId): GeneratedFollower {
   const platform = rng.weighted(PLATFORM_WEIGHTS);
   const linkedPlatforms = pickLinkedPlatforms(rng, platform);
   // Yeni gelenler (yaklaşık %8) henüz obalarına dağılmadı: Kutada'da, Kut Kapısı'nın çevresindeler.
@@ -265,6 +267,7 @@ function makeFollower(rng: Rng, usedIds: Set<string>): GeneratedFollower {
     linkedPlatforms,
     region,
     coordinates: { x: round1(point.x), y: round1(point.y) },
+    classId: drawClass(handle),
     now: MOCK_NOW,
   });
 
@@ -304,7 +307,9 @@ function makeFollower(rng: Rng, usedIds: Set<string>): GeneratedFollower {
 
 const rng = createRng(seedFrom("kokobasi-roster", SEED));
 const usedIds = new Set<string>(["baturay", "dede_toygar", "alptug", "suheyla", "kursat", "yalvac", "isikay"]);
-const followers = Array.from({ length: COUNT }, () => makeFollower(rng, usedIds));
+const followers: GeneratedFollower[] = [];
+const classes = classDrawer();
+for (let i = 0; i < COUNT; i++) followers.push(makeFollower(rng, usedIds, classes.draw));
 
 const roster: RosterFile = {
   version: 1,

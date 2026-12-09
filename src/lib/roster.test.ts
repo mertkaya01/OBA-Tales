@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CAST } from "../content/cast";
 import type { Character, Rarity } from "../types";
-import { createStarterCharacter } from "./rules";
+import { starter } from "../test/starter";
 import { followerId, heroForHandle, isValidHandle, lookupHero, previewNewcomer, rarityBreakdown, sortCharacters } from "./roster";
 
 const now = new Date("2026-11-25T12:00:00Z");
 const make = (handle: string, rarity: Rarity, points: number, displayName?: string): Character => ({
-  ...createStarterCharacter({ handle, displayName, platform: "tiktok", region: "akinburnu", coordinates: { x: 215, y: 560 }, now }),
+  ...starter({ handle, displayName, platform: "tiktok", region: "akinburnu", coordinates: { x: 215, y: 560 }, now }),
   rarity,
   points,
 });
@@ -72,23 +72,33 @@ describe("kahramanlar ve takipçi kimlikleri", () => {
 });
 
 describe("yeni gelenin önizlemesi", () => {
-  it("ana platform sınıfı belirler, ek platformlar nadirliği ve rozeti", () => {
+  it("platformlar nadirliği ve rozeti belirler, sınıfı değil", () => {
     const one = previewNewcomer("@yeni_okcu", ["tiktok"])!;
-    expect(one.class.id).toBe("okyeli");
     expect(one.rarity).toBe("siradan");
-    expect(one.title).toBe("Çırak Okyeli");
+    expect(one.title).toBe(`Çırak ${one.class.name}`);
     expect(one.badges).toEqual([]);
 
     const two = previewNewcomer("yeni_okcu", ["instagram", "youtube"])!;
-    expect(two.class.id).toBe("kalkaneri");
+    expect(two.class.id).toBe(one.class.id);
     expect(two.rarity).toBe("nadir");
     expect(two.badges).toContain("cift_iz");
 
     const three = previewNewcomer("yeni_okcu", ["youtube", "tiktok", "instagram"])!;
-    expect(three.class.id).toBe("ocakcan");
+    expect(three.class.id).toBe(one.class.id);
     expect(three.rarity).toBe("nadir");
     expect(three.badges).toContain("oba_onculugu");
     expect(three.region).toBe("kutada");
+  });
+
+  it("obadakiler verilince bugün katılsa düşeceği sınıfı gösterir (en az kişinin olduğu sınıf)", () => {
+    const at = { x: 1600, y: 1150 };
+    const oba = [
+      starter({ handle: "kalkan.bir", platform: "instagram", region: "kutada", coordinates: at }),
+      starter({ handle: "kalkan.iki", platform: "instagram", region: "kutada", coordinates: at }),
+      starter({ handle: "yay.bir", platform: "tiktok", region: "kutada", coordinates: at }),
+      starter({ handle: "ocak.bir", platform: "youtube", region: "kutada", coordinates: at, classId: "okyeli" }),
+    ];
+    expect(previewNewcomer("yeni_okcu", ["tiktok"], oba)!.class.id).toBe("ocakcan");
   });
 
   it("geçersiz kullanıcı adı ya da platform seçilmemişse önizleme yok", () => {

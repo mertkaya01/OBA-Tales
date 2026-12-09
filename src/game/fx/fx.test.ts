@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BOSS_LIST } from "../../content/bosses";
 import { CAST } from "../../content/cast";
-import { createStarterCharacter } from "../../lib/rules";
+import { starter } from "../../test/starter";
 import { BOSS_IDS, CLASS_IDS } from "../../types";
 import type { Character, Rarity } from "../../types";
 import { ALL_EFFECTS } from "./effects";
@@ -14,7 +14,7 @@ import { raidBackdrop } from "./raidBackdrop";
 
 const now = new Date("2026-11-25T12:00:00Z");
 const follower = (rarity: Rarity, platform: Character["platform"] = "instagram"): Character => ({
-  ...createStarterCharacter({ handle: `portre_${rarity}_${platform}`, platform, region: "akinburnu", coordinates: { x: 215, y: 560 }, now }),
+  ...starter({ handle: `portre_${rarity}_${platform}`, platform, region: "akinburnu", coordinates: { x: 215, y: 560 }, now }),
   rarity,
 });
 

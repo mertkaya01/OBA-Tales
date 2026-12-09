@@ -29,7 +29,8 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Terrain } from "../../game/terrain";
 import type { BossId, Character, ClassId } from "../../types";
-import { groundY, worldZoomOf } from "../worldScale";
+import { cameraWorldZoom } from "../cameraView";
+import { groundY } from "../worldScale";
 import { BOSS_CORE_HEIGHT, type BattleRuntime, type RaidFormation } from "./raid";
 import { RAID_DAY_LENGTH, actAt } from "./raidDay";
 
@@ -138,7 +139,7 @@ export function RaidBattle({ formation, bossId, characterById, terrain, battle, 
 
   useFrame(({ camera }, rawDelta) => {
     const s = sim.current;
-    const near = worldZoomOf((camera as { zoom: number }).zoom, size) >= MIN_ZOOM;
+    const near = cameraWorldZoom(camera, size) >= MIN_ZOOM;
     const active = animate && near;
     const delta = Math.min(rawDelta, 0.1);
     // Akın Günü saati gerçek zamanla akar: düşük kare hızında da 42 saniye 42 saniye kalır (sekme dönüşünde en çok 0,5 sn).

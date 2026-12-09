@@ -32,6 +32,9 @@ export interface SkyState {
   saturation: number;
   /** Deniz yüzeyinin parlaklık çarpanı. */
   sea: number;
+  /** Gök kubbesi (yalnızca stüdyonun göz hizası sinema kamerasında görünür): tepe ve ufuk rengi; uzaklar ufka karışır. */
+  zenith: Rgb;
+  horizon: Rgb;
 }
 
 type Key = Omit<SkyState, "lightDirection" | "source"> & { hour: number };
@@ -52,6 +55,8 @@ const NIGHT: Omit<Key, "hour"> = {
   lamp: 1,
   saturation: 0.96,
   sea: 0.5,
+  zenith: hex("#0c1430"),
+  horizon: hex("#2b3b64"),
 };
 
 /** Gün doğumu ve batımı: ışık kaynağı bu saatlerde güneşle ay arasında el değiştirir. */
@@ -72,6 +77,8 @@ const KEYS: readonly Key[] = [
     lamp: 0.8,
     saturation: 0.98,
     sea: 0.6,
+    zenith: hex("#1d2550"),
+    horizon: hex("#7d6a96"),
   },
   {
     hour: 6.6,
@@ -84,6 +91,8 @@ const KEYS: readonly Key[] = [
     lamp: 0.2,
     saturation: 1.06,
     sea: 0.85,
+    zenith: hex("#5b6fae"),
+    horizon: hex("#f1b592"),
   },
   {
     hour: 8,
@@ -96,6 +105,8 @@ const KEYS: readonly Key[] = [
     lamp: 0,
     saturation: 1.12,
     sea: 1,
+    zenith: hex("#6aa2dc"),
+    horizon: hex("#d8ebf7"),
   },
   {
     hour: 12,
@@ -108,6 +119,8 @@ const KEYS: readonly Key[] = [
     lamp: 0,
     saturation: 1.12,
     sea: 1,
+    zenith: hex("#5d9de0"),
+    horizon: hex("#d3e8f8"),
   },
   {
     hour: 16,
@@ -120,6 +133,8 @@ const KEYS: readonly Key[] = [
     lamp: 0,
     saturation: 1.12,
     sea: 1,
+    zenith: hex("#6a9bd2"),
+    horizon: hex("#e2e5ee"),
   },
   {
     hour: 17.6,
@@ -132,6 +147,8 @@ const KEYS: readonly Key[] = [
     lamp: 0.35,
     saturation: 1.1,
     sea: 0.8,
+    zenith: hex("#4c5c9c"),
+    horizon: hex("#f3a274"),
   },
   {
     hour: SUNSET,
@@ -144,6 +161,8 @@ const KEYS: readonly Key[] = [
     lamp: 0.85,
     saturation: 1,
     sea: 0.6,
+    zenith: hex("#242a5a"),
+    horizon: hex("#a86d88"),
   },
   { hour: 20, ...NIGHT },
   { hour: 24, ...NIGHT },
@@ -193,6 +212,8 @@ export function skyAt(hour: number): SkyState {
     lamp: lerp(a.lamp, b.lamp, t),
     saturation: lerp(a.saturation, b.saturation, t),
     sea: lerp(a.sea, b.sea, t),
+    zenith: lerpRgb(a.zenith, b.zenith, t),
+    horizon: lerpRgb(a.horizon, b.horizon, t),
   };
 }
 

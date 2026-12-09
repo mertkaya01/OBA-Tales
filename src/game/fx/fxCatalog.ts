@@ -5,7 +5,7 @@
  *                     destansı → mor hale · nadir → mavi ateşböcekleri · sıradan → hafif kar
  *   Sınıf yetenekleri Kalkaneri → Kalkan Duvarı (nadirlik ve rozetle büyür) · Okyeli → Buz Oku · Ocakcan → Ocak Çayı
  *   Kahraman imzaları egetunce → Lavanta Kalkanı ve Gün Kılıcı · mhellingtr → Gök Gürültüsü (portre kararır, yıldırımlar
- *                     çakar, aydınlanır) · BinTaş → Bin Taş Ocağı (kor halkası, alev kanatları, ateş küresi)
+ *                     çakar, aydınlanır) · Alev Hatun → Bin Taş Ocağı (kor halkası, alev kanatları, ateş küresi)
  *   Boss akınları     her boss'un gökyüzü, ortam efektleri, saldırıları ve zayıf noktası (bosses.ts ile aynı)
  *
  * Renkler OBA-Tales paletinden. pixelfx'in efektleri src/vendor/pixelfx içinde değiştirilmeden durur; OBA-Tales'e özel
@@ -45,6 +45,8 @@ export const RAMPS = {
   yildiz: ["#0a1030", "#1c2a66", "#2f56a8", "#4fa3e0", "#7fe6ff", "#b8f4ff", "#e8fcff", "#ffffff"],
   gunozu: ["#3b2a08", "#7a5612", "#b8861c", "#e2a52a", "#f6d36f", "#fbe7a6", "#fff8e0", "#ffffff"],
   lavanta: ["#1d1233", "#33205c", "#553a91", "#7a5cc4", "#a184e6", "#c6b0f7", "#ece2ff", "#ffffff"],
+  // Alev Hatun'un şifası: ocağın sıcağından doğan, altına çalan yeşil (alevden ayrı okunur).
+  sifa: ["#0c2410", "#1d4f22", "#2f8a35", "#5cc54a", "#9ae86e", "#d4f7a0", "#f6ffe0", "#ffffff"],
   // utkumataraci'nin yetenekleri: fenerinin sarısı (Gün Kılıcı'nın altınından sıcak ve yumuşak).
   fener: ["#2e1f06", "#5c3f0c", "#a87516", "#e0a826", "#f6cf4a", "#fbe38c", "#fff6cf", "#ffffff"],
 } as const;

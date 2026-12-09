@@ -8,7 +8,7 @@
  */
 import type { ClassId } from "../types";
 import { CLASS_COLORS, FONT, GOLD, INK, REEL, WHITE, framedPanel, outlinedText, panel, wrapWords } from "./canvasKit";
-import { drawEpisodeLayer, type EpisodeFrame } from "./episodeDraw";
+import { drawEpisodeLayer, drawPortal, type EpisodeFrame } from "./episodeDraw";
 import type { CaptionState, CardState } from "./reel";
 
 export { REEL } from "./canvasKit";
@@ -34,6 +34,8 @@ export interface ReelOverlay {
   extra?: ((ctx: CanvasRenderingContext2D) => void) | null;
   /** Günlük bölüm: ad plakaları ve kapak, karar, sayaç, şerit, kural, soru katmanları. */
   episode?: EpisodeFrame | null;
+  /** Sahneler arası portal geçişi (overlays.ts → portalAt): dünyanın üstüne, yazıların altına çizilir. */
+  portal?: { phase: number; t: number } | null;
 }
 
 function drawCaption(ctx: CanvasRenderingContext2D, caption: CaptionState) {
@@ -142,6 +144,7 @@ function drawRaid(ctx: CanvasRenderingContext2D, raid: RaidOverlay) {
 export function drawReelFrame(ctx: CanvasRenderingContext2D, source: CanvasImageSource, overlay: ReelOverlay) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(source, 0, 0, REEL.width, REEL.height);
+  if (overlay.portal) drawPortal(ctx, overlay.portal.phase, overlay.portal.t);
 
   // Üst damga (günlük bölümün kapak yazısı açıkken onun içinde yazar)
   if (!overlay.episode?.hideStamp) {

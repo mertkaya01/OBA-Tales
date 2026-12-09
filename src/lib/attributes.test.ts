@@ -3,10 +3,10 @@ import { CAST } from "../content/cast";
 import { ATTRIBUTE_IDS } from "../types";
 import type { Character, Rarity } from "../types";
 import { ATTRIBUTE_CAP, attributesOf } from "./attributes";
-import { createStarterCharacter } from "./rules";
+import { starter } from "../test/starter";
 
 const make = (handle: string, platform: Character["platform"], rarity: Rarity = "siradan"): Character => ({
-  ...createStarterCharacter({ handle, platform, region: "akinburnu", coordinates: { x: 473, y: 1425 }, now: new Date("2026-11-25T12:00:00Z") }),
+  ...starter({ handle, platform, region: "akinburnu", coordinates: { x: 473, y: 1425 }, now: new Date("2026-11-25T12:00:00Z") }),
   rarity,
 });
 

@@ -33,7 +33,7 @@ import { buildInstanceData, type PartInstances } from "./characters/instanceData
 import type { KitGeometries } from "./characters/kitModel";
 import { useKitModel } from "./characters/useKitModel";
 import { currentPosition, type CharacterPlacement, type WorldPoint } from "./living/placement";
-import { worldZoomOf } from "./worldScale";
+import { cameraWorldZoom } from "./cameraView";
 
 /** Bu dünya zoom'unun altında ayrıntı parçaları gizlenir. */
 const DETAIL_ZOOM = 2.4;
@@ -177,7 +177,7 @@ function PartMesh({
     const mesh = ref.current;
     if (!mesh) return;
     if (!part.spec.core) {
-      const zoom = worldZoomOf((camera as { zoom: number }).zoom, size);
+      const zoom = cameraWorldZoom(camera, size);
       mesh.visible = part.spec.far ? zoom < SILHOUETTE_ZOOM : zoom >= (part.spec.detail ? DETAIL_ZOOM : SILHOUETTE_ZOOM);
     }
     if (!mesh.visible || work.version === visibility.current.version) return;
@@ -215,7 +215,7 @@ export function FollowerInstances({ characters, placements, terrain, uniforms, a
   const hitRef = useRef<InstancedMesh>(null);
   const lastSync = useRef(Number.NEGATIVE_INFINITY);
   const visibility = useRef<Visibility>({ flags: new Uint8Array(0), version: 0, all: true });
-  const cull = useMemo(() => ({ frustum: new Frustum(), matrix: new Matrix4(), sphere: new Sphere(), camera: new Matrix4(), zoom: 0, pending: true, since: CULL_EVERY }), []);
+  const cull = useMemo(() => ({ frustum: new Frustum(), matrix: new Matrix4(), sphere: new Sphere(), camera: new Matrix4(), projection: new Matrix4(), pending: true, since: CULL_EVERY }), []);
 
   // Veri değişince herkes görünür sayılır; ilk karede görüş alanı yeniden hesaplanır.
   useLayoutEffect(() => {
@@ -224,10 +224,10 @@ export function FollowerInstances({ characters, placements, terrain, uniforms, a
   }, [data, cull]);
 
   useFrame(({ camera }) => {
-    const zoom = (camera as { zoom: number }).zoom;
-    if (!cull.camera.equals(camera.matrixWorld) || cull.zoom !== zoom) {
+    // Kamera kayınca ya da izdüşümü değişince (yakınlık; stüdyoda sinema kamerasının görüş açısı) yeniden.
+    if (!cull.camera.equals(camera.matrixWorld) || !cull.projection.equals(camera.projectionMatrix)) {
       cull.camera.copy(camera.matrixWorld);
-      cull.zoom = zoom;
+      cull.projection.copy(camera.projectionMatrix);
       cull.pending = true;
     }
     cull.since++;

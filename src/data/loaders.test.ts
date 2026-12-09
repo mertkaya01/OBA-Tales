@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAST } from "../content/cast";
-import { createStarterCharacter } from "../lib/rules";
+import { starter } from "../test/starter";
 import type { RosterFile, SeasonState, WorldState } from "../types";
 import {
   DATA_URLS,
@@ -16,8 +16,8 @@ import {
 const now = new Date("2026-11-24T15:00:00Z");
 const iso = now.toISOString();
 
-const follower = createStarterCharacter({ handle: "ayaz_okcu", platform: "tiktok", region: "ayazbogazi", coordinates: { x: 235, y: 330 }, now });
-const impostor = createStarterCharacter({ handle: "baturay", platform: "instagram", region: "akinburnu", coordinates: { x: 215, y: 560 }, now });
+const follower = starter({ handle: "ayaz_okcu", platform: "tiktok", region: "ayazbogazi", coordinates: { x: 235, y: 330 }, now });
+const impostor = starter({ handle: "baturay", platform: "instagram", region: "akinburnu", coordinates: { x: 215, y: 560 }, now });
 
 const roster: RosterFile = { version: 1, season: 1, generatedAt: iso, characters: [follower, impostor] };
 const season: SeasonState = {
@@ -40,6 +40,7 @@ const world: WorldState = {
   namedPlaces: [],
   socialLinks: { instagram: null, tiktok: null, youtube: null },
   supportUrl: null,
+  classDraw: { weights: { kalkaneri: 1, okyeli: 1, ocakcan: 1 } },
   revealedIslands: [],
   story: { day: 1, arrivals: [{ id: "mhellingtr", at: iso }, { id: "egetunce", at: iso }], welcome: "uclu", openings: [] },
   growth: [],
@@ -50,7 +51,7 @@ describe("buildGameData", () => {
   const data = buildGameData(roster, season, world);
 
   it("yalnızca gelmiş kahramanları ve takipçileri alır; kadro kimliğini taşıyan kaydı atlar", () => {
-    // 2 gelmiş kahraman (mhellingtr, egetunce) + 1 takipçi; BinTaş henüz gelmedi, hikâye kadrosu haritada yok.
+    // 2 gelmiş kahraman (mhellingtr, egetunce) + 1 takipçi; Alev Hatun henüz gelmedi, hikâye kadrosu haritada yok.
     expect(data.characters.map((c) => c.id)).toEqual(["mhellingtr", "egetunce", "ayaz_okcu"]);
     expect(data.characterById.get("bintas")).toBeUndefined();
     expect(data.characterById.get("baturay")).toBeUndefined();

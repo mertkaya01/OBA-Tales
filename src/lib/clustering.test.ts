@@ -13,13 +13,13 @@ import {
   shouldCluster,
 } from "./clustering";
 import { polygonBounds } from "./geometry";
-import { createStarterCharacter } from "./rules";
+import { starter } from "../test/starter";
 
 const now = new Date("2026-11-24T15:00:00Z");
 const everyone: Character[] = [
   ...CAST.filter((c) => c.roleType !== "hero"), // hikâye kadrosu (özel kahramanlar ayrı testlerde)
-  createStarterCharacter({ handle: "ayaz_okcu", platform: "tiktok", region: "ayazbogazi", coordinates: { x: 235, y: 330 }, now }),
-  createStarterCharacter({ handle: "kar_tanesi", platform: "youtube", region: "suzulkoy", coordinates: { x: 470, y: 545 }, now }),
+  starter({ handle: "ayaz_okcu", platform: "tiktok", region: "ayazbogazi", coordinates: { x: 235, y: 330 }, now }),
+  starter({ handle: "kar_tanesi", platform: "youtube", region: "suzulkoy", coordinates: { x: 470, y: 545 }, now }),
 ];
 
 describe("bölge kümeleri", () => {

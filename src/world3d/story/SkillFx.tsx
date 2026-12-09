@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AdditiveBlending,
   BoxGeometry,
+  CircleGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -247,6 +248,8 @@ function FxNode(props: FxProps<FxEvent>) {
       return <Eyes {...props} e={e} />;
     case "kutup":
       return <NorthStar {...props} e={e} />;
+    case "sifa":
+      return <Heal {...props} e={e} />;
     case "toz":
       return <Dust {...props} e={e} />;
     case "iz":
@@ -1700,6 +1703,144 @@ function EmberRing({ e, perf, anchor, world }: FxProps<Of<"kor-halkasi">>) {
   );
 }
 
+// ── Ocak şifası ────────────────────────────────────────────────────
+
+const HEAL_MOTES = 44;
+const HEAL_PLUS = 18;
+const HEAL_WAVES = 3;
+/** Zerrelerin göğe süzülme süresi; şifa boyunca yeniden doğarlar. */
+const MOTE_LIFE = 1.5;
+
+function Heal({ e, perf, anchor, world }: FxProps<Of<"sifa">>) {
+  const camera = useThree((st) => st.camera);
+  const groupRef = useRef<Group>(null);
+  const motesRef = useRef<InstancedMesh>(null);
+  const plusRef = useRef<InstancedMesh>(null);
+  const discRef = useRef<Mesh>(null);
+  const wave0 = useRef<Mesh>(null);
+  const wave1 = useRef<Mesh>(null);
+  const wave2 = useRef<Mesh>(null);
+  const a = useAssets(() => ({
+    moteGeo: new BoxGeometry(0.24, 0.24, 0.24),
+    mote: glow("#ffffff", 1),
+    // "+" kıvılcımı: kameraya döner, ortası beyaz değil rampanın açık yeşili
+    plusGeo: merge(new BoxGeometry(0.7, 0.2, 0.08), new BoxGeometry(0.2, 0.7, 0.08)),
+    plus: glow("#ffffff", 1),
+    waveGeo: new RingGeometry(0.9, 1.0, 64).rotateX(-Math.PI / 2),
+    wave0: glow(ramp("sifa", 5), 0, { side: DoubleSide }),
+    wave1: glow(ramp("sifa", 4), 0, { side: DoubleSide }),
+    wave2: glow(ramp("sifa", 3), 0, { side: DoubleSide }),
+    discGeo: new CircleGeometry(1, 48).rotateX(-Math.PI / 2),
+    disc: glow(ramp("sifa", 3), 0, { side: DoubleSide }),
+  }));
+  // Zerrelerin ve kıvılcımların yerdeki çıkış yerleri (zemine oturur).
+  const motes = useMemo(
+    () =>
+      Array.from({ length: HEAL_MOTES }, (_, k) => {
+        const ang = hash(k, 90) * Math.PI * 2;
+        const r = e.radius * (0.15 + 0.85 * Math.sqrt(hash(k, 91)));
+        const x = anchor.x + Math.cos(ang) * r;
+        const z = anchor.z + Math.sin(ang) * r;
+        return { ang, r, y: groundY(world.terrain, { x, y: z }) + 0.2, delay: hash(k, 92) * MOTE_LIFE, rise: 4.5 + hash(k, 93) * 3.5 };
+      }),
+    [anchor, e.radius, world],
+  );
+  const pluses = useMemo(
+    () =>
+      Array.from({ length: HEAL_PLUS }, (_, k) => {
+        const ang = (k / HEAL_PLUS) * Math.PI * 2 + hash(k, 94) * 0.6;
+        const r = e.radius * (0.35 + 0.55 * hash(k, 95));
+        const x = anchor.x + Math.cos(ang) * r;
+        const z = anchor.z + Math.sin(ang) * r;
+        return { x, z, y: groundY(world.terrain, { x, y: z }) + 1.2, delay: 0.25 + hash(k, 96) * 1.1, size: 0.85 + hash(k, 97) * 0.5 };
+      }),
+    [anchor, e.radius, world],
+  );
+  const colorsSet = useRef(false);
+  const dur = e.end - e.at;
+
+  useFrame(() => {
+    const g = groupRef.current;
+    const moteMesh = motesRef.current;
+    const plusMesh = plusRef.current;
+    if (!g || !moteMesh || !plusMesh) return;
+    const u = localTime(world, perf, e.at);
+    g.visible = u >= 0 && u < dur + 0.9;
+    if (!g.visible) return;
+    if (!colorsSet.current) {
+      for (let k = 0; k < HEAL_MOTES; k++) moteMesh.setColorAt(k, COLOR.set(ramp("sifa", 4 + (k % 4))));
+      for (let k = 0; k < HEAL_PLUS; k++) plusMesh.setColorAt(k, COLOR.set(ramp("sifa", k % 3 === 0 ? 7 : 5 + (k % 2))));
+      if (moteMesh.instanceColor) moteMesh.instanceColor.needsUpdate = true;
+      if (plusMesh.instanceColor) plusMesh.instanceColor.needsUpdate = true;
+      colorsSet.current = true;
+    }
+    const t = world.uniforms.uTime.value;
+    const fade = u > dur ? 1 - smooth((u - dur) / 0.9) : 1;
+    const grow = smooth(u / 0.35);
+
+    // Göğe süzülen zerreler: hafif sarmal, yükseldikçe küçülür.
+    for (let k = 0; k < HEAL_MOTES; k++) {
+      const m = motes[k];
+      const d = u - m.delay * 0.6;
+      if (d < 0 || u > dur + 0.6) {
+        hide(moteMesh, k);
+        continue;
+      }
+      const life = (d % MOTE_LIFE) / MOTE_LIFE;
+      const ang = m.ang + life * 0.9;
+      const r = m.r * (1 - 0.25 * life);
+      const s = Math.max(0.001, (1 - life) ** 0.7 * smooth(life / 0.12) * fade * grow);
+      put(moteMesh, k, anchor.x + Math.cos(ang) * r, m.y + life * m.rise, anchor.z + Math.sin(ang) * r, s);
+    }
+    moteMesh.instanceMatrix.needsUpdate = true;
+
+    // "+" kıvılcımları: yerden doğar, taşıp oturur, yükselerek söner (kameraya dönük).
+    for (let k = 0; k < HEAL_PLUS; k++) {
+      const p = pluses[k];
+      const d = u - p.delay;
+      const life = d / 1.4;
+      if (d < 0 || life >= 1) {
+        hide(plusMesh, k);
+        continue;
+      }
+      const s = Math.max(0.001, p.size * backOut(Math.min(1, d / 0.3)) * (1 - smooth((life - 0.6) / 0.4)) * fade);
+      put(plusMesh, k, p.x, p.y + easeOut(life) * 3.2 + 0.15 * Math.sin(t * 5 + k), p.z, s, s, s, camera.quaternion);
+    }
+    plusMesh.instanceMatrix.needsUpdate = true;
+
+    // Yerde dışa yayılan halkalar ve ortada nabız gibi atan parıltı.
+    const waves = [wave0.current, wave1.current, wave2.current];
+    const mats = [a.wave0, a.wave1, a.wave2];
+    for (let i = 0; i < HEAL_WAVES; i++) {
+      const w = waves[i];
+      if (!w) continue;
+      const k = (u - i * 0.4) / 1.3;
+      const on = k >= 0 && k < 1;
+      w.visible = on;
+      if (!on) continue;
+      w.position.set(anchor.x, anchor.y + 0.1 + i * 0.01, anchor.z);
+      w.scale.setScalar(0.6 + e.radius * 1.15 * easeOut(k));
+      mats[i].opacity = 0.75 * (1 - k) ** 1.4 * fade;
+    }
+    if (discRef.current) {
+      discRef.current.position.set(anchor.x, anchor.y + 0.07, anchor.z);
+      discRef.current.scale.setScalar(e.radius * 0.8 * (0.6 + 0.4 * grow));
+      a.disc.opacity = 0.3 * grow * fade * (0.8 + 0.2 * Math.sin(t * 4));
+    }
+  });
+
+  return (
+    <group ref={groupRef} visible={false}>
+      <mesh ref={discRef} geometry={a.discGeo} material={a.disc} />
+      <mesh ref={wave0} geometry={a.waveGeo} material={a.wave0} />
+      <mesh ref={wave1} geometry={a.waveGeo} material={a.wave1} />
+      <mesh ref={wave2} geometry={a.waveGeo} material={a.wave2} />
+      <instancedMesh ref={motesRef} args={[a.moteGeo, a.mote, HEAL_MOTES]} frustumCulled={false} />
+      <instancedMesh ref={plusRef} args={[a.plusGeo, a.plus, HEAL_PLUS]} frustumCulled={false} />
+    </group>
+  );
+}
+
 // ── Uyumayan gözler ────────────────────────────────────────────────
 
 const PULSES = 3;
@@ -1965,7 +2106,8 @@ function KutBlink({ perf, anchor, world }: { perf: Performance; anchor: Anchor; 
       out.push({ at: spot(world, anchor, 0, 0, 0).set(perf.blink.x, groundY(world.terrain, { x: perf.blink.x, y: perf.blink.z }), perf.blink.z), t0: -lead, hold: BLINK.vanish });
       out.push({ at: spot(world, anchor, 0, 0, 0), t0: -BLINK.appear - 0.12, hold: BLINK.appear });
     }
-    if (perf.blinkBack) out.push({ at: spot(world, anchor, 0, 0, 0), t0: SKILLS[perf.skill].length, hold: BLINK.vanish });
+    // Stüdyoda kahraman gösteriden sonra bir süre yerinde bekler (stay): dönüş ışığı ondan sonra.
+    if (perf.blinkBack) out.push({ at: spot(world, anchor, 0, 0, 0), t0: SKILLS[perf.skill].length + (perf.stay?.after ?? 0), hold: BLINK.vanish });
     return out;
   }, [anchor, perf, world]);
   const motes = useRef<(InstancedMesh | null)[]>([]);

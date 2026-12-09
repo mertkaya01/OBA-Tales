@@ -5,7 +5,7 @@ doğsun, yorumlar oylama olsun.
 
 ## Hikâyeyi ilerletmek (Yönetim paneli → Hikâye)
 
-1. gün ada boştur. Kahramanlar sırayla gelir: **mhellingtr → egetunce → BinTaş**.
+1. gün ada boştur. Kahramanlar sırayla gelir: **Kaya (@mhellingtr) → Tunce (@egetunce) → Alev Hatun (@bintas)**.
 
 1. `npm run dev` ile paneli aç (http://localhost:5173/yonetim).
 2. **Hikâye** kartında **Sıradakini getir** de. Geliş `public/data/world.json` → `story.arrivals` içine yazılır.
@@ -39,12 +39,13 @@ bu sayfa yoktur. Paneldeki bölümler:
 |---|---|
 | Durum | Haritadaki takipçi sayısını, platform ve nadirlik dağılımını gösterir |
 | Hikâye | Kahramanları sırayla getirir, hikâye gününü ve açık adaları ayarlar |
-| Takipçiler | Listede ad, kullanıcı adı ya da unvanla arar; platform ve nadirliğe göre süzer. Birine tıklayınca düzenlersin: görünen ad, unvan (boşsa otomatik), ana platform (sınıfı belirler), bağlı platformlar, nadirlik (en çok Efsanevi), puan, rozetler ve haritadaki yeri (Kut Kapısı, bir oba ya da küçük haritada tıklanan nokta). "Yeni takipçi" ile tek kişi eklersin, "Sil" ile onaylayıp çıkarırsın |
+| Takipçiler | Listede ad, kullanıcı adı ya da unvanla arar; platform ve nadirliğe göre süzer. Birine tıklayınca düzenlersin: görünen ad, unvan (boşsa otomatik), ana platform, sınıf (kurayla gelir, buradan elle değişir), bağlı platformlar, nadirlik (en çok Efsanevi), puan, rozetler ve haritadaki yeri (Kut Kapısı, bir oba ya da küçük haritada tıklanan nokta). "Yeni takipçi" ile tek kişi eklersin, "Sil" ile onaylayıp çıkarırsın |
+| Sınıf kurası | Sınıfların payı (0–5, + ve − ile). Yeni gelen, payına göre en geride kalan sınıfa düşer; eşit paylarda takipçisi en az olan sınıfa. Payı 0 olan sınıf kapalıdır. Paylar değişirken hedefler ve sıradaki gelenin sınıfı anında görünür; kaydedince bundan sonra gelenler bu paylara göre dağılır. "Dengele" oba paylardan saptıysa en az kişiyi yer değiştirir (en son katılanlar geçer, kişiye özel yoldaşlar kalır); önce kimin nereye geçeceğini gösterir, onaylayınca yazar |
 | Bağlantılar | Instagram, TikTok, YouTube hesapların ve destek bağlantısı. Üst menüde görünür; destek bağlantısı boşsa düğme "yakında" der |
 | Takipçi ekle (toplu) | Instagram ve TikTok veri dosyasını, YouTube yorumlarını, CSV'yi ya da elle yazılan listeyi okur. Önce önizleme gelir, sonra "Haritaya ekle" |
 | Haritadan çıkar | Çıkmak isteyen kişiyi kullanıcı adıyla siler |
 | Sıfırla | Örnek takipçileri siler; kadro ve özel kahramanlar kalır. Kutuya "SIFIRLA" yazınca çalışır |
-| Kontrol et ve yayına al | Veri denetimini çalıştırır, yayına alma komutlarını gösterir |
+| Kontrol et ve yayına al | Veri denetimini çalıştırır, yayına alma komutlarını gösterir. Platform sayısıyla uyuşmayan rozet bulursa "Rozetleri düzelt" düğmesi çıkar |
 
 Düzenlemede kurallar sunucuda denetlenir: denize, dereye, çadırın içine ya da karanlıktaki bir adaya taşıma reddedilir;
 kullanıcı adı değişmez (yanlışsa silip yeniden ekle). Kurallar `scripts/lib/followerEdit.ts` içinde.

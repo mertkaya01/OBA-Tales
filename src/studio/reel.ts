@@ -3,7 +3,7 @@
  *
  *   çekim (Shot)     kamera bir pozdan ötekine akar: yer, yakınlık, yörünge açısı; istersen bir karakteri takip eder
  *   altyazı          her satır kendi zaman diliminde kelime kelime belirir (son kelime altın renkte)
- *   kural kartı      belli bir anda açılıp kapanan bilgi kartı ("Instagram → Kalkaneri" gibi)
+ *   kural kartı      belli bir anda açılıp kapanan bilgi kartı ("2 PLATFORM: BİR KADEME NADİR" gibi)
  *
  * Şablonlar dünyadaki gerçek yerlerden kurulur: aktif bölümün akın meydanı ve boss'u, Akınburnu obası, seçilen kahraman.
  * Akın şablonu Akın Günü'nün (world3d/living/raidDay.ts) perdelerini videoya kilitler: savaş, Öfke çubuğu ve anılan
@@ -11,7 +11,7 @@
  */
 import type { Character, Coordinates } from "../types";
 import { ORB_STAGGER, arrivalLength } from "../world3d/story/arrival";
-import type { HourMark, TagWindow, TimedCaption, TimedOverlay } from "./overlays";
+import type { HourMark, PeopleWindow, ProgressBar, TagWindow, TimedCaption, TimedOverlay } from "./overlays";
 import type { SkillSegment } from "./skillShow";
 
 export interface CamPose {
@@ -26,9 +26,33 @@ export interface CamPose {
   tilt?: number;
   /** Bu karakteri takip et (yürürken de kadrajda kalsın). */
   follow?: string;
+  /** Verilirse perspektif sinema kamerası (göz hizası, omuz üstü…); yoksa ortografik harita kamerası. */
+  lens?: CinemaLens;
 }
 
-export type Ease = "inOut" | "out" | "linear";
+/**
+ * Sinema kamerası: bakılan noktanın çevresinde, yaw yönünde `distance` uzakta, bakılan noktanın `rise` birim
+ * üstünde durur. Bir karakter ≈ 8,3 birim boyundadır (CHARACTER_SIZE 1,8 kat büyük çizilir).
+ */
+export interface CinemaLens {
+  /** Dikey görüş açısı (derece). */
+  fov: number;
+  /** Kameranın bakılan noktaya uzaklığı (dünya birimi). */
+  distance: number;
+  /** Kameranın bakılan noktadan yüksekliği (eksi: aşağıdan bakar). */
+  rise: number;
+  /** Bakılan noktanın zeminden yüksekliği (göğüs ≈ 5, baş ≈ 7). */
+  look: number;
+  /** Bakılan noktayı yana kaydırır (kameranın sağına, dünya birimi): kalabalığın içinden kayan çekimler. */
+  side?: number;
+  /**
+   * Yükseklik uzaklıkla orantılı ara değerlenir (bakış açısı düzgünce değişir). Dalış çekiminde uzaklık çok küçülür:
+   * düz ara değerde yükseklik uzaklığı geçer, kamera hedefin tam tepesine çıkardı.
+   */
+  pitched?: boolean;
+}
+
+export type Ease = "inOut" | "out" | "in" | "linear";
 
 export interface Shot {
   duration: number;
@@ -78,7 +102,14 @@ export interface RaidDayReel {
 export interface PerformanceCue {
   hero: string;
   skill: string;
+  /** Yeteneğin başladığı saniye. */
   at: number;
+  /**
+   * Kahraman bu kadar saniye önceden gösteri yerinde hazır durur (koşmaz; sahnenin başından görünür) ve bitince stay
+   * saniye orada bekler: dönüş yolu başka bir sahnenin kadrajına girmesin. İkisi de yoksa oyundaki gibi önce koşar.
+   */
+  early?: number;
+  stay?: number;
 }
 
 export interface ReelScript {
@@ -91,6 +122,8 @@ export interface ReelScript {
   hour: number | null;
   /** Yalnızca akın şablonunda. */
   raidDay?: RaidDayReel;
+  /** Günlük bölüm: bölüm boyunca üstte duran oba büyümesi çubuğu. */
+  bar?: ProgressBar;
   /** Yalnızca karşılama şablonunda. */
   arrival?: ArrivalReel;
   /** Yetenekler şablonunda ve günlük bölümün yetenek sahnelerinde: portre panelinin açıldığı bölümler. */
@@ -105,6 +138,10 @@ export interface ReelScript {
   tags?: TagWindow[];
   /** Günlük bölüm: sahne sahne gün saati. */
   hours?: HourMark[];
+  /** Günlük bölüm: portaldan ışıklı geçişle girilen sahnelerin başladığı saniyeler. */
+  portals?: number[];
+  /** Günlük bölüm: insanların gizlendiği (ya da yalnızca kahramanların göründüğü) dilimler. */
+  people?: PeopleWindow[];
 }
 
 // ── Zaman çizelgesi ────────────────────────────────────────────────
@@ -138,6 +175,8 @@ export function totalDuration(shots: readonly Shot[]): number {
 const EASES: Readonly<Record<Ease, (t: number) => number>> = {
   linear: (t) => t,
   out: (t) => 1 - (1 - t) ** 3,
+  /** Hızlanarak (dalış): başta yavaş, sonda en hızlı. */
+  in: (t) => t * t * (0.5 + 0.5 * t),
   inOut: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
 };
 
@@ -168,6 +207,8 @@ export function cameraAt(shots: readonly Shot[], t: number): CameraState {
       const k = EASES[shot.ease ?? "inOut"](local);
       const { from, to } = shot;
       const tilt = from.tilt !== undefined && to.tilt !== undefined ? lerp(from.tilt, to.tilt, k) : undefined;
+      // Sinema çekiminin iki ucu da mercekli olmalı; biri eksikse diğeri kullanılır (kesmeyle geçilir).
+      const lens = from.lens && to.lens ? lerpLens(from.lens, to.lens, k) : (to.lens ?? from.lens);
       return {
         shot: i,
         k,
@@ -180,6 +221,7 @@ export function cameraAt(shots: readonly Shot[], t: number): CameraState {
           yaw: lerp(from.yaw, to.yaw, k),
           tilt,
           follow: to.follow ?? from.follow,
+          ...(lens ? { lens } : {}),
         },
       };
     }
@@ -187,6 +229,18 @@ export function cameraAt(shots: readonly Shot[], t: number): CameraState {
   }
   const last = shots[shots.length - 1];
   return { pose: last.to, shot: shots.length - 1, k: 1, from: last.from, to: last.to };
+}
+
+function lerpLens(a: CinemaLens, b: CinemaLens, k: number): CinemaLens {
+  const distance = Math.exp(lerp(Math.log(a.distance), Math.log(b.distance), k));
+  const pitched = a.pitched === true || b.pitched === true;
+  return {
+    fov: lerp(a.fov, b.fov, k),
+    distance,
+    rise: pitched ? lerp(a.rise / a.distance, b.rise / b.distance, k) * distance : lerp(a.rise, b.rise, k),
+    look: lerp(a.look, b.look, k),
+    side: lerp(a.side ?? 0, b.side ?? 0, k),
+  };
 }
 
 /** Kamera konumunun bakılan noktaya göre yönü (birim vektör, Three.js x/y/z). */
@@ -363,10 +417,10 @@ function joinTemplate(ctx: StudioContext): ReelScript {
   return {
     template: "katil",
     shots,
-    captions: ["OBA-Tales dünyasına hoş geldin!", "Kut Kapısı'ndan ilk adımını at", "Takip ettiğin platform sınıfını seçer", "Obada yerin hazır: katıl!"],
+    captions: ["OBA-Tales dünyasına hoş geldin!", "Kut Kapısı'ndan ilk adımını at", "Sınıfını kura seçer, oba hep dengede", "Obada yerin hazır: katıl!"],
     cards: [
-      // Platform adları marka yazımıyla, sınıf adları Türkçe büyük harfle (Kalkaneri → KALKANERİ).
-      { at: 4, duration: 4.6, title: "SINIFINI SEÇ", lines: [`INSTAGRAM → ${upper("Kalkaneri")}`, `TIKTOK → ${upper("Okyeli")}`, `YOUTUBE → ${upper("Ocakcan")}`] },
+      // Sınıf adları Türkçe büyük harfle (Kalkaneri → KALKANERİ). Sınıfı platform değil kura belirler (lib/rules.ts).
+      { at: 4, duration: 4.6, title: "SINIFINI KURA SEÇER", lines: [`${upper("Kalkaneri")} · SAVAŞÇI`, `${upper("Okyeli")} · OKÇU`, `${upper("Ocakcan")} · ŞİFACI`] },
       { at: 9.4, duration: 4.2, title: "ÇİFT İZ", lines: ["2 PLATFORM: BİR KADEME NADİR", "3 PLATFORM: OBA ÖNCÜLÜĞÜ"] },
     ],
     // Akşam: obada ışıklar yanar, en sıcak görüntü.
@@ -476,7 +530,7 @@ export const SKILL_PART = 4.4;
 
 /**
  * Kahraman yetenekleri: obadan sırayla her kahramanı takip eden kamera; üst yarıda portre paneli açılır, kahraman imza
- * yeteneğini oynar (egetunce kalkan ve kılıç, mhellingtr Gök Gürültüsü, BinTaş Bin Taş Ocağı).
+ * yeteneğini oynar (egetunce kalkan ve kılıç, mhellingtr Gök Gürültüsü, Alev Hatun Bin Taş Ocağı).
  */
 function skillsTemplate(ctx: StudioContext): ReelScript {
   if (ctx.heroes.length === 0) return joinTemplate(ctx);

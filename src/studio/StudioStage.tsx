@@ -3,7 +3,8 @@
  *
  *   StudioDirector  her karede kamerayı senaryoya göre konumlar (yakınlaşma, yörünge, karakter takibi); takip edilen
  *                   karakter çekimin yalnızca bir ucundaysa kamera ona yumuşakça geçer. Günlük bölümde sahne sahne
- *                   gün saatini değiştirir.
+ *                   gün saatini değiştirir. Çekimde mercek (lens) varsa ortografik harita kamerasından perspektif
+ *                   sinema kamerasına geçer (göz hizası, omuz üstü, alçak açı, havadan); mercek bitince geri döner.
  *   ReelPainter     piksel hattı çizdikten hemen sonra kareyi 1080×1920 kompozitör tuvaline aktarır ve
  *                   üstüne altyazı, kartlar, ad plakaları ve imzayı çizer
  *
@@ -18,8 +19,8 @@
  * İkisi paylaşılan bir zaman çizelgesi nesnesini (Timeline) okur; arayüz onu değiştirir (oynat, durdur, sar, kaydet).
  */
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useRef, type RefObject } from "react";
-import { Vector3, type Camera, type OrthographicCamera } from "three";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { PerspectiveCamera, Vector3, type Camera, type OrthographicCamera } from "three";
 import { LANDMARKS } from "../content/sites";
 import { useWorldTime } from "../state/useWorldTime";
 import type { Character } from "../types";
@@ -30,25 +31,39 @@ import { arrivalLength, orbAt } from "../world3d/story/arrival";
 import { CATCH_UP, isSkillId, SKILLS, type Performance } from "../world3d/story/combat";
 import { newPerformance, scheduledSpot } from "../world3d/story/storyRuntime";
 import type { WorldScene } from "../world3d/useWorldScene";
-import { cameraZoomFor, groundY, tiltForZoom } from "../world3d/worldScale";
+import { cameraWorldZoom, setCinemaFocus } from "../world3d/cameraView";
+import { cameraZoomFor, groundY, tiltForZoom, WATER_LEVEL } from "../world3d/worldScale";
+import { YURT_SIZE, yurtPlacements } from "../world3d/layout";
+import { clearedHeight, type Blocker } from "./cameraClearance";
 import { REEL } from "./canvasKit";
 import { drawReelFrame, type RaidOverlay } from "./compositor";
 import type { ScreenTag } from "./episodeDraw";
-import { hourAt, overlaysAt, tagWindowAt, timedCaptionAt, type TagWindow } from "./overlays";
-import { cameraAt, cameraDirection, captionAt, cardAt, totalDuration, type CamPose, type RaidDayReel, type Timeline } from "./reel";
+import { barAt, hourAt, overlaysAt, peopleAt, portalAt, tagWindowAt, timedCaptionAt, type PeopleMode, type TagWindow } from "./overlays";
+import { cameraAt, cameraDirection, captionAt, cardAt, totalDuration, type CamPose, type CinemaLens, type RaidDayReel, type Timeline } from "./reel";
 import { skillShowFor } from "./skillShow";
 
 const DISTANCE = 1500;
+/** Sinema kamerasının uzak düzlemi: ufka kadar (pus dünyanın ve denizin kenarını örter). */
+const CINEMA_FAR = 9000;
+/** Sinema kamerası zeminin ve suyun en az bu kadar üstünde kalır. */
+const CINEMA_CLEARANCE = 1.2;
 
-/** Yönetmenin o karede baktığı nokta (ressam kadrajdakileri bulmak için okur). */
-const looks = new WeakMap<Timeline, { x: number; z: number; zoom: number }>();
+/** Yönetmenin o karede baktığı nokta (ressam kadrajdakileri bulmak için okur); sinemada kameranın ona uzaklığı. */
+const looks = new WeakMap<Timeline, { x: number; z: number; zoom: number; cinema?: number }>();
 
 interface DirectorProps {
   timeline: RefObject<Timeline>;
   scene: WorldScene;
   /** Karşılamada henüz doğmamış kahramanlar (haritadan çıkarılır); değişince çağrılır. */
   onHiddenHeroes?: (ids: readonly string[]) => void;
+  /** Günlük bölümde sahnede kimlerin görüneceği (herkes, yalnızca kahramanlar, kimse); değişince çağrılır. */
+  onPeople?: (mode: PeopleMode) => void;
 }
+
+/** Çadırın tepesi (Landmarks: duvar 2,6 + çatı 2,4, YURT_SIZE ile büyür) ve sinema kamerasının ondan payı. */
+const YURT_TOP = 5.0;
+const YURT_ROOF_R = 3.9;
+const YURT_MARGIN = 1.5;
 
 /** Karşılama şablonunun geliş sinemasını videonun saatine bağlar; gizlenecek kahramanları döndürür. */
 function driveArrival(tl: Timeline, scene: WorldScene): string[] {
@@ -92,10 +107,14 @@ function drivePerformances(tl: Timeline, scene: WorldScene) {
     if (!isSkillId(cue.skill)) return;
     const skill = SKILLS[cue.skill];
     const local = tl.t - cue.at;
+    const staged = cue.early !== undefined || cue.stay !== undefined;
+    const early = cue.early ?? 0;
+    const tail = cue.stay ?? 0;
     let perf = made.get(i);
-    if (local >= 0 && local < (perf?.lead ?? 0) + skill.length + (perf?.back ?? CATCH_UP)) {
+    if (local >= -early && local < (perf?.lead ?? 0) + skill.length + tail + (perf?.back ?? CATCH_UP)) {
       if (!perf) {
         perf = newPerformance(skill.hero, skill.id, now - local);
+        if (staged) perf.stay = { after: tail };
         made.set(i, perf);
       }
       // Kahraman önce açık bir yere koşuyorsa gösteri koşudan sonra başlar.
@@ -108,10 +127,37 @@ function drivePerformances(tl: Timeline, scene: WorldScene) {
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const NO_HOUR = Symbol("saat yok");
 
-export function StudioDirector({ timeline, scene, onHiddenHeroes }: DirectorProps) {
+export function StudioDirector({ timeline, scene, onHiddenHeroes, onPeople }: DirectorProps) {
   const { size } = useThree();
+  const setState = useThree((s) => s.set);
+  /** Canvas'ın ortografik kamerası (sinema çekimi bitince ona dönülür) ve sinema kamerası. */
+  const mapCamera = useRef<Camera | null>(null);
+  const cinema = useMemo(() => {
+    const camera = new PerspectiveCamera(40, 9 / 16, 1, CINEMA_FAR);
+    // Boyutu yönetmen ayarlar; React Three Fiber yeniden boyutlandırırken dokunmasın.
+    Object.assign(camera, { manual: true });
+    return camera;
+  }, []);
+  useEffect(
+    () => () => {
+      if (mapCamera.current) setState({ camera: mapCamera.current as OrthographicCamera });
+    },
+    [setState],
+  );
   const point: WorldPoint = { x: 0, y: 0, z: 0 };
   const hiddenKey = useRef("");
+  const peopleKey = useRef<PeopleMode>("hepsi");
+  // Sinema kamerasının içinden geçmemesi gereken oba çadırları
+  const blockers = useMemo<Blocker[]>(
+    () =>
+      yurtPlacements(scene.terrain, scene.seed).map((y) => ({
+        x: y.x,
+        z: y.y,
+        r: YURT_ROOF_R * YURT_SIZE * y.scale + YURT_MARGIN,
+        top: groundY(scene.terrain, y) + YURT_TOP * YURT_SIZE * y.scale + YURT_MARGIN,
+      })),
+    [scene.terrain, scene.seed],
+  );
   const appliedHour = useRef<number | null | typeof NO_HOUR>(NO_HOUR);
   const lastScript = useRef<Timeline["script"] | null>(null);
 
@@ -123,7 +169,34 @@ export function StudioDirector({ timeline, scene, onHiddenHeroes }: DirectorProp
     return { x: point.x, z: point.z, lift: 4 };
   };
 
-  useFrame(({ camera, clock }) => {
+  /** Sinema kamerasını merceğe göre yerleştirir: bakılan nokta yana kayabilir, kamera zeminin altına inmez. */
+  const placeCinema = (lens: CinemaLens, x: number, z: number, yaw: number) => {
+    const side = lens.side ?? 0;
+    const tx = x + Math.cos(yaw) * side;
+    const tz = z - Math.sin(yaw) * side;
+    const lookY = groundY(scene.terrain, { x: tx, y: tz }) + lens.look;
+    const horizontal = Math.sqrt(Math.max(1, lens.distance ** 2 - lens.rise ** 2));
+    const px = tx + Math.sin(yaw) * horizontal;
+    const pz = tz + Math.cos(yaw) * horizontal;
+    const floor = Math.max(groundY(scene.terrain, { x: px, y: pz }), WATER_LEVEL) + CINEMA_CLEARANCE;
+    // Kamera çadırın içine girmesin, önündeki çadır kadrajı kapatmasın.
+    const py = clearedHeight({ x: px, y: Math.max(floor, lookY + lens.rise), z: pz }, { x: tx, y: lookY, z: tz }, blockers);
+    cinema.position.set(px, py, pz);
+    cinema.up.set(0, 1, 0);
+    cinema.lookAt(tx, lookY, tz);
+    const distance = Math.hypot(px - tx, py - lookY, pz - tz);
+    cinema.fov = lens.fov;
+    cinema.aspect = size.width / Math.max(1, size.height);
+    cinema.near = Math.min(4, Math.max(0.3, distance * 0.04));
+    cinema.far = CINEMA_FAR;
+    cinema.updateProjectionMatrix();
+    cinema.updateMatrixWorld();
+    setCinemaFocus(cinema, { x: tx, y: lookY, z: tz, distance });
+    return { x: tx, z: tz, distance };
+  };
+
+  useFrame((state) => {
+    const { clock } = state;
     const tl = timeline.current;
     const total = totalDuration(tl.script.shots);
     if (tl.restart) {
@@ -161,6 +234,12 @@ export function StudioDirector({ timeline, scene, onHiddenHeroes }: DirectorProp
       hiddenKey.current = key;
       onHiddenHeroes?.(hidden);
     }
+    // Günlük bölüm: sahnede kimler görünür (geçiş ışığının ardında değişir).
+    const people = tl.script.people?.length ? peopleAt(tl.script.people, tl.t) : "hepsi";
+    if (people !== peopleKey.current) {
+      peopleKey.current = people;
+      onPeople?.(people);
+    }
 
     // Günlük bölüm: sahne sahne gün saati (ör. düğüm sahnesi gece).
     if (tl.script !== lastScript.current) {
@@ -188,6 +267,17 @@ export function StudioDirector({ timeline, scene, onHiddenHeroes }: DirectorProp
       z = lerp(a.z, b.z, cam.k);
       lift = lerp(a.lift, b.lift, cam.k);
     }
+    // Sinema çekimi: perspektif kameraya geç (aynı karede; efekt hattı kamerayı karenin durumundan okur).
+    if (state.camera !== cinema) mapCamera.current = state.camera;
+    if (pose.lens) {
+      if (state.camera !== cinema) state.set({ camera: cinema });
+      const at = placeCinema(pose.lens, x, z, pose.yaw);
+      looks.set(tl, { x: at.x, z: at.z, zoom: cameraWorldZoom(cinema, size), cinema: at.distance });
+      return;
+    }
+    if (state.camera === cinema && mapCamera.current) state.set({ camera: mapCamera.current as OrthographicCamera });
+    // Bu karenin durumu geçişten önce alındı: harita kamerası doğrudan kullanılır.
+    const camera = mapCamera.current ?? state.camera;
     looks.set(tl, { x, z, zoom: pose.zoom });
     // Tam tepeden bakış (eğim 0) yönü belirsiz kılar: en az biraz eğik kalsın.
     const tilt = Math.max(0.02, pose.tilt ?? tiltForZoom(pose.zoom));
@@ -275,16 +365,34 @@ function screenTags(window: TagWindow, tl: Timeline, scene: WorldScene, characte
     const lookup = characterLookup(characters);
     return window.handles.map((h) => lookup.get(h.toLowerCase())).flatMap((c) => (c ? (toScreen(c) ?? []) : []));
   }
+  // "kahramanlar": kadraj kuralıyla ama yalnızca kahramanların adı yazar.
+  if (window.mode === "kahramanlar") characters = characters.filter((c) => c.roleType === "hero");
 
   // Kadrajdakiler: bakılan noktaya yakın olanlardan ekranın ortasına en yakın MAX_TAGS kişi.
   const look = looks.get(tl);
   if (!look) return [];
+  if (look.cinema !== undefined) {
+    // Sinema: kişilerin o anki yeri bakılan noktaya yakınsa (uzaklar küçük ve kalabalık görünür, plaka almaz).
+    const reach = Math.max(18, look.cinema * 1.4);
+    const seen: (ScreenTag & { d: number })[] = [];
+    for (const c of characters) {
+      const placement = scene.placements.get(c.id);
+      if (!placement) continue;
+      currentPosition(placement, scene.terrain, time, point);
+      if ((point.x - look.x) ** 2 + (point.z - look.z) ** 2 > reach * reach) continue;
+      const tag = toScreen(c);
+      if (tag) seen.push(tag);
+    }
+    return seen.sort((a, b) => a.d - b.d).slice(0, MAX_TAGS);
+  }
   const radius = 700 / Math.max(1, look.zoom);
+  // Evine değil o anki yerine bakılır (talim alanındaki ya da yeni doğmuş bir kahraman evinden uzakta olabilir).
   const near: { c: Character; d: number }[] = [];
   for (const c of characters) {
-    const home = scene.placements.get(c.id)?.home;
-    if (!home) continue;
-    const d = (home.x - look.x) ** 2 + (home.y - look.z) ** 2;
+    const placement = scene.placements.get(c.id);
+    if (!placement) continue;
+    currentPosition(placement, scene.terrain, time, point);
+    const d = (point.x - look.x) ** 2 + (point.z - look.z) ** 2;
     if (d < radius * radius) near.push({ c, d });
   }
   near.sort((a, b) => a.d - b.d);
@@ -314,6 +422,7 @@ export function ReelPainter({ timeline, scene, characters }: PainterProps) {
     const skills = script.skills;
     const overlays = script.overlays && tl.showCards ? overlaysAt(script.overlays, tl.t) : [];
     const tagState = script.tags ? tagWindowAt(script.tags, tl.t) : null;
+    const portal = script.portals?.length ? portalAt(script.portals, tl.t) : null;
     drawReelFrame(ctx, gl.domElement, {
       caption: script.timedCaptions ? timedCaptionAt(script.timedCaptions, tl.t) : captionAt(script.captions, tl.t, total),
       card: tl.showCards ? cardAt(script.cards, tl.t) : null,
@@ -326,18 +435,31 @@ export function ReelPainter({ timeline, scene, characters }: PainterProps) {
               overlays,
               tags: tagState ? { list: screenTags(tagState.window, tl, scene, characters, camera), presence: tagState.presence } : null,
               hideStamp: overlays.some((o) => o.content.kind === "kapak"),
+              bar:
+                script.bar && tl.showCards && tl.t >= (script.bar.showAt ?? 0)
+                  ? {
+                      ...barAt(script.bar, tl.t),
+                      goal: script.bar.goal,
+                      reward: script.bar.reward,
+                      gained: script.bar.value - script.bar.from,
+                      milestones: script.bar.milestones,
+                      mystery: script.bar.mystery,
+                      t: tl.t,
+                    }
+                  : null,
             }
           : null,
+      portal: portal === null ? null : { phase: portal, t: tl.t },
     });
   }, 2);
   return null;
 }
 
 /** Geliştirme sırasında konsoldan incelemek için: window.__kbStudio */
-export function StudioDevHandle({ timeline }: { timeline: RefObject<Timeline> }) {
+export function StudioDevHandle({ timeline, scene }: { timeline: RefObject<Timeline>; scene?: WorldScene }) {
   const state = useThree();
   useEffect(() => {
-    if (import.meta.env.DEV) Object.assign(window, { __kbStudio: { state, timeline } });
-  }, [state, timeline]);
+    if (import.meta.env.DEV) Object.assign(window, { __kbStudio: { state, timeline, scene } });
+  }, [state, timeline, scene]);
   return null;
 }

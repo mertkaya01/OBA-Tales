@@ -13,6 +13,10 @@
  *
  * Günün saatine göre renk tonu ve gece parlaması: living/grade.ts. useFrame önceliği 1 olduğu için React Three Fiber
  * kendi çizimini yapmaz; çizimi bu bileşen üstlenir.
+ *
+ * Kamera ortografiktir; stüdyonun sinema kamerası perspektiftir. O zaman efektler perspektif derinliği okur, boş
+ * pikselleri gök kubbesiyle boyar ve uzakları ufka karıştırır (uPerspective). Kamera her karede karenin durumundan
+ * okunur: stüdyo aynı karede iki kamera arasında geçebilir.
  */
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -24,6 +28,7 @@ import {
   Mesh,
   NearestFilter,
   OrthographicCamera,
+  type PerspectiveCamera,
   PlaneGeometry,
   Scene,
   ShaderMaterial,
@@ -32,8 +37,10 @@ import {
   Vector4,
   WebGLRenderTarget,
 } from "three";
+import { LANDMARKS } from "../content/sites";
 import { colorGradeAt } from "./living/grade";
-import type { SkyRuntime } from "./living/sky";
+import { skyAt, type SkyRuntime } from "./living/sky";
+import { cameraWorldZoom, cinemaFocus, isPerspective, pixelsPerUnit } from "./cameraView";
 import { devicePixelSize } from "./renderQuality";
 import { screenShake } from "./screenShake";
 
@@ -41,7 +48,26 @@ import { screenShake } from "./screenShake";
 const DAY_GLOW = 0.55;
 const DAY_GLOW_EDGE = 0.965;
 import { PIXEL_BLIT_FRAGMENT, PIXEL_POST_FRAGMENT, PIXEL_POST_VERTEX } from "./shaders/pixelPost";
-import { worldZoomOf } from "./worldScale";
+
+/** Sinema kamerasında kontur eşiğinin alt sınırı (dünya birimi): yakın çekimde kol, kalkan ve yüz de çizgi alır. */
+const CINEMA_INK_MIN = 0.35;
+/** Pusun başladığı uzaklık bakılan noktanın uzaklığının bu katı (en az HAZE_MIN), tamamlandığı yer HAZE_LENGTH ötesi. */
+const HAZE_FROM = 2.5;
+const HAZE_MIN = 140;
+const HAZE_LENGTH = 1700;
+/** Güneş ve ay diskinin açısal yarıçapı (radyan). */
+const SUN_RADIUS = 0.034;
+const MOON_RADIUS = 0.024;
+const MOON_COLOR: [number, number, number] = [0.86, 0.9, 1];
+const WHITE = new Vector3(1, 1, 1);
+/** Pusluada sisi (hikâyenin tehdidi; yalnızca sinema kamerasında): taş kemerlerin ortası, yarıçapı ve gücü. */
+const PUS_CENTER = {
+  x: LANDMARKS.kemerler.reduce((sum, p) => sum + p.x, 0) / LANDMARKS.kemerler.length,
+  z: LANDMARKS.kemerler.reduce((sum, p) => sum + p.y, 0) / LANDMARKS.kemerler.length,
+};
+const PUS_RADIUS = 230;
+const PUS_STRENGTH = 0.9;
+const PUS_LIGHT = new Vector3(0.78, 0.8, 0.9);
 
 export interface SnowSettings {
   /** 0 = kar yok, 1 = tipi. */
@@ -100,7 +126,7 @@ function fullscreen(material: ShaderMaterial): { scene: Scene; mesh: Mesh } {
 
 // levels 24: yumuşak renk geçişleri, gölgelerde titreme (16 daha "retro", 32 neredeyse düz). docs/gorsel-rehber.md
 export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: PixelPipelineProps) {
-  const { gl, scene, camera, size, viewport } = useThree();
+  const { gl, scene, size, viewport } = useThree();
   const dpr = viewport.dpr;
   const devicePixel = devicePixelSize(pixelSize, dpr);
   /** Bir dünya pikselinin CSS pikseli olarak boyu (kontur eşiği bununla hesaplanır). */
@@ -146,6 +172,17 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
         uWind: { value: 0 },
         uSnowShift: { value: new Vector2() },
         uSnowColor: { value: SNOW_DAY.clone() },
+        uPerspective: { value: 0 },
+        uPixelPerDepth: { value: 0.001 },
+        uInkMin: { value: 0.9 },
+        uZenith: { value: new Vector3() },
+        uHorizon: { value: new Vector3() },
+        uHaze: { value: new Vector2(1e5, 1e5 + 1) },
+        uSunDir: { value: new Vector3(0, 1, 0) },
+        uSunColor: { value: new Vector3(1, 1, 1) },
+        uSunSize: { value: 1 },
+        uMist: { value: new Vector4(PUS_CENTER.x, PUS_CENTER.z, PUS_RADIUS, 0) },
+        uMistColor: { value: new Vector3() },
       },
     });
     const blit = new ShaderMaterial({
@@ -188,16 +225,16 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
 
   const origin = useMemo(() => new Vector3(), []);
 
-  useFrame(() => {
-    const cam = camera as OrthographicCamera;
+  useFrame(({ camera }) => {
+    const cam = camera as OrthographicCamera | PerspectiveCamera;
     const uniforms = passes.effects.uniforms;
     uniforms.uNear.value = cam.near;
     uniforms.uFar.value = cam.far;
     // Uzaktayken bir piksel birçok dünya birimini kapsar: kontur eşiği ona göre büyür ve kontur hafifler,
     // yoksa küçük ağaçlar kara noktalara dönüşür. Yaklaştıkça kontur, temas gölgesi ve kenar ışığı belirginleşir.
-    const worldZoom = worldZoomOf(cam.zoom, size);
+    const worldZoom = cameraWorldZoom(cam, size);
     const near = smooth((worldZoom - 1.2) / 3);
-    const pixelWorld = cssPixel / cam.zoom;
+    const pixelWorld = cssPixel / pixelsPerUnit(cam, size);
     uniforms.uPixelWorld.value = pixelWorld;
     uniforms.uInkThreshold.value = Math.max(0.9, pixelWorld * 0.8);
     uniforms.uInkStrength.value = 0.3 + 0.55 * near;
@@ -219,11 +256,36 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
     uniforms.uClouds.value = CLOUD_SHADE * (1 - sky.lamp) * (1 - 0.45 * snow.amount);
     cam.updateMatrixWorld();
     (uniforms.uCameraWorld.value as Matrix4).copy(cam.matrixWorld);
-    const cx = (cam.left + cam.right) / 2;
-    const cy = (cam.top + cam.bottom) / 2;
-    const dx = (cam.right - cam.left) / (2 * cam.zoom);
-    const dy = (cam.top - cam.bottom) / (2 * cam.zoom);
-    (uniforms.uFrustum.value as Vector4).set(cx - dx, cx + dx, cy - dy, cy + dy);
+    const focus = cinemaFocus(cam);
+    if (isPerspective(cam)) {
+      // Perspektif: izdüşüm kutusu 1 birim uzaklıkta; piksel boyu uzaklıkla büyür. Gök kubbesi, güneş ya da ay ve pus.
+      const tan = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom;
+      (uniforms.uFrustum.value as Vector4).set(-tan * cam.aspect, tan * cam.aspect, -tan, tan);
+      uniforms.uPerspective.value = 1;
+      uniforms.uPixelPerDepth.value = (2 * tan) / (uniforms.uLowRes.value as Vector2).y;
+      uniforms.uInkMin.value = CINEMA_INK_MIN;
+      const state = skyAt(sky.hour);
+      (uniforms.uZenith.value as Vector3).set(...state.zenith);
+      (uniforms.uHorizon.value as Vector3).set(...state.horizon);
+      const hazeFrom = Math.max(HAZE_MIN, (focus?.distance ?? 100) * HAZE_FROM);
+      (uniforms.uHaze.value as Vector2).set(hazeFrom, hazeFrom + HAZE_LENGTH);
+      (uniforms.uSunDir.value as Vector3).set(...state.lightDirection).normalize();
+      const day = state.source === "gunes";
+      const [r, g, b] = day ? state.lightColor : MOON_COLOR;
+      (uniforms.uSunColor.value as Vector3).set(r, g, b).lerp(WHITE, day ? 0.35 : 0);
+      uniforms.uSunSize.value = Math.cos(day ? SUN_RADIUS : MOON_RADIUS);
+      (uniforms.uMist.value as Vector4).w = PUS_STRENGTH;
+      (uniforms.uMistColor.value as Vector3).set(...state.mist).lerp(PUS_LIGHT, 0.35);
+    } else {
+      const cx = (cam.left + cam.right) / 2;
+      const cy = (cam.top + cam.bottom) / 2;
+      const dx = (cam.right - cam.left) / (2 * cam.zoom);
+      const dy = (cam.top - cam.bottom) / (2 * cam.zoom);
+      (uniforms.uFrustum.value as Vector4).set(cx - dx, cx + dx, cy - dy, cy + dy);
+      uniforms.uPerspective.value = 0;
+      uniforms.uInkMin.value = 0.9;
+      (uniforms.uMist.value as Vector4).w = 0;
+    }
 
     // Kar: dünyanın başlangıç noktasının ekrandaki yeri, karın dünyayla birlikte kaymasını sağlar.
     uniforms.uSnow.value = snow.amount;
@@ -231,13 +293,15 @@ export function PixelPipeline({ pixelSize = 2, levels = 24, sky, snow, clock }: 
     uniforms.uTime.value = clock.value;
     if (snow.amount > 0) {
       const low = uniforms.uLowRes.value as Vector2;
-      origin.set(0, 0, 0).project(cam);
+      // Perspektifte başlangıç noktası kameranın arkasında kalabilir: bakılan nokta kullanılır.
+      if (focus) origin.set(focus.x, focus.y, focus.z).project(cam);
+      else origin.set(0, 0, 0).project(cam);
       (uniforms.uSnowShift.value as Vector2).set((origin.x * 0.5 + 0.5) * low.x, (origin.y * 0.5 + 0.5) * low.y);
       (uniforms.uSnowColor.value as Color).lerpColors(SNOW_NIGHT, SNOW_DAY, 1 - sky.lamp);
     }
 
     gl.setRenderTarget(targets.scene);
-    gl.render(scene, camera);
+    gl.render(scene, cam);
     gl.setRenderTarget(targets.post);
     gl.render(passes.effectsQuad.scene, passes.camera);
     gl.setRenderTarget(null);

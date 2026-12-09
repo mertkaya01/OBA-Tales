@@ -2,8 +2,9 @@
  * TAKİPÇİ LİSTESİ İŞLEMLERİ — public/data/roster.json üzerinde ekleme, çıkarma, sıfırlama.
  * Kullanan: scripts/import-followers.ts (npm run takipci:ekle) ve yönetim paneli (npm run dev → /yonetim).
  *
- *   · Yeni kişi → Kutada'da, Kut Kapısı'nın çevresinde yeni bir karakter (sınıfı platformundan); özel kahramanların
- *     dibine konmaz.
+ *   · Yeni kişi → Kutada'da, Kut Kapısı'nın çevresinde yeni bir karakter; özel kahramanların dibine konmaz. Sınıfı
+ *     platformdan gelmez, kurayla: payına göre en geride kalan sınıf (src/lib/rules.ts → drawClass; paylar world.json →
+ *     classDraw, panelin "Sınıf kurası" kartından). Aynı listede gelenler sırayla sayılır, oba dengede kalır.
  *   · Zaten haritada olan kişi başka bir platformdan da geldiyse → o platform eklenir; çift iz / oba öncülüğü rozeti ve
  *     nadirlik bonusu kendiliğinden verilir.
  *   · Hikâyenin kahramanları (mhellingtr, egetunce, bintas) listede olsa da eklenmez: Hikâye kartından gelirler.
@@ -23,11 +24,11 @@ import { generateTerrain, isWet, sampleTerrain, type Terrain } from "../../src/g
 import { pointInPolygon } from "../../src/lib/geometry";
 import { cleanHeroName, isNewerOrSame, type NameCheck } from "../../src/lib/heroNames";
 import { hashString } from "../../src/lib/random";
-import { createStarterCharacter, defaultTitle, multiPlatformBadge, multiPlatformBonus, raiseRarity } from "../../src/lib/rules";
+import { classDrawer, createStarterCharacter, defaultTitle, multiPlatformBadge, multiPlatformBonus, raiseRarity } from "../../src/lib/rules";
 import { followerId, heroForHandle, isValidHandle } from "../../src/lib/roster";
-import { formatDataError, rosterSchema } from "../../src/schemas/data";
+import { classDrawSchema, formatDataError, rosterSchema } from "../../src/schemas/data";
 import { PLATFORMS } from "../../src/types";
-import type { Character, Platform, RosterFile } from "../../src/types";
+import type { Character, ClassDrawSettings, Platform, RosterFile } from "../../src/types";
 import { PORTAL_RADIUS } from "../../src/world3d/layout";
 
 export const FILES = {
@@ -40,6 +41,12 @@ export const FILES = {
 const CAST_IDS: ReadonlySet<string> = new Set(CAST.map((c) => c.id));
 
 export const readRoster = (): RosterFile => JSON.parse(readFileSync(FILES.roster, "utf8"));
+
+/** Sınıf kurasının payları (world.json → classDraw; yazılmamışsa ya da bozuksa eşit paylar). */
+export function classDrawSettings(): ClassDrawSettings {
+  const check = classDrawSchema.safeParse(JSON.parse(readFileSync(FILES.world, "utf8")).classDraw);
+  return check.success ? check.data : classDrawSchema.parse(undefined);
+}
 
 let terrain: Terrain | null = null;
 export function getTerrain(): Terrain {
@@ -96,10 +103,14 @@ const cleanDisplayName = (name: string | undefined, handle: string) => [...(name
  * Geçersiz kullanıcı adları atlanır (skipped); kahramanlar ayrı listelenir (heroes); hikâye kadrosuyla aynı kimliğe
  * düşen gerçek takipçi "_yoldas" ekli kimlikle girer. Böylece tek bir tuhaf kayıt bütün içe aktarmayı bozmaz.
  */
-export function applyEntries(entries: readonly FollowerEntry[], { reset = false, roster = readRoster() }: { reset?: boolean; roster?: RosterFile } = {}): ImportResult {
+export function applyEntries(
+  entries: readonly FollowerEntry[],
+  { reset = false, roster = readRoster(), classDraw = classDrawSettings() }: { reset?: boolean; roster?: RosterFile; classDraw?: ClassDrawSettings } = {},
+): ImportResult {
   const before = roster.characters.length;
   const kept = reset ? [] : roster.characters;
   const byHandle = new Map(kept.map((c) => [c.handle.toLowerCase(), c]));
+  const draw = classDrawer(kept, classDraw);
   const taken = new Set(kept.map((c) => c.id));
   const added: string[] = [];
   const linked: string[] = [];
@@ -173,7 +184,7 @@ export function applyEntries(entries: readonly FollowerEntry[], { reset = false,
     }
     taken.add(id);
     const chosen = chosenName(key);
-    const character = createStarterCharacter({ handle: entry.handle, displayName: chosen ?? cleanDisplayName(entry.displayName, entry.handle), platform: entry.platform, region: "kutada", coordinates: arrivalPoint(entry.handle) });
+    const character = createStarterCharacter({ handle: entry.handle, displayName: chosen ?? cleanDisplayName(entry.displayName, entry.handle), platform: entry.platform, region: "kutada", coordinates: arrivalPoint(entry.handle), classId: draw.draw(entry.handle) });
     byHandle.set(key, { ...character, id });
     added.push(entry.handle);
     if (chosen) {

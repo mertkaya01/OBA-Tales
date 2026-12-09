@@ -33,7 +33,7 @@ Dosyayı aç, sayıyı değiştir, kaydet. Beğenmezsen eski sayıya dön.
 | Gece parlaması | `src/world3d/living/grade.ts` → `glow` ve `pixelPost.ts` → `uGlow * 0.11` | gece 1, gündüz 0 | Ateş, Kut Kapısı, çadır ve fener ışıklarının çevresindeki ışıltı. 0,11'i büyütürsen hale büyür |
 | **Karakter boyu** | `src/world3d/characters/instanceData.ts` → `CHARACTER_SIZE` | 1,8, herkes aynı boyda (takipçi, kadro, özel kahraman; nadirlik boyla değil aura ve kıyafetle anlaşılır) | 2,0: daha da iri. Büyütürsen `src/world3d/living/raid.ts` → `COLUMN_SPACING` (4,9) ve `ROW_SPACING` (5,8) sayılarını da aynı oranda büyüt, yoksa akın safında karakterler birbirine girer |
 | Ağaç boyu | `src/world3d/Nature.tsx` → `TREE_SIZE` | 1,35 | Küçültürsen karakterler öne çıkar |
-| **Portre yetenekleri** | `src/game/fx/fxCatalog.ts` → `signatureSkill`, `shieldSize`; efektler `src/game/fx/oba/` | Kalkan 1 → 1,4 | Çekmecedeki portreye dokununca oynar. Kalkaneri'nin kalkanı nadirlik (+0,08) ve rozetle (+0,03) büyür. Kahramanlara özel: egetunce lavanta kalkanı ve Gün Kılıcı, mhellingtr Gök Gürültüsü (kararma + yıldırım; zamanlama `darkness`), BinTaş Bin Taş Ocağı. Yeni kahramana yetenek: `signatureSkill` içine bir `case` |
+| **Portre yetenekleri** | `src/game/fx/fxCatalog.ts` → `signatureSkill`, `shieldSize`; efektler `src/game/fx/oba/` | Kalkan 1 → 1,4 | Çekmecedeki portreye dokununca oynar. Kalkaneri'nin kalkanı nadirlik (+0,08) ve rozetle (+0,03) büyür. Kahramanlara özel: egetunce lavanta kalkanı ve Gün Kılıcı, mhellingtr Gök Gürültüsü (kararma + yıldırım; zamanlama `darkness`), Alev Hatun Bin Taş Ocağı. Yeni kahramana yetenek: `signatureSkill` içine bir `case` |
 | **Oba çadırları** | `src/content/sites.ts` → `YURT_SIZE`, `MIN_RING`, `YURT_GAP` | 2,5 · 38 · 10 | Çadırlar ateşin çevresinde eşit aralıklı bir halkadır, kapıları ocağa bakar, renkler halka boyunca sırayla döner. `YURT_SIZE` çadır boyu; `MIN_RING` halkanın en küçük yarıçapı (avlu genişliği); `YURT_GAP` iki çadır arasındaki boşluk. Patikalar halkanın dışında biter, obanın zemini halkanın dışına kadar düzlenir. Değiştirince `npm test` çalıştır: her obanın tam halka olduğunu denetler |
 | Arazi ayrıntısı | `src/world3d/terrainGeometry.ts` → `MESH_STEP` | 5 | 3: tepeler daha yumuşak ve ayrıntılı (daha çok üçgen) |
 | En yakın yakınlaşma | `src/world3d/worldScale.ts` → `MAX_WORLD_ZOOM` | 22 | 30: sokak seviyesine daha çok inilir |
@@ -161,7 +161,7 @@ Efsanevinin üstünde iki kademe var. Takipçiler bunlara ulaşamaz, yalnızca �
 | Ulu | Alp | Güneş altını | egetunce (Kalkaneri, "Gün Kılıçlı Alp") |
 | Göksel | Gökeri | Yıldız ışığı | mhellingtr (Okyeli, "Yıldızların Okçusu"), obanın en güçlüsü |
 
-Üçüncü özel kahraman BinTaş (Ocakcan, Efsanevi, "Alev Hatun", alev aurası). Kullanıcının alev kadını modelini giyer:
+Üçüncü özel kahraman Alev Hatun (@bintas; Ocakcan, Efsanevi, "Bin Taşlı Ocağın Kızı", alev aurası). Kullanıcının alev kadını modelini giyer:
 - Model `modeller/kaynak/efsanevi-alev-kadini.obj` dosyasında.
 - Kod geometrisi `models/alevKadini.ts` içinde. Renkleri modeldeki gibi.
 
@@ -190,9 +190,9 @@ Efsanevinin üstünde iki kademe var. Takipçiler bunlara ulaşamaz, yalnızca �
     yıldız oku, takımyıldız (yerde hedef halkalarıyla), yıldızlı kubbe, alev kanatları, kor halkası, kutup yıldızı.
   - egetunce'nin kılıcı savrulurken arkasında beyazdan lavantaya dönen bir iz kalır (`swordTrail.ts`). Gün Kılıcı'nda
     başının üstünde dönen bir güneş çarkı doğar; mhellingtr gerdiği okun önünde yıldız mührü açar.
-  - Boş vakitte: akşamüstü egetunce ile BinTaş, avdan sonra mhellingtr talim meydanında ısınıp yeteneklerini sırayla
+  - Boş vakitte: akşamüstü egetunce ile Alev Hatun, avdan sonra mhellingtr talim meydanında ısınıp yeteneklerini sırayla
     kuklalara dener (`daySchedule.ts` → `train`, `DRILLS`); herkes aynı anı görür. Ateş başında egetunce kılıcının
-    bakımını yapar, mhellingtr gece yıldızları gösterir, BinTaş ocağın başında alev dansı eder.
+    bakımını yapar, mhellingtr gece yıldızları gösterir, Alev Hatun ocağın başında alev dansı eder.
   - Gündüz de çok parlak efektler birkaç dünya pikseli hale bırakır (`PixelPipeline.tsx` → `DAY_GLOW`; eşik yüksek,
     güneşli kar ya da beyaz çadır parlamaz).
   - Renkler kahramanın kendi rampasından (`fxCatalog.ts` → `RAMPS`: gunes, lavanta, yildiz, alev); gündüz de
@@ -259,14 +259,14 @@ Bir harfi değiştirince o piksel değişir. 2D harita pinleri (ve WebGL'siz kar
 - Geliştirmede yeniden izlemek için adresin sonuna `?gelis=mhellingtr` ekle.
 
 **İskeletli kahramanlar:** `src/world3d/story/AnimatedHero.tsx`
-- mhellingtr, egetunce ve BinTaş Blender'da iskeletlenip canlandırıldı (`public/models/kahraman-<kimlik>.glb`).
+- Kaya (@mhellingtr), Tunce (@egetunce) ve Alev Hatun (@bintas) Blender'da iskeletlenip canlandırıldı (`public/models/kahraman-<kimlik>.glb`).
   Hattın tamamı `modeller/README.md` → "Kahramanların iskeleti ve animasyonları".
 - Klip hızları (adım uzunluğu): `src/world3d/story/heroMotion.ts`.
 - Takipçiler eskisi gibi kalabalık çiziminde (binlercesi ≈ 25 çizim); iskelet yalnızca kahramanlarda.
 
 **Gün düzeni (İstanbul saatine bağlı):** `src/world3d/story/daySchedule.ts`
 
-| Saat | mhellingtr | egetunce | BinTaş |
+| Saat | Kaya (@mhellingtr) | Tunce (@egetunce) | Alev Hatun (@bintas) |
 |---|---|---|---|
 | 01–05 | çadırında uyur | uyur | uyur (04:48'de kalkar, ocağı yakar) |
 | 05–07 | çadırdan çıkar, gerinir, derede yüz yıkar, kahvaltı | aynı | ocak, yüz yıkama, kazan |

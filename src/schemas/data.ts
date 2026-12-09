@@ -9,6 +9,7 @@
  */
 import { z } from 'zod';
 import { GROWTH_STAGE_IDS } from '../content/growth';
+import { CLASS_SHARE_MAX, DEFAULT_CLASS_DRAW } from '../content/classes';
 import { ISLAND_IDS } from '../content/islands';
 import { ARRIVAL_ORDER, WELCOME_MODES, arrivalsInOrder } from '../content/story';
 import {
@@ -21,7 +22,6 @@ import {
   EPISODE_STATUSES,
   PLACE_IDS,
   PLATFORMS,
-  PLATFORM_TO_CLASS,
   RARITIES,
   FOLLOWER_RARITY_CAP,
   REGION_IDS,
@@ -111,14 +111,6 @@ export const characterSchema = z
     }
     if (hasDuplicates(c.linkedPlatforms)) {
       ctx.addIssue({ code: 'custom', path: ['linkedPlatforms'], message: 'Aynı platform iki kez yazılmış' });
-    }
-    const expectedClass = PLATFORM_TO_CLASS[c.platform];
-    if (c.class.id !== expectedClass) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['class', 'id'],
-        message: `"${c.platform}" platformunun sınıfı "${expectedClass}" olmalı`,
-      });
     }
     if (c.roleType === 'follower' && rarityRankOf(c.rarity) > rarityRankOf(FOLLOWER_RARITY_CAP)) {
       ctx.addIssue({
@@ -240,6 +232,14 @@ export const seasonStateSchema = z
 
 // ── world.json ─────────────────────────────────────────────────────
 
+const classShare = z.number().int().min(0).max(CLASS_SHARE_MAX);
+
+/** Sınıf kurasının payları (types/world.ts → ClassDrawSettings). En az bir sınıf açık kalır. */
+export const classDrawSchema = z
+  .object({ weights: z.object({ kalkaneri: classShare, okyeli: classShare, ocakcan: classShare }) })
+  .refine((d) => CLASS_IDS.some((id) => d.weights[id] > 0), { path: ['weights'], message: 'En az bir sınıfın payı 0’dan büyük olmalı' })
+  .default({ weights: { ...DEFAULT_CLASS_DRAW.weights } });
+
 export const worldStateSchema = z
   .object({
     version: z.literal(1),
@@ -271,6 +271,8 @@ export const worldStateSchema = z
     }),
     /** Destek bağlantısı (yoksa üst menüdeki düğme "yakında" der). */
     supportUrl: httpsUrlOrNull.default(null),
+    /** Sınıf kurasının payları (yoksa eşit). */
+    classDraw: classDrawSchema,
     story: z
       .object({
         day: z.number().int().min(1),

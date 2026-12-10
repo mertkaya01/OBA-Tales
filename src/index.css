@@ -516,6 +516,7 @@
 .kb-bolge-etiketi-3d,
 .kb-yer,
 .kb-plaka,
+.kb-kahraman,
 .kb-isim,
 .kb-balon {
   will-change: transform, opacity;
@@ -578,6 +579,166 @@
   color: var(--plaka-renk);
   font-size: 11px;
   font-weight: 700;
+}
+
+/* Kahramanların ad etiketi (characters/CharacterLabels.tsx): nadirliğin renginde; kenarında dolaşan ışık (Ulu ve
+   Göksel'de taş da nabız gibi parlar), nadirlik taşı, ad ve kademe. Alt ucu kahramanın başını gösterir. */
+.kb-kahraman {
+  --kt-renk: var(--color-siradan);
+  --kt-parlak: #e4e9ee;
+  --kt-zemin: color-mix(in oklab, var(--kt-renk) 12%, #0b1322);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px 5px 9px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  background:
+    linear-gradient(var(--kt-zemin), var(--kt-zemin)) padding-box,
+    linear-gradient(110deg, var(--kt-renk), var(--kt-parlak) 25%, var(--kt-renk) 50%, var(--kt-parlak) 75%, var(--kt-renk)) border-box;
+  background-size:
+    100% 100%,
+    200% 100%;
+  box-shadow:
+    0 6px 14px rgb(0 0 0 / 0.45),
+    0 0 14px color-mix(in oklab, var(--kt-renk) 30%, transparent);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.kb-kahraman::after {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid var(--kt-renk);
+  border-bottom: 2px solid var(--kt-renk);
+  background: var(--kt-zemin);
+  transform: translateX(-50%) rotate(45deg);
+  content: "";
+}
+
+.kb-kahraman.is-secili {
+  box-shadow:
+    0 6px 14px rgb(0 0 0 / 0.45),
+    0 0 0 3px color-mix(in oklab, var(--kt-renk) 28%, transparent),
+    0 0 22px color-mix(in oklab, var(--kt-renk) 55%, transparent);
+}
+
+.kb-kahraman--nadir {
+  --kt-renk: var(--color-nadir);
+  --kt-parlak: #b9dcff;
+}
+.kb-kahraman--destansi {
+  --kt-renk: var(--color-destansi);
+  --kt-parlak: var(--color-gunozu-400);
+}
+.kb-kahraman--efsanevi {
+  --kt-renk: var(--color-efsanevi);
+  --kt-parlak: #fff3b8;
+}
+.kb-kahraman--ulu {
+  --kt-renk: var(--color-ulu);
+  --kt-parlak: #ffc46b;
+}
+.kb-kahraman--goksel {
+  --kt-renk: var(--color-goksel);
+  --kt-parlak: #ffffff;
+}
+
+/* Nadirlik taşı: elmas; Ulu'da güneş, Göksel'de dört köşeli yıldız. */
+.kb-kahraman__tas {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+  background: linear-gradient(135deg, #ffffff, var(--kt-parlak) 35%, var(--kt-renk) 75%);
+  box-shadow: 0 0 7px var(--kt-renk);
+  transform: rotate(45deg);
+}
+.kb-kahraman--ulu .kb-kahraman__tas {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6dc 0 30%, var(--kt-parlak) 45%, var(--kt-renk) 75%);
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--kt-renk) 35%, transparent),
+    0 0 9px var(--kt-renk);
+  transform: none;
+}
+.kb-kahraman--goksel .kb-kahraman__tas {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background: radial-gradient(circle, #ffffff 0 22%, #b8fff6 40%, var(--kt-renk) 80%);
+  box-shadow: none;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  filter: drop-shadow(0 0 4px var(--kt-renk));
+  transform: none;
+}
+
+.kb-kahraman__metin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+
+.kb-kahraman__ad {
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 14px;
+  text-shadow:
+    0 1px 0 rgb(0 0 0 / 0.6),
+    0 0 8px color-mix(in oklab, var(--kt-renk) 70%, transparent);
+}
+
+.kb-kahraman__kademe {
+  margin-top: 2px;
+  color: var(--kt-renk);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kb-kahraman--efsanevi,
+  .kb-kahraman--ulu,
+  .kb-kahraman--goksel {
+    animation: var(--animate-parilti);
+  }
+  .kb-kahraman--ulu .kb-kahraman__tas,
+  .kb-kahraman--goksel .kb-kahraman__tas {
+    animation: kb-tas-parla 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes kb-tas-parla {
+  0%,
+  100% {
+    opacity: 0.85;
+    scale: 1;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.18;
+  }
+}
+
+/* Telefonda kısa: taş ve ad (kademe kartta yazar). */
+@media (max-width: 767px) {
+  .kb-kahraman {
+    gap: 5px;
+    padding: 3px 8px 3px 7px;
+  }
+  .kb-kahraman__ad {
+    font-size: 12px;
+  }
+  .kb-kahraman__kademe {
+    display: none;
+  }
 }
 
 /* Topluluğun ad koyduğu yerler, akın meydanı ve boss plakası */
@@ -732,6 +893,61 @@ button.kb-yer__koyan:focus-visible {
 @media (hover: hover) {
   button.kb-yer__koyan:hover {
     background: var(--color-gece-700);
+  }
+}
+
+/* Günün izi: yerin adının üstünde plaket ("3. GÜN / Kapı ilk kez açıldı / @sahibi"). Dizinin günlüğü haritada kalır. */
+.kb-iz {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  max-width: 220px;
+  margin-bottom: 4px;
+  padding: 4px 10px 5px;
+  border: 1px solid rgb(237 189 69 / 0.55);
+  border-radius: 8px;
+  background: rgb(13 27 46 / 0.92);
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
+  text-align: center;
+  text-shadow: none;
+  white-space: normal;
+}
+
+.kb-iz__gun {
+  color: var(--color-gunozu-300);
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.kb-iz__olay {
+  color: var(--color-yun-50);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.kb-iz__kim {
+  margin-top: 1px;
+  color: var(--color-gunozu-300);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+button.kb-iz__kim {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+button.kb-iz__kim:focus-visible {
+  outline: 2px solid var(--color-gunozu-400);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  button.kb-iz__kim:hover {
+    text-decoration: underline;
   }
 }
 

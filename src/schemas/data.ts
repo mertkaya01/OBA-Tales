@@ -91,6 +91,7 @@ export const characterSchema = z
       raidsJoined: nonNegativeInt,
     }),
     updatedAt: isoDateTime,
+    joinedDay: z.number().int().min(1).optional(),
     // Elle verilen nitelikler: takipçide yönetim panelinden (1–99, aşağıda denetlenir), özel kahramanda kadrodan (tavanı aşar).
     attributes: z
       .object(Object.fromEntries(ATTRIBUTE_IDS.map((id) => [id, z.number().int().min(1)])) as Record<(typeof ATTRIBUTE_IDS)[number], z.ZodNumber>)
@@ -261,6 +262,18 @@ export const worldStateSchema = z
           place: z.enum(PLACE_IDS),
           name: z.string().trim().min(2).max(40),
           namedBy: slug,
+          day: z.number().int().min(1).optional(),
+        }),
+      )
+      .default([]),
+    /** Günün izleri: haritada olayın geçtiği yerde "N. gün · …". */
+    dayMarks: z
+      .array(
+        z.object({
+          day: z.number().int().min(1),
+          place: z.enum(PLACE_IDS),
+          text: z.string().trim().min(3).max(60),
+          by: slug.nullable().default(null),
         }),
       )
       .default([]),
@@ -304,6 +317,9 @@ export const worldStateSchema = z
     }
     if (hasDuplicates(world.namedPlaces.map((p) => p.place))) {
       ctx.addIssue({ code: 'custom', path: ['namedPlaces'], message: 'Aynı yere iki ad verilmiş' });
+    }
+    if (hasDuplicates(world.dayMarks.map((m) => `${m.day}:${m.place}`))) {
+      ctx.addIssue({ code: 'custom', path: ['dayMarks'], message: 'Aynı gün aynı yere iki iz düşülmüş' });
     }
   }) satisfies z.ZodType<WorldState>;
 

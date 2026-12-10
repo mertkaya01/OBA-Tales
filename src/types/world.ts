@@ -157,7 +157,24 @@ export interface NamedPlace {
   name: string;
   /** Adı koyan karakterin kimliği (roster ya da kadro). */
   namedBy: string;
+  /** Adın konduğu hikâye günü (story.day; eski kayıtlarda yok). */
+  day?: number;
 }
+
+/**
+ * Günün izi: o günün bölümünde olan şey, olduğu yerde kalır. Haritada yerin üstünde "3. gün · Kapı ilk kez açıldı"
+ * yazar; olayın sahibi varsa karakter kartının "Hikâyesi" bölümünde de görünür. Yönetim panelinden eklenir.
+ */
+export interface DayMark {
+  /** Hikâyenin kaçıncı günü (story.day). */
+  day: number;
+  place: PlaceId;
+  /** Kısa olay cümlesi, ör. "Kapı ilk kez açıldı". */
+  text: string;
+  /** Olayın sahibi (roster ya da kadro kimliği); yoksa null. */
+  by: string | null;
+}
+
 
 /** Hikâyede bir kahramanın gelişi. */
 export interface StoryArrival {
@@ -193,6 +210,8 @@ export interface WorldState {
   weather: Weather;
   /** Topluluğun ad koyduğu yerler (yazılmazsa boş). */
   namedPlaces: NamedPlace[];
+  /** Haritadaki günün izleri (yazılmazsa boş). */
+  dayMarks: DayMark[];
   socialLinks: SocialLinks;
   /** Destek bağlantısı; yoksa üst menüdeki "Destek" düğmesi "yakında" der (yönetim panelinden girilir). */
   supportUrl: string | null;

@@ -4,7 +4,7 @@
  * Harita ve kadro sayfası bu bileşeni bir kez yerleştirir; hangi karakterin gösterileceğini
  * depodaki selectedId belirler. Kimlik bulunamazsa nazik bir uyarı gösterir.
  */
-import { Check, Link2, LocateFixed, LocateOff, MapPin, Play, Swords } from "lucide-react";
+import { Check, Flag, Link2, LocateFixed, LocateOff, MapPin, Play, Signpost, Sparkles, Swords } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ROLE_LABELS, isCastMember } from "../../content/cast";
@@ -12,6 +12,7 @@ import { CLASSES, PLATFORM_LABELS } from "../../content/classes";
 import { RARITY_INFO } from "../../content/rarities";
 import { REGIONS } from "../../content/regions";
 import { useGameData } from "../../data/useGameData";
+import { chronicleOf, type ChronicleKind } from "../../lib/chronicle";
 import { cn } from "../../lib/cn";
 import { raiseRarity } from "../../lib/rules";
 import { formatDate, formatNumber } from "../../lib/text";
@@ -135,6 +136,33 @@ function LiveNow({ id }: { id: string }) {
   );
 }
 
+const CHRONICLE_ICON: Record<ChronicleKind, typeof Flag> = { dogus: Sparkles, ad: Signpost, iz: Flag };
+
+/** Kartın "Hikâyesi" bölümü: doğuşu, ad koyduğu yerler, günün izleri (lib/chronicle.ts). */
+function Chronicle({ character }: { character: Character }) {
+  const { world } = useGameData();
+  const lines = chronicleOf(character, world);
+  if (lines.length === 0) return null;
+  return (
+    <Section title="Hikâyesi">
+      <ol className="space-y-1.5">
+        {lines.map((line) => {
+          const Icon = CHRONICLE_ICON[line.kind];
+          return (
+            <li key={line.key} className="flex items-start gap-2.5 text-sm text-buz-100">
+              <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-buz-300" />
+              <span>
+                {line.day !== null && <span className="font-semibold tabular-nums text-gunozu-200">{line.day}. gün · </span>}
+                {line.text}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </Section>
+  );
+}
+
 function CharacterDetails({ character: c }: { character: Character }) {
   const setRegions = useAppStore((s) => s.setRegions);
   const view = useAppStore((s) => s.view);
@@ -185,6 +213,8 @@ function CharacterDetails({ character: c }: { character: Character }) {
           </div>
         ))}
       </dl>
+
+      <Chronicle character={c} />
 
       {isCastMember(c) && (
         <Section title={c.epithet}>

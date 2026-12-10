@@ -1,7 +1,8 @@
 /**
  * Uygulama kökü: önce veriler yüklenir (DataProvider), sonra rotalar çizilir.
  * Geliştirme sırasında adres çubuğuna ?stres eklenirse 5000 takipçilik performans verisi kullanılır; ?yoldas=25 ile
- * haritaya geçici deneme yoldaşları eklenir (gerçek veriye dokunmaz).
+ * haritaya geçici deneme yoldaşları eklenir, ?iz ile örnek günün izleri görünür (gerçek veriye
+ * dokunmaz).
  */
 import { RouterProvider } from "react-router/dom";
 import { LoadingScreen } from "./components/ui/LoadingScreen";

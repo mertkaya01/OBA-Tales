@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -33,6 +34,8 @@ function siteHeaders(): Record<string, string> {
  *   · vendor'daki pixelfx'in MIT lisansı ve atıfları dist/lisanslar/pixelfx.txt olarak yayınlanır
  *     (npm paketlerinin lisansları Vite'ın build.license çıktısında)
  *   · performans testi verisi (roster.stress.json) yayına girmez
+ *   · her modelin (models/*.glb) yanına gzip'li kopyası yazılır: Cloudflare .glb'yi sıkıştırmadan gönderir, site .gz'yi
+ *     indirip tarayıcıda açar (src/world3d/modelFile.ts). İlk açılış ~3 MB yerine ~0,8 MB model indirir.
  */
 function obaTalesRelease(): Plugin {
   let outDir = "dist";
@@ -57,6 +60,11 @@ function obaTalesRelease(): Plugin {
     },
     closeBundle() {
       rmSync(resolve(outDir, "data/roster.stress.json"), { force: true });
+      const models = resolve(outDir, "models");
+      if (!existsSync(models)) return;
+      for (const file of readdirSync(models)) {
+        if (file.endsWith(".glb")) writeFileSync(resolve(models, `${file}.gz`), gzipSync(readFileSync(resolve(models, file)), { level: 9 }));
+      }
     },
   };
 }

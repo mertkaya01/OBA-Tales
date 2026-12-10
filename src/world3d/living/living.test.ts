@@ -19,7 +19,6 @@ import {
   formatHour,
   lightDirectionAt,
   parseHourOverride,
-  seasonDay,
   skyAt,
   worldHour,
 } from "./sky";
@@ -93,12 +92,6 @@ describe("gün ve gece", () => {
     expect(currentWorldHour(now.getTime(), { override: 21, lapse: null })).toBe(21);
     const start = now.getTime();
     expect(currentWorldHour(start + 30_000, { override: null, lapse: { startedAt: start, startHour: 22 } })).toBeCloseTo(4);
-  });
-
-  it("sezon günü ilk bölümün yayınından sayılır", () => {
-    expect(seasonDay("2026-11-10T19:00:00+03:00", now.getTime())).toBe(15);
-    expect(seasonDay(null, now.getTime())).toBeNull();
-    expect(seasonDay("2026-12-01T19:00:00+03:00", now.getTime())).toBeNull();
   });
 });
 

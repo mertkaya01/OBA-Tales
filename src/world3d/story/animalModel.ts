@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { AnimationMixer, Box3, Group, LoopOnce, MeshLambertMaterial, Vector3, type AnimationClip, type Material, type Object3D, type SkinnedMesh } from "three";
+import { fetchModel, isGlb } from "../modelFile";
 import { mergeSkinnedParts } from "./mergeSkinned";
 import { ANIMAL_KINDS, ANIMAL_ONE_SHOT, ANIMALS, type AnimalKind } from "./animals";
 
@@ -14,9 +15,6 @@ export interface AnimalModel {
   clips: ReadonlyMap<string, AnimationClip>;
   instantiate: () => Object3D;
 }
-
-const isGlb = (data: ArrayBuffer) =>
-  data.byteLength > 20 && new TextDecoder().decode(new Uint8Array(data, 0, 4)) === "glTF";
 
 export async function parseAnimalModel(data: ArrayBuffer): Promise<AnimalModel> {
   const [{ GLTFLoader }, { clone }] = await Promise.all([
@@ -34,10 +32,8 @@ export function loadAnimalModel(kind: AnimalKind): Promise<AnimalModel | null> {
   if (!promise) {
     promise = (async () => {
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}models/hayvan-${kind}.glb`);
-        if (!response.ok) return null;
-        const data = await response.arrayBuffer();
-        if (!isGlb(data)) return null;
+        const data = await fetchModel(`hayvan-${kind}.glb`);
+        if (!data || !isGlb(data)) return null;
         const model = await parseAnimalModel(data);
         const needed = Object.keys(ANIMALS[kind].lengths);
         return needed.every((name) => model.clips.has(name)) ? model : null;

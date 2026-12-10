@@ -305,11 +305,3 @@ export function currentWorldHour(nowMs: number, settings: WorldTimeSettings): nu
   if (settings.jump) return wrapHour(settings.jump.startHour + (nowMs - settings.jump.startedAt) / 3_600_000);
   return worldHour(new Date(nowMs));
 }
-
-/** Sezonun kaçıncı günü (ilk bölümün yayın günü = 1. gün); başlangıç yoksa null. */
-export function seasonDay(startIso: string | null, nowMs: number): number | null {
-  if (!startIso) return null;
-  const start = Date.parse(startIso);
-  if (Number.isNaN(start) || nowMs < start) return null;
-  return Math.floor((nowMs - start) / 86_400_000) + 1;
-}

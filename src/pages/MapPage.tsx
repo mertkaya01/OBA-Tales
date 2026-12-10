@@ -5,8 +5,8 @@
  *   sol üst   → Filtreler + görünüm seçici (Dünya / Harita)
  *   orta üst  → sınıf sayaçları (haritadaki Kalkaneri · Okyeli · Ocakcan), altında seçili filtreler
  *   sağ üst   → "Kahramanını bul" araması
- *   Telefonda üst arayüz tek sıra: arama, filtre ve görünüm düğmeleri yan yana (yalnızca simge); sınıf sayaçları
- *   gizli, seçili filtreler varsa alt satırda. Dünya izlemek için ekran açık kalsın.
+ *   Telefonda üst arayüz iki kısa sıra: arama, filtre ve görünüm düğmeleri yan yana (yalnızca simge); altında sınıf
+ *   sayaçları (yalnızca simge ve sayı) ve seçili filtreler. Videodan gelen, obanın kaç kişi olduğunu telefonda da görür.
  *   sol alt   → lejant          sağ alt → yakınlaştırma
  *   sağ/alt   → karakter detay çekmecesi
  *
@@ -78,7 +78,7 @@ export default function MapPage() {
           </div>
 
           <div className="order-3 flex basis-full flex-col items-center gap-2 md:order-2">
-            <ClassCounts characters={all} className="pointer-events-auto max-md:hidden" />
+            <ClassCounts characters={all} className="pointer-events-auto" />
             <ActiveFilterBar resultCount={filtered.length} totalCount={all.length} className="pointer-events-auto" />
           </div>
 

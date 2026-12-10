@@ -32,6 +32,7 @@ import { resolveLook } from "../../game/sprites/composeSprite";
 import type { Character } from "../../types";
 import { kitChoice } from "../characters/characterKit";
 import { FOLLOWER_TIERS, type FollowerTier } from "../characters/models/takipciler";
+import { fetchModel, isGlb } from "../modelFile";
 import { KEY_OFFSET } from "./heroModel";
 import type { Hand } from "./weaponStow";
 
@@ -250,7 +251,6 @@ export function yoldasBody(c: Character): YoldasBody {
   return specialFollower(c)?.model ?? (kitChoice(c, resolveLook(c)).wizard ? "buyucu" : c.class.id);
 }
 
-const isGlb = (data: ArrayBuffer) => data.byteLength > 20 && new TextDecoder().decode(new Uint8Array(data, 0, 4)) === "glTF";
 const pending = new Map<YoldasBody, Promise<YoldasModel | null>>();
 
 /** Sınıfın modelini bir kez indirir ve pişirir; dosya yoksa ya da bozuksa null. */
@@ -259,10 +259,8 @@ export function loadYoldasModel(body: YoldasBody): Promise<YoldasModel | null> {
   if (!promise) {
     promise = (async () => {
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}models/yoldas-${body}.glb`);
-        if (!response.ok) return null;
-        const data = await response.arrayBuffer();
-        if (!isGlb(data)) return null;
+        const data = await fetchModel(`yoldas-${body}.glb`);
+        if (!data || !isGlb(data)) return null;
         const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
         const gltf = await new GLTFLoader().parseAsync(data, "");
         return buildYoldasModel(body, gltf.scene, gltf.animations);

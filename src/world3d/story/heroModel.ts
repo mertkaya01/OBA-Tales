@@ -23,6 +23,7 @@ import type { Character } from "../../types";
 import { PARTS } from "../characters/characterKit";
 import { isBowString } from "./bowDraw";
 import { ALL_CLIPS, DAILY_CLIPS, type Clip, type DailyClip } from "./clips";
+import { fetchModel, isGlb } from "../modelFile";
 import { mergeSkinnedParts } from "./mergeSkinned";
 import type { Hand } from "./weaponStow";
 
@@ -52,9 +53,6 @@ export interface HeroModel {
 const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 const isClip = (name: string): name is HeroClip => (HERO_CLIPS as readonly string[]).includes(name);
 
-const isGlb = (data: ArrayBuffer) =>
-  data.byteLength > 20 && new TextDecoder().decode(new Uint8Array(data, 0, 4)) === "glTF";
-
 /** GLB baytlarını iskeletli modele çevirir (yükleyici ve iskelet kopyalayıcı yalnızca gerektiğinde indirilir). */
 export async function parseHeroModel(data: ArrayBuffer): Promise<HeroModel> {
   const [{ GLTFLoader }, { clone }] = await Promise.all([
@@ -80,10 +78,8 @@ export function loadHeroModel(id: string): Promise<HeroModel | null> {
   if (!promise) {
     promise = (async () => {
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}models/kahraman-${id}.glb`);
-        if (!response.ok) return null;
-        const data = await response.arrayBuffer();
-        if (!isGlb(data)) return null;
+        const data = await fetchModel(`kahraman-${id}.glb`);
+        if (!data || !isGlb(data)) return null;
         const model = await parseHeroModel(data);
         // Yürüyüş ve duruş olmadan kahraman kayar: eksik dosyada eski çizim daha iyi.
         return model.clips.has("bosta") && model.clips.has("yuru") ? model : null;

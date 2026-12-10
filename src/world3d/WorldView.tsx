@@ -38,6 +38,7 @@ import { useKutadaSound } from "../state/useKutadaSound";
 import { TERRAIN_COLORS } from "../game/palette";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { regionsBounds } from "../lib/clustering";
+import { latestMarks } from "../lib/chronicle";
 import { formatNumber } from "../lib/text";
 import { useAppStore } from "../state/useAppStore";
 import { PLACE_IDS, REGION_IDS, WORLD_SIZE } from "../types";
@@ -79,6 +80,8 @@ const WHOLE_WORLD = { minX: 0, minY: 0, maxX: WORLD_SIZE.width, maxY: WORLD_SIZE
 const PLACE_LABEL_ZOOM = 2.2;
 /** Adı konmamış yapıların etiketi daha yakında belirir (uzaktan kalabalık olmasın). */
 const UNNAMED_LABEL_ZOOM = 4;
+/** Günün izi bu yakınlıktan itibaren görünür (Kut Kapısı'nın etiketiyle aynı: Kutada'ya bakınca okunur). */
+const MARK_LABEL_ZOOM = 1.2;
 /**
  * Yavaş cihazda görüntü kademesini düşürür (renderQuality.ts): kareler ortalamada 40 ms'yi aşarsa onSlow çağrılır.
  * Netlik kademeleri ve piksel boyu: renderQuality.ts, PixelPipeline.tsx, docs/gorsel-rehber.md
@@ -299,6 +302,15 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
     if (next && plotAt) {
       labels.push({ key: `arsa:${next.id}`, kind: "yer", point: plotAt, lift: 4, title: next.name, subtitle: `${formatNumber(next.threshold)} yoldaşta kurulur`, minZoom: UNNAMED_LABEL_ZOOM });
     }
+    // Günün izleri: yerin etiketine plaket olarak eklenir (karanlıktaki yerlerin etiketi yok, izi de görünmez).
+    const labelOf = (place: PlaceId) => labels.find((l) => l.key === (place === "kut_kapisi" ? "portal" : islandIds.has(place) ? (named.has(place) ? `yer:${place}` : `ada:${place}`) : `yer:${place}`));
+    for (const [place, mark] of latestMarks(data.world.dayMarks)) {
+      const label = labelOf(place);
+      if (!label) continue;
+      const owner = mark.by ? data.characterById.get(mark.by) : undefined;
+      label.mark = { day: mark.day, text: mark.text, by: mark.by ? { id: mark.by, handle: owner?.handle ?? mark.by, known: !!owner } : null };
+      label.minZoom = Math.min(label.minZoom, MARK_LABEL_ZOOM);
+    }
     if (formation) {
       const count = `${formatNumber(formation.slots.size)} akıncı`;
       labels.push(
@@ -308,7 +320,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       );
     }
     return labels;
-  }, [terrain, seed, data.world.namedPlaces, data.characterById, data.characters, data.visibility, formation, boss, episodeNumber]);
+  }, [terrain, seed, data.world.namedPlaces, data.world.dayMarks, data.characterById, data.characters, data.visibility, formation, boss, episodeNumber]);
 
   const groundAt = useCallback((p: { x: number; y: number }) => groundY(terrain, p), [terrain]);
   const onNamerClick = useCallback((id: string) => useAppStore.getState().focusCharacter(id), []);
@@ -430,6 +442,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
 
   // İlk oba turu: ilk ziyarette (bir karaktere bağlantıyla gelinmediyse) kendiliğinden açılır; görüldüğü saklanır.
   const touring = useAppStore((s) => s.tourOpen);
+  const hadCinematic = useRef(false);
   useEffect(() => {
     let seen = true;
     try {
@@ -438,9 +451,12 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       // Depolama kapalıysa tur kendiliğinden açılmaz (Lejant'tan açılabilir).
     }
     const { selectedId, watchingRaid } = useAppStore.getState();
-    // Geliş sineması önce oynar; tur onun ardından açılır.
+    // Geliş sineması önce oynar; tur onun ardından açılır. Sinema bitince hemen (kamera kahramanların gün düzenine
+    // dönüp boşalan yere bakmasın), ilk açılışta arazi otursun diye biraz sonra.
+    const afterCinematic = hadCinematic.current;
+    hadCinematic.current = cinematic !== null;
     if (seen || selectedId || watchingRaid || cinematic) return;
-    const timer = window.setTimeout(() => useAppStore.getState().startTour(), 1400);
+    const timer = window.setTimeout(() => useAppStore.getState().startTour(), afterCinematic ? 150 : 1400);
     return () => window.clearTimeout(timer);
   }, [cinematic]);
   useEffect(() => () => useAppStore.getState().endTour(), []);
@@ -651,7 +667,7 @@ export default function WorldView({ characters: filtered }: WorldViewProps) {
       )}
       {/* Sinema sürerken saat ve kamera düğmeleri çekilir (görüntü temiz kalsın). */}
       <div className={cn("transition-[opacity,visibility] duration-500", cinematic && "invisible opacity-0")}>
-      <WorldClock seasonStart={data.episodes[0]?.progress?.airedAt ?? null} weather={data.world.weather} onMoment={onMoment} />
+      <WorldClock day={data.world.story.day} weather={data.world.weather} onMoment={onMoment} />
       <ZoomControls
         sound={soundSupported() ? { on: soundOn, onToggle: () => void toggleSound() } : undefined}
         onZoomIn={() => rigRef.current?.zoomBy(1.6)}

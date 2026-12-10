@@ -169,6 +169,25 @@ function withDevOpening(world: WorldState): WorldState {
 }
 
 /**
+ * Geliştirmede ?iz: örnek günün izleri (plaketi ve kartın "Hikâyesi" bölümünü world.json'a dokunmadan görmek için).
+ * İzler bugünün gününe düşer, ilkinin sahibi listedeki ilk takipçidir.
+ * Yayında yok sayılır.
+ */
+function withDevChronicle(world: WorldState, roster: RosterFile): WorldState {
+  if (!import.meta.env.DEV || typeof window === "undefined" || !new URLSearchParams(window.location.search).has("iz")) return world;
+  const first = roster.characters[0]?.id ?? null;
+  const day = world.story.day;
+  const marks: WorldState["dayMarks"] = [
+    { day, place: "kut_kapisi", text: "Kapı ilk kez açıldı", by: first },
+    { day, place: "konuk_obasi", text: "İlk ateş yakıldı, oba kuruldu", by: null },
+  ];
+  return {
+    ...world,
+    dayMarks: [...world.dayMarks.filter((m) => !marks.some((n) => n.day === m.day && n.place === m.place)), ...marks],
+  };
+}
+
+/**
  * Üç dosyayı paralel yükler ve birleştirir. Aynı istek tekrar gelirse aynı sonucu paylaşır;
  * hata olursa önbellekten silinir, böylece "Tekrar dene" yeniden yükler.
  */
@@ -178,7 +197,10 @@ export function loadGameData({ rosterUrl, devFollowers = 0 }: LoadGameDataOption
   if (hit) return hit;
 
   const promise = Promise.all([loadDataFile("roster", rosterUrl), loadDataFile("season"), loadDataFile("world")]).then(
-    ([roster, season, world]) => buildGameData(withDevFollowers(roster, devFollowers), season, withDevOpening(world)),
+    ([roster, season, world]) => {
+      const withFollowers = withDevFollowers(roster, devFollowers);
+      return buildGameData(withFollowers, season, withDevChronicle(withDevOpening(world), withFollowers));
+    },
   );
   cache.set(key, promise);
   promise.catch(() => cache.delete(key));

@@ -11,6 +11,20 @@
 
 export type OverlayAnchor = "orta" | "alt";
 
+/** Ekrandaki bir yazının kutusu (x: yatay orta; top/bottom: üst ve alt kenar; piksel). */
+export interface OverlayBox {
+  x: number;
+  w: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Bu karede ekranda duran yer adlarının kutuları (living/PlaceLabels.tsx her karede yeniden yazar). Kahraman
+ * etiketleri bunların üstüne binmez, yukarı kayar (characters/CharacterLabels.tsx).
+ */
+export const placeLabelBoxes: OverlayBox[] = [];
+
 interface Written {
   transform: string;
   opacity: string;

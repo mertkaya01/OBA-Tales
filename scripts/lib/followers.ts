@@ -48,6 +48,12 @@ export function classDrawSettings(): ClassDrawSettings {
   return check.success ? check.data : classDrawSchema.parse(undefined);
 }
 
+/** Hikâyenin bugünkü günü (world.json → story.day; yazılmamışsa 1). Yeni gelenlerin doğduğu gün olarak yazılır. */
+export function storyDay(): number {
+  const day = Number(JSON.parse(readFileSync(FILES.world, "utf8")).story?.day);
+  return Number.isInteger(day) && day >= 1 ? day : 1;
+}
+
 let terrain: Terrain | null = null;
 export function getTerrain(): Terrain {
   terrain ??= generateTerrain({ seed: JSON.parse(readFileSync(FILES.world, "utf8")).seed });
@@ -105,7 +111,7 @@ const cleanDisplayName = (name: string | undefined, handle: string) => [...(name
  */
 export function applyEntries(
   entries: readonly FollowerEntry[],
-  { reset = false, roster = readRoster(), classDraw = classDrawSettings() }: { reset?: boolean; roster?: RosterFile; classDraw?: ClassDrawSettings } = {},
+  { reset = false, roster = readRoster(), classDraw = classDrawSettings(), day = storyDay() }: { reset?: boolean; roster?: RosterFile; classDraw?: ClassDrawSettings; day?: number } = {},
 ): ImportResult {
   const before = roster.characters.length;
   const kept = reset ? [] : roster.characters;
@@ -184,7 +190,7 @@ export function applyEntries(
     }
     taken.add(id);
     const chosen = chosenName(key);
-    const character = createStarterCharacter({ handle: entry.handle, displayName: chosen ?? cleanDisplayName(entry.displayName, entry.handle), platform: entry.platform, region: "kutada", coordinates: arrivalPoint(entry.handle), classId: draw.draw(entry.handle) });
+    const character = createStarterCharacter({ handle: entry.handle, displayName: chosen ?? cleanDisplayName(entry.displayName, entry.handle), platform: entry.platform, region: "kutada", coordinates: arrivalPoint(entry.handle), classId: draw.draw(entry.handle), joinedDay: day });
     byHandle.set(key, { ...character, id });
     added.push(entry.handle);
     if (chosen) {
@@ -211,7 +217,8 @@ export function removeHandles(handles: readonly string[]): { roster: RosterFile;
 
 /**
  * Listeyi doğrulayıp yazar. Listede artık olmayan kişilere ait sezon akın kayıtları ve yer adları da temizlenir
- * (kadroya ait olanlar kalır). Takipçi sayısı oba büyümesinin yeni bir eşiğini geçtiyse o aşamanın açılış anı
+ * (kadroya ait olanlar kalır); günün izlerinde sahibi silinir (olay haritada kalır), unvanı taşıyan gittiyse unvan
+ * boşalır. Takipçi sayısı oba büyümesinin yeni bir eşiğini geçtiyse o aşamanın açılış anı
  * world.json → growth'a yazılır (content/growth.ts). Döndürdüğü: temizlenen yer adı sayısı.
  */
 export function saveRoster(roster: RosterFile): number {
@@ -224,7 +231,9 @@ export function saveRoster(roster: RosterFile): number {
   writeFileSync(FILES.season, `${JSON.stringify(season, null, 2)}\n`, "utf8");
   const world = JSON.parse(readFileSync(FILES.world, "utf8"));
   const before = world.namedPlaces.length;
-  world.namedPlaces = world.namedPlaces.filter((p: { namedBy: string }) => ids.has(p.namedBy) || CAST_IDS.has(p.namedBy) || p.namedBy.startsWith("kadro:"));
+  const kept = (id: string) => ids.has(id) || CAST_IDS.has(id) || id.startsWith("kadro:");
+  world.namedPlaces = world.namedPlaces.filter((p: { namedBy: string }) => kept(p.namedBy));
+  world.dayMarks = (world.dayMarks ?? []).map((m: { by: string | null }) => (m.by && !kept(m.by) ? { ...m, by: null } : m));
   world.growth = recordGrowth(world.growth ?? [], followerCount(roster.characters), new Date());
   writeFileSync(FILES.world, `${JSON.stringify(world, null, 2)}\n`, "utf8");
   return before - world.namedPlaces.length;

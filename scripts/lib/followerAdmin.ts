@@ -9,7 +9,7 @@ import { classCounts, classTargets, drawCandidates } from "../../src/lib/rules";
 import { classDrawSchema, formatDataError, worldStateSchema } from "../../src/schemas/data";
 import type { Platform, RosterFile } from "../../src/types";
 import { addFollower, deleteFollower, fixPlatformBadges, homeOptions, listFollowers, patchFollower, planRebalance, rebalance, summarize, type EditContext, type FollowerPatch, type HomeChoice } from "./followerEdit";
-import { arrivalPoint, classDrawSettings, FILES, readRoster, saveRoster } from "./followers";
+import { arrivalPoint, classDrawSettings, FILES, readRoster, saveRoster, storyDay } from "./followers";
 
 const readWorld = () => JSON.parse(readFileSync(FILES.world, "utf8"));
 
@@ -23,6 +23,7 @@ function context(): EditContext {
     visibility: createVisibility(world.revealedRegions, world.revealedIslands ?? []),
     arrivalPoint,
     classDraw: classDrawSettings(),
+    day: storyDay(),
   };
 }
 

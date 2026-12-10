@@ -142,7 +142,7 @@ if (season) {
 
 // Bölgeler artık hikâyeyle açılır (yönetim paneli → Hikâye); sezonla karşılaştırılmaz.
 
-// ── world.json ↔ roster: "adını koyan" karakterler ─────────────────
+// ── world.json ↔ roster: ad koyanlar, iz sahipleri ve unvanı taşıyan ──
 
 if (world && roster) {
   const known = new Set([...castIds, ...roster.characters.map((c) => c.id)]);
@@ -150,6 +150,11 @@ if (world && roster) {
     errors,
     "world.json: adını koyan karakter roster'da ya da kadroda yok",
     world.namedPlaces.filter((p) => !known.has(p.namedBy)).map((p) => `${p.place}: ${p.namedBy}`),
+  );
+  report(
+    errors,
+    "world.json: günün izinin sahibi roster'da ya da kadroda yok",
+    world.dayMarks.filter((m) => m.by && !known.has(m.by)).map((m) => `${m.day}. gün ${m.place}: ${m.by}`),
   );
 }
 

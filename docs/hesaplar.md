@@ -43,6 +43,7 @@ bu sayfa yoktur. Paneldeki bölümler:
 | Sınıf kurası | Sınıfların payı (0–5, + ve − ile). Yeni gelen, payına göre en geride kalan sınıfa düşer; eşit paylarda takipçisi en az olan sınıfa. Payı 0 olan sınıf kapalıdır. Paylar değişirken hedefler ve sıradaki gelenin sınıfı anında görünür; kaydedince bundan sonra gelenler bu paylara göre dağılır. "Dengele" oba paylardan saptıysa en az kişiyi yer değiştirir (en son katılanlar geçer, kişiye özel yoldaşlar kalır); önce kimin nereye geçeceğini gösterir, onaylayınca yazar |
 | Bağlantılar | Instagram, TikTok, YouTube hesapların ve destek bağlantısı. Üst menüde görünür; destek bağlantısı boşsa düğme "yakında" der |
 | Takipçi ekle (toplu) | Instagram ve TikTok veri dosyasını, YouTube yorumlarını, CSV'yi ya da elle yazılan listeyi okur. Önce önizleme gelir, sonra "Haritaya ekle" |
+| Günün izi | Günün videosunda ne olduysa olduğu yere yazarsın: haritada yerin adının üstünde "3. gün · Kapı ilk kez açıldı" plaketi kalır (her yerde en yenisi). Sahibi verilirse plakette "@…" yazar ve olay onun kartındaki "Hikâyesi" bölümüne girer |
 | Haritadan çıkar | Çıkmak isteyen kişiyi kullanıcı adıyla siler |
 | Sıfırla | Örnek takipçileri siler; kadro ve özel kahramanlar kalır. Kutuya "SIFIRLA" yazınca çalışır |
 | Kontrol et ve yayına al | Veri denetimini çalıştırır, yayına alma komutlarını gösterir. Platform sayısıyla uyuşmayan rozet bulursa "Rozetleri düzelt" düğmesi çıkar |

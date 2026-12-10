@@ -1,6 +1,6 @@
 /**
  * Sınıf sayaçları (haritanın orta üstü): haritadaki Kalkaneri, Okyeli ve Ocakcan sayıları. Kahramanlar da sayılır.
- * Süzgeçten bağımsızdır: obanın bütün gücünü gösterir.
+ * Süzgeçten bağımsızdır: obanın bütün gücünü gösterir. Telefonda sınıf adları yalnızca ekran okuyucuya söylenir.
  */
 import { CLASS_LIST } from "../../content/classes";
 import { formatNumber } from "../../lib/text";
@@ -20,7 +20,7 @@ export function ClassCounts({ characters, className }: { characters: readonly Ch
         <li key={cls.id} className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs text-buz-100" title={`${cls.name} · ${cls.archetypeLabel}`}>
           <ClassIcon classId={cls.id} className="size-4" />
           <span className="font-display tabular-nums text-buz-50">{formatNumber(counts.get(cls.id) ?? 0)}</span>
-          <span className="hidden text-buz-300 sm:inline">{cls.name}</span>
+          <span className="text-buz-300 max-sm:sr-only">{cls.name}</span>
         </li>
       ))}
     </ul>

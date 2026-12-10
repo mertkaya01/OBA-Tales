@@ -1,9 +1,10 @@
 /**
- * İLK OBA TURU — siteye ilk gelen yoldaşı Dede Toygar karşılar (haritada değil, sesiyle); kamera Kutada, Kut Kapısı,
- * Konuk obası ve karartılı adalar arasında uçar. Sonunda "kendini bul" ya da "obaya katıl" çağrısı. Saf veri: kamera
- * hedefi türleri WelcomeTour.tsx'te dünyadaki yerlere çevrilir.
+ * İLK OBA TURU — siteye ilk gelen yoldaşı Dede Toygar karşılar (haritada değil, sesiyle). Üç kısa adım: Kutada'ya
+ * genel bakış, Konuk obası ve "kendini bul" çağrısı. Videodan gelen kendini aramak ister: tur kısa tutulur, uzun
+ * anlatım (kahramanların hikâyesi, büyüme) karakter kartlarında ve Obaya Katıl sayfasında. Saf veri: kamera hedefi
+ * türleri WelcomeTour.tsx'te dünyadaki yerlere çevrilir.
  */
-export type TourTarget = "adalar" | "kapi" | "oba" | "gizli" | "arama";
+export type TourTarget = "adalar" | "oba" | "arama";
 
 export interface TourStep {
   id: string;
@@ -17,37 +18,19 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "hosgeldin",
     target: "adalar",
     title: "Hoş geldin yoldaş!",
-    text: "Ben Dede Toygar. Burası Kutada, OBA-Tales dünyasının kalbi. Bizi takip eden herkes bu adada bir karakter olarak doğar ve yaşar.",
-  },
-  {
-    id: "kapi",
-    target: "kapi",
-    title: "Kut Kapısı",
-    text: "Gökle yeri bağlayan kapı bu. Takip ettiğin gün senin karakterin de buradan, bir ışık küresinin içinde adım atar.",
-  },
-  {
-    id: "kahramanlar",
-    target: "oba",
-    title: "İlk üç kahraman",
-    text: "Kapıdan ilk geçenler onlar oldu: Yıldızların Okçusu Kaya, Gün Kılıçlı Alp Tunce ve Bin Taşlı Ocağın Kızı Alev Hatun. Birine dokun, yeteneğini gör.",
+    text: "Ben Dede Toygar. Burası Kutada, OBA-Tales dünyasının kalbi. Bizi takip eden herkes Kut Kapısı'ndan bir ışık küresiyle doğar ve bu adada yaşar.",
   },
   {
     id: "oba",
     target: "oba",
     title: "Konuk obası",
-    text: "Kahramanlar Konuk obasında yaşar: sabah odun keser, gün boyu avlanır, ot toplar; gece ateş başında sohbet eder. Saatleri İstanbul saatidir.",
-  },
-  {
-    id: "gizli",
-    target: "gizli",
-    title: "Karanlıktaki adalar",
-    text: "Çevredeki adalar henüz karanlıkta. Obamız büyüdükçe Kutada'da yeni yapılar kurulur: gözcü kulesi, demirci, ikinci ocak, çadırlar. Kadim Kemer onarılınca Pusluada aydınlanır.",
+    text: "Kaya, Tunce ve Alev Hatun burada yaşar: sabah odun keser, öğleden sonra avlanır, gece ateş başında toplanır. Saatler İstanbul saatidir. Birine dokun, yeteneğini gör.",
   },
   {
     id: "sen",
     target: "arama",
     title: "Sıra sende",
-    text: "Bizi takip ediyorsan kullanıcı adını yaz, karakterini bul. Henüz haritada yoksan takip et: karakterin Kut Kapısı'ndan doğsun.",
+    text: "Kullanıcı adını yaz, karakterini bul. Henüz haritada yoksan bizi takip et. Obamız büyüdükçe yeni yapılar kurulur, karanlıktaki adalar açılır.",
   },
 ];
 

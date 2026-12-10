@@ -1,5 +1,6 @@
 /**
  * Üst menü — logo, sayfa bağlantıları, hikâye günü, sosyal medya hesapları, Destek düğmesi ve mobil menü.
+ * Hikâye günü telefonda da görünür (kısa: "N. gün"): videodaki gün ile sitedeki gün hep yan yana okunur.
  */
 import { Menu, Sparkles, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
@@ -64,18 +65,20 @@ export function Header() {
         <button
           type="button"
           onClick={openStory}
-          className="ml-auto hidden items-center gap-2 rounded-full border border-gunozu-400/40 bg-gunozu-400/10 px-3 py-1 text-sm text-gunozu-200 hover:bg-gunozu-400/20 sm:flex"
+          className="ml-auto flex min-h-11 items-center gap-1.5 rounded-full border border-gunozu-400/40 bg-gunozu-400/10 px-3 text-sm text-gunozu-200 transition-transform active:scale-[0.97] sm:min-h-0 sm:gap-2 sm:py-1 hover:bg-gunozu-400/20"
           title="Tanıtım turunu izle"
+          aria-label={`Hikâye, ${world.story.day}. gün. Tanıtım turunu izle`}
         >
           <Sparkles aria-hidden className="size-4" />
-          <span>Hikâye · {world.story.day}. gün</span>
+          <span className="tabular-nums sm:hidden">{world.story.day}. gün</span>
+          <span className="tabular-nums max-sm:hidden">Hikâye · {world.story.day}. gün</span>
         </button>
 
         <SocialLinks links={world.socialLinks} supportUrl={world.supportUrl} className="ml-2 hidden lg:flex" />
 
         <button
           type="button"
-          className="ml-auto rounded-lg p-2.5 text-buz-100 hover:bg-white/10 sm:ml-2 md:hidden"
+          className="ml-1 rounded-lg p-2.5 text-buz-100 hover:bg-white/10 sm:ml-2 md:hidden"
           aria-expanded={menuOpen}
           aria-controls={menuId}
           aria-label={menuOpen ? "Menüyü kapat" : "Menüyü aç"}

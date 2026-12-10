@@ -1,9 +1,9 @@
 /**
- * Adalar saati (sağ alt): gün evresi, saat, sezonun kaçıncı günü ve hava.
+ * Adalar saati (sağ alt): gün evresi, saat, hikâyenin kaçıncı günü ve hava.
  * Tıklanınca günün anları açılır: dünya o saate atlar ve oradan gerçek hızda yaşar (Sabah işi, Av vakti, Ateş başı);
  * "Hızlı zaman" bir günü iki dakikada geçirir; "Canlıya dön" gerçek İstanbul saatine döner. Canlı değilken saatte
  * "canlı değil" yazar (telefonda yer kalmadığı için yazı yerine köşede altın bir nokta ve altın kenar).
- * Telefonda kısa: yalnızca simge ve saat (gün evresi, sezon günü ve hava geniş ekranda).
+ * Telefonda kısa: yalnızca simge ve saat (gün evresi, hikâye günü ve hava geniş ekranda; telefonda gün üst menüde).
  */
 import { Axe, CloudSnow, FastForward, Flame, Moon, Radio, Snowflake, Sun, Sunrise, Sunset, Target } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { cn } from "../../lib/cn";
 import { useAppStore } from "../../state/useAppStore";
 import { readWorldHour, useWorldTime } from "../../state/useWorldTime";
 import type { Weather } from "../../types";
-import { DAY_PHASES, dayPhase, formatHour, isLiveTime, seasonDay, type DayPhaseId } from "../../world3d/living/sky";
+import { DAY_PHASES, dayPhase, formatHour, isLiveTime, type DayPhaseId } from "../../world3d/living/sky";
 
 const PHASE_ICON: Record<DayPhaseId, typeof Sun> = {
   safak: Sunrise,
@@ -37,14 +37,14 @@ const DAY_MOMENTS: readonly { id: DayMomentId; label: string; hour: number; show
 ];
 
 interface WorldClockProps {
-  /** Sezonun ilk bölümünün yayın tarihi (gün sayacı için). */
-  seasonStart: string | null;
+  /** Hikâyenin kaçıncı günü (world.json → story.day; üst menüdeki "Hikâye · N. gün" ile aynı sayı). */
+  day: number;
   weather: Weather;
   /** Günün anı seçilince (kamera o anın yerine uçar). */
   onMoment?: (id: DayMomentId) => void;
 }
 
-export function WorldClock({ seasonStart, weather, onMoment }: WorldClockProps) {
+export function WorldClock({ day, weather, onMoment }: WorldClockProps) {
   const lapse = useWorldTime((s) => s.settings.lapse !== null);
   const live = useWorldTime((s) => isLiveTime(s.settings));
   const toggleLapse = useWorldTime((s) => s.toggleTimeLapse);
@@ -83,7 +83,6 @@ export function WorldClock({ seasonStart, weather, onMoment }: WorldClockProps) 
   const hour = readWorldHour(now);
   const phase = dayPhase(hour);
   const Icon = PHASE_ICON[phase];
-  const day = seasonDay(seasonStart, now);
   const weatherLabel = WEATHER_LABEL[weather];
   const WeatherIcon = weather === "tipi" ? CloudSnow : Snowflake;
   const item =
@@ -165,10 +164,10 @@ export function WorldClock({ seasonStart, weather, onMoment }: WorldClockProps) 
             <span className="tabular-nums text-buz-200 max-md:text-buz-50">{formatHour(hour)}</span>
           </span>
           <span className="flex items-center gap-1 text-[11px] text-buz-200 max-md:hidden">
-            {day !== null && <span>Gün {day}</span>}
+            <span>Gün {day}</span>
             {weatherLabel && (
               <>
-                {day !== null && <span aria-hidden>·</span>}
+                <span aria-hidden>·</span>
                 <WeatherIcon aria-hidden className="size-3" />
                 {weatherLabel}
               </>

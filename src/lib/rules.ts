@@ -211,6 +211,8 @@ export interface StarterInput {
   classId?: ClassId;
   /** Varsayılan: şu an. */
   now?: Date;
+  /** Kut Kapısı'ndan doğduğu hikâye günü (world.json → story.day); verilmezse yazılmaz. */
+  joinedDay?: number;
 }
 
 /**
@@ -240,5 +242,6 @@ export function createStarterCharacter(input: StarterInput): Character {
     elementAura: null,
     seasonContributions: { votesCast: 0, raidsJoined: 0 },
     updatedAt: (input.now ?? new Date()).toISOString(),
+    ...(input.joinedDay ? { joinedDay: input.joinedDay } : {}),
   };
 }

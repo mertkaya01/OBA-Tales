@@ -38,6 +38,7 @@ const world: WorldState = {
   glimpses: [],
   weather: "kar",
   namedPlaces: [],
+  dayMarks: [],
   socialLinks: { instagram: null, tiktok: null, youtube: null },
   supportUrl: null,
   classDraw: { weights: { kalkaneri: 1, okyeli: 1, ocakcan: 1 } },

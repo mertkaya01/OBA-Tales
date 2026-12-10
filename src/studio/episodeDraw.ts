@@ -1,7 +1,8 @@
 /**
  * GÜNLÜK BÖLÜM KATMANLARI — kompozitörün 1080 × 1920 tuvaline çizilir (compositor.ts → drawReelFrame):
  *
- *   ad plakaları  karakterlerin başının üstünde ad (seçilen adla) ve @kullanıcı adı, sınıf renginde
+ *   ad plakaları  karakterlerin başının üstünde ad (seçilen adla) ve @kullanıcı adı, sınıf renginde; kahramanlarda
+ *                 haritadaki etiketin aynısı: nadirlik renginde parlayan kenar, nadirlik taşı, ad ve kademe
  *   kapak         üstte "OBA-TALES · 5. GÜN" ve bölümün adı (damganın yerine)
  *   şerit         damganın altında kayarak gelen renkli tek satır
  *   paneller      dünün kararı, sayaç, kural, soru, sınıf kartı ve kapanış çağrısı: üstten alta, aynı anda açık olanlar alt alta
@@ -13,8 +14,10 @@
  *
  * Yazılar altyazının (y ≈ 1240) üstünde kalır; sığmayan panel çizilmez. Hepsi açılırken hafifçe büyür ve belirir.
  */
+import { RARITY_INFO } from "../content/rarities";
+import { RARITY_COLORS } from "../game/palette";
 import { withSuffix } from "../lib/text";
-import type { ClassId } from "../types";
+import type { ClassId, Rarity } from "../types";
 import { CLASS_COLORS, FONT, GOLD, INK, REEL, WHITE, framedPanel, outlinedText, wrapText } from "./canvasKit";
 import { countValue, type ActiveOverlay, type ListedName, type OverlayContent, type Tone } from "./overlays";
 
@@ -25,6 +28,8 @@ export interface ScreenTag {
   name: string;
   handle: string;
   cls: ClassId | null;
+  /** Kahramansa nadirliği (plakası haritadaki kahraman etiketi gibi çizilir); değilse null. */
+  hero?: Rarity | null;
 }
 
 export interface EpisodeFrame {
@@ -96,14 +101,147 @@ function withPresence(ctx: CanvasRenderingContext2D, presence: number, cx: numbe
 
 // ── Ad plakaları ───────────────────────────────────────────────────
 
+/** Kahraman etiketinin kenar parıltısı (haritadaki .kb-kahraman --kt-parlak ile aynı). */
+const HERO_SHINE: Readonly<Record<Rarity, string>> = {
+  siradan: "#e4e9ee",
+  nadir: "#b9dcff",
+  destansi: "#edbd45",
+  efsanevi: "#fff3b8",
+  ulu: "#ffc46b",
+  goksel: "#ffffff",
+};
+const HERO_NAME_FONT = `700 34px ${FONT}`;
+const HERO_RANK_FONT = `800 20px ${FONT}`;
+const HERO_GEM = 26;
+const HERO_PAD = 22;
+const HERO_H = 84;
+
+/** İki #rrggbb rengin karışımı (t: b'nin payı). */
+function mixHex(a: string, b: string, t: number): string {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `rgb(${[0, 1, 2].map((i) => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t)).join(", ")})`;
+}
+
+function rankLine(rarity: Rarity): string {
+  return upper(`${RARITY_INFO[rarity].label} · ${RARITY_INFO[rarity].title}`);
+}
+
+function heroTagWidth(ctx: CanvasRenderingContext2D, tag: ScreenTag, rarity: Rarity): number {
+  ctx.font = HERO_NAME_FONT;
+  const name = ctx.measureText(tag.name).width;
+  ctx.font = HERO_RANK_FONT;
+  ctx.letterSpacing = "3px";
+  const rank = ctx.measureText(rankLine(rarity)).width;
+  ctx.letterSpacing = "0px";
+  return HERO_PAD * 2 + HERO_GEM + 14 + Math.max(name, rank);
+}
+
+/** Nadirlik taşı: elmas; Ulu'da güneş, Göksel'de dört köşeli yıldız. */
+function heroGem(ctx: CanvasRenderingContext2D, cx: number, cy: number, rarity: Rarity) {
+  const color = RARITY_COLORS[rarity];
+  const shine = HERO_SHINE[rarity];
+  const r = HERO_GEM / 2;
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 16;
+  ctx.beginPath();
+  if (rarity === "goksel") {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      const d = i % 2 === 0 ? r * 1.15 : r * 0.32;
+      ctx.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+    }
+  } else if (rarity === "ulu") {
+    ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r * 0.85, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r * 0.85, cy);
+  }
+  ctx.closePath();
+  const fill = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, 0, cx, cy, r * 1.1);
+  fill.addColorStop(0, "#ffffff");
+  fill.addColorStop(0.35, shine);
+  fill.addColorStop(1, color);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (rarity === "ulu") {
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = mixHex(color, "#0b1322", 0.45);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.05, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Kahramanın ad etiketi (haritadakiyle aynı): nadirlik renginde parlayan kenar, taş, ad ve kademe; alt ucu başını gösterir. */
+function drawHeroTag(ctx: CanvasRenderingContext2D, tag: ScreenTag, rarity: Rarity, box: { x: number; y: number; w: number; h: number }) {
+  const color = RARITY_COLORS[rarity];
+  const shine = HERO_SHINE[rarity];
+  const ground = mixHex("#0b1322", color, 0.12);
+  const { x, y, w, h } = box;
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 18);
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = ground;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  const edge = ctx.createLinearGradient(x, y, x + w, y + h);
+  [color, shine, color, shine, color].forEach((c, i) => edge.addColorStop(i / 4, c));
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = edge;
+  ctx.stroke();
+  // Aşağı bakan uç
+  ctx.beginPath();
+  ctx.moveTo(tag.x - 15, y + h - 2);
+  ctx.lineTo(tag.x + 15, y + h - 2);
+  ctx.lineTo(tag.x, y + h + 17);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  heroGem(ctx, x + HERO_PAD + HERO_GEM / 2, y + h / 2, rarity);
+  const tx = x + HERO_PAD + HERO_GEM + 14;
+  ctx.font = HERO_NAME_FONT;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = WHITE;
+  ctx.fillText(tag.name, tx, y + 31);
+  ctx.shadowBlur = 0;
+  ctx.font = HERO_RANK_FONT;
+  ctx.letterSpacing = "3px";
+  ctx.fillStyle = color;
+  ctx.fillText(rankLine(rarity), tx, y + 62);
+  ctx.letterSpacing = "0px";
+  ctx.restore();
+}
+
 function drawTags(ctx: CanvasRenderingContext2D, tags: readonly ScreenTag[], presence: number) {
   const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const hits = (x: number, y: number, w: number, h: number) => placed.find((p) => x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y);
   ctx.save();
   ctx.globalAlpha = presence;
+  // Kahramanlar önce: plakaları yer seçer, yan yana duranlarınki çakışmaz, yukarı dizilir.
+  for (const tag of [...tags].filter((t) => t.hero).sort((a, b) => b.y - a.y)) {
+    const rarity = tag.hero!;
+    const w = heroTagWidth(ctx, tag, rarity);
+    const x = Math.min(Math.max(tag.x - w / 2, 10), REEL.width - 10 - w);
+    let y = tag.y - HERO_H - 30;
+    for (let tries = 0, hit = hits(x, y, w, HERO_H + 20); hit && tries < 4; tries++, hit = hits(x, y, w, HERO_H + 20)) y = hit.y - HERO_H - 22;
+    if (y < 230 || y + HERO_H > 1500) continue;
+    placed.push({ x, y, w, h: HERO_H + 20 });
+    drawHeroTag(ctx, tag, rarity, { x, y, w, h: HERO_H });
+  }
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   // Uzaktakiler (ekranda yukarıda) önce: yakındakiler üstte kalır.
-  for (const tag of [...tags].sort((a, b) => a.y - b.y)) {
+  for (const tag of [...tags].filter((t) => !t.hero).sort((a, b) => a.y - b.y)) {
     const showHandle = tag.handle && tag.name.replace(/^@/, "").toLowerCase() !== tag.handle.toLowerCase();
     ctx.font = `700 30px ${FONT}`;
     const nameWidth = ctx.measureText(tag.name).width;

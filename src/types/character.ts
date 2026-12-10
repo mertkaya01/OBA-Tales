@@ -110,6 +110,8 @@ export interface Character {
   seasonContributions: SeasonContributions;
   /** ISO 8601 tarih-saat. */
   updatedAt: string;
+  /** Kut Kapısı'ndan doğduğu hikâye günü (world.json → story.day; eski kayıtlarda yok). */
+  joinedDay?: number;
   /** Yönetim panelinden elle verilen nitelikler (takipçide her biri 1–99). Yoksa sınıftan ve nadirlikten hesaplanır. */
   attributes?: CharacterAttributes;
 }

@@ -4,6 +4,7 @@
  *   Yıldızgözü Feneri
  *   adını koyan @kopuz_okcu55      ← tıklanınca o takipçiye uçar ve kartını açar
  *
+ * Günün izi olan yerde adın üstünde bir plaket: "3. GÜN / Kapı ilk kez açıldı / @sahibi" (world.json → dayMarks).
  * Boss'lu bölümde boss'un başının üstünde adı, lakabı ve akıncı sayısı; boss'suz bölümde meydanın adı.
  * Etiketler yaklaşınca belirir (uzaktan bölge adları yeter). Bölge etiketleriyle aynı yöntem: DOM katmanı +
  * sahnedeki izdüşürücü.
@@ -15,7 +16,7 @@ import type { Terrain } from "../../game/terrain";
 import { HiddenMark } from "../../components/ui/HiddenMark";
 import { cn } from "../../lib/cn";
 import type { Coordinates } from "../../types";
-import { placeOverlay } from "../overlayPlacement";
+import { placeLabelBoxes, placeOverlay } from "../overlayPlacement";
 import { cameraWorldZoom } from "../cameraView";
 import { groundY } from "../worldScale";
 
@@ -30,6 +31,8 @@ export interface PlaceLabel {
   subtitle?: string;
   /** Adı koyan takipçi. */
   namedBy?: { id: string; handle: string; known: boolean };
+  /** Bu yerin en yeni günün izi. */
+  mark?: { day: number; text: string; by: { id: string; handle: string; known: boolean } | null };
   /** Bu dünya zoom'undan itibaren görünür. */
   minZoom: number;
 }
@@ -59,6 +62,20 @@ export function PlaceLabelLayer({
           className={cn("kb-yer absolute left-0 top-0", `kb-yer--${label.kind}`)}
           style={{ visibility: "hidden" }}
         >
+          {label.mark && (
+            <span className="kb-iz">
+              <span className="kb-iz__gun">{label.mark.day}. gün</span>
+              <span className="kb-iz__olay">{label.mark.text}</span>
+              {label.mark.by &&
+                (label.mark.by.known ? (
+                  <button type="button" className="kb-iz__kim pointer-events-auto" onClick={() => onNamerClick(label.mark!.by!.id)}>
+                    @{label.mark.by.handle}
+                  </button>
+                ) : (
+                  <span className="kb-iz__kim">@{label.mark.by.handle}</span>
+                ))}
+            </span>
+          )}
           {label.kind === "gizli" ? (
             <HiddenMark size="lg" />
           ) : label.kind === "boss" && onBossClick ? (
@@ -92,6 +109,7 @@ export function PlaceLabelProjector({ labels, refs, terrain }: { labels: readonl
 
   useFrame(() => {
     const worldZoom = cameraWorldZoom(camera, size);
+    placeLabelBoxes.length = 0;
     anchors.forEach((anchor, i) => {
       const el = refs.current[i];
       if (!el) return;
@@ -107,6 +125,7 @@ export function PlaceLabelProjector({ labels, refs, terrain }: { labels: readonl
       const x = half * 2 + 16 < size.width ? Math.min(Math.max(raw, half + 8), size.width - half - 8) : raw;
       const y = (-scratch.y * 0.5 + 0.5) * size.height;
       placeOverlay(el, visible ? { x, y } : null, "alt");
+      if (visible) placeLabelBoxes.push({ x, w: half * 2, top: y - el.offsetHeight, bottom: y });
     });
   });
 

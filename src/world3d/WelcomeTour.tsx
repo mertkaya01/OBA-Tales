@@ -1,6 +1,6 @@
 /**
- * İlk oba turu: Dede Toygar'ın anlattığı (haritada değil, portresi ve sesiyle), kamerayı Kutada, Kut Kapısı, Konuk
- * obası ve karanlıktaki adalar arasında uçuran kısa tanıtım (adımlar: content/tour.ts). İleri/Geri düğmeleri ya da ok tuşları; Esc ya da "Turu geç" kapatır.
+ * İlk oba turu: Dede Toygar'ın anlattığı (haritada değil, portresi ve sesiyle), kamerayı Kutada ile Konuk obası
+ * arasında uçuran kısa tanıtım (adımlar: content/tour.ts). İleri/Geri düğmeleri ya da ok tuşları; Esc ya da "Turu geç" kapatır.
  * Haritayı kapatmaz: dünya arkada çalışmaya devam eder, ama tur açıkken kamerayı tur yönetir.
  */
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -8,12 +8,11 @@ import { useEffect, useState, type RefObject } from "react";
 import { Link } from "react-router";
 import { CharacterPortrait } from "../components/character/CharacterPortrait";
 import { TOUR_STEPS, type TourStep } from "../content/tour";
-import { WORLD_SIZE } from "../types";
 import { cn } from "../lib/cn";
 import { useAppStore } from "../state/useAppStore";
 import type { Character } from "../types";
 import type { CameraRigHandle } from "./CameraRig";
-import { LANDMARKS, VILLAGES } from "./layout";
+import { VILLAGES } from "./layout";
 
 interface WelcomeTourProps {
   rig: RefObject<CameraRigHandle | null>;
@@ -35,11 +34,8 @@ export function WelcomeTour({ rig, narrator, onClose }: WelcomeTourProps) {
   useEffect(() => {
     const camera = rig.current;
     if (!camera) return;
-    if (step.target === "adalar" || step.target === "arama") camera.reset();
-    else if (step.target === "kapi") camera.flyTo(LANDMARKS.kutKapisi, 9);
-    else if (step.target === "oba") camera.flyTo(KONUK_OBASI.center, 7.5);
-    // Karanlıktaki adalar: bütün takımada görünecek kadar uzaklaş.
-    else if (step.target === "gizli") camera.flyTo({ x: WORLD_SIZE.width / 2, y: WORLD_SIZE.height / 2 }, 0.55);
+    if (step.target === "oba") camera.flyTo(KONUK_OBASI.center, 7.5);
+    else camera.reset();
   }, [step, rig]);
 
   useEffect(() => {

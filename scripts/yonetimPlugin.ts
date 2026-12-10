@@ -24,6 +24,8 @@
  *   GET  /__yonetim/kura                                          → sınıf payları, sayılar, hedefler, dengeleme önerisi
  *   POST /__yonetim/kura       { islem: "kaydet", weights } | { islem: "dengele" } → world.json → classDraw | roster.json
  *   POST /__yonetim/onar                                          → platform sayısıyla uyuşmayan rozetleri düzeltir
+ *   GET  /__yonetim/tarihce                                       → günün izleri, yerler, bugünkü gün
+ *   POST /__yonetim/tarihce    { islem: "iz-ekle" | "iz-sil", ... } → world.json
  *
  * Güvenlik: başka bir sitenin tarayıcın üzerinden istek atmasına karşı yalnızca bu sunucunun kendi adresinden gelen,
  * "X-Yonetim: 1" başlıklı ve JSON gövdeli istekler kabul edilir; Host başlığı localhost olmalıdır.
@@ -91,6 +93,11 @@ interface YoutubeLib {
   videoComments(settings: YoutubeSettings, videoId: string, options?: { limit?: number; order?: "time" | "relevance" }): Promise<unknown[]>;
   commentEntries(comments: unknown[]): Entry[];
   voteCandidates(comments: unknown[], max?: number): unknown[];
+}
+interface ChronicleLib {
+  chronicleState(): unknown;
+  addMark(input: { day?: unknown; place: string; text: string; handle?: string }): unknown;
+  removeMark(index: unknown): unknown;
 }
 interface PlacesLib {
   placeList(): unknown;
@@ -167,6 +174,7 @@ async function handle(server: ViteDevServer, req: IncomingMessage, res: ServerRe
     }
   };
   const places = async () => (await server.ssrLoadModule("/scripts/lib/places.ts")) as PlacesLib;
+  const chronicle = async () => (await server.ssrLoadModule("/scripts/lib/chronicle.ts")) as ChronicleLib;
   const youtube = async () => {
     const yt = (await server.ssrLoadModule("/scripts/lib/youtube.ts")) as YoutubeLib;
     const settings = yt.youtubeSettings();
@@ -184,6 +192,7 @@ async function handle(server: ViteDevServer, req: IncomingMessage, res: ServerRe
   if (req.method === "GET" && route === "/baglantilar") return attempt(() => admin.links());
   if (req.method === "GET" && route === "/kura") return attempt(() => admin.classDrawState());
   if (req.method === "GET" && route === "/yerler") return attempt(() => places().then((p) => p.placeList()));
+  if (req.method === "GET" && route === "/tarihce") return attempt(() => chronicle().then((c) => c.chronicleState()));
   if (req.method === "GET" && route === "/durum") {
     const env = existsSync(resolve(".env.local")) ? readFileSync(resolve(".env.local"), "utf8") : "";
     send(res, 200, { summary: lib.rosterSummary(), story: story.storySummary(), youtube: { key: /^YOUTUBE_API_KEY=\S+/m.test(env), channel: /^YOUTUBE_KANAL=(.+)$/m.exec(env)?.[1]?.trim() ?? null } });
@@ -234,6 +243,13 @@ async function handle(server: ViteDevServer, req: IncomingMessage, res: ServerRe
         const comments = await yt.videoComments(settings, body.video, { limit: 500, order: "relevance" });
         return { total: comments.length, candidates: yt.voteCandidates(comments, 15) };
       });
+    case "/tarihce": {
+      const c = await chronicle();
+      const islem = String(body.islem ?? "");
+      if (islem === "iz-ekle") return attempt(() => c.addMark({ day: body.day, place: String(body.place ?? ""), text: String(body.text ?? ""), handle: String(body.handle ?? "") }));
+      if (islem === "iz-sil") return attempt(() => c.removeMark(body.index));
+      return send(res, 400, { error: "Bilinmeyen işlem" });
+    }
     case "/yer": {
       const islem = String(body.islem ?? "");
       if (islem === "koy") return attempt(async () => (await places()).namePlace({ place: String(body.place ?? ""), name: String(body.name ?? ""), handle: String(body.handle ?? ""), platform: String(body.platform ?? "") }));

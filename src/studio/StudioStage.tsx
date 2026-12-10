@@ -357,6 +357,7 @@ function screenTags(window: TagWindow, tl: Timeline, scene: WorldScene, characte
       name: c.displayName,
       handle: c.handle,
       cls: c.class.id,
+      hero: c.roleType === "hero" ? c.rarity : null,
       d: projected.x ** 2 + (projected.y + 0.1) ** 2,
     };
   };

@@ -56,6 +56,8 @@ export interface EditContext {
   arrivalPoint: (handle: string) => Coordinates;
   /** Sınıf kurasının payları (world.json → classDraw; verilmezse eşit). */
   classDraw?: ClassDrawSettings;
+  /** Hikâyenin bugünkü günü: yeni gelenin doğduğu gün olarak yazılır. */
+  day?: number;
   now?: Date;
 }
 
@@ -260,7 +262,7 @@ export function addFollower(
   const id = followerId(handle, new Set(roster.characters.map((c) => c.id)));
   if (!/^[a-z0-9]/.test(id)) throw new Error(`"${input.handle}" kullanıcı adından kimlik çıkmıyor (en az bir harf ya da rakam olmalı).`);
   const classId = drawClass(handle, roster.characters, ctx.classDraw);
-  const character = { ...createStarterCharacter({ handle, displayName: input.displayName, platform: input.platform, linkedPlatforms: linked, region: regionAt(coordinates), coordinates, classId, now: ctx.now }), id };
+  const character = { ...createStarterCharacter({ handle, displayName: input.displayName, platform: input.platform, linkedPlatforms: linked, region: regionAt(coordinates), coordinates, classId, now: ctx.now, joinedDay: ctx.day }), id };
   const now = (ctx.now ?? new Date()).toISOString();
   return { roster: { ...roster, characters: [...roster.characters, character], generatedAt: now }, character };
 }

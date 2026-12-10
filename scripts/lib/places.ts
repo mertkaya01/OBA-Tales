@@ -15,14 +15,14 @@ import { formatDataError, worldStateSchema } from "../../src/schemas/data";
 import { PLACE_IDS, PLATFORMS, type BadgeId, type PlaceId, type Platform, type RosterFile } from "../../src/types";
 import { placeAnchors } from "../../src/world3d/layout";
 import { CAST } from "../../src/content/cast";
-import { applyEntries, FILES, getTerrain, readRoster, saveRoster } from "./followers";
+import { applyEntries, FILES, getTerrain, readRoster, saveRoster, storyDay } from "./followers";
 
 const BADGE: BadgeId = "ad_koyan";
 
 interface WorldFile {
   revealedRegions: string[];
   revealedIslands?: string[];
-  namedPlaces: { place: PlaceId; name: string; namedBy: string }[];
+  namedPlaces: { place: PlaceId; name: string; namedBy: string; day?: number }[];
   updatedAt: string;
   [key: string]: unknown;
 }
@@ -106,7 +106,7 @@ export function namePlace(input: { place: string; name: string; handle: string; 
   const world = readWorld();
   const clash = world.namedPlaces.find((p) => p.place !== place && p.name.toLocaleLowerCase("tr") === check.name.toLocaleLowerCase("tr"));
   if (clash) throw new Error(`"${check.name}" adı zaten ${PLACE_NAMES[clash.place]} için kullanılıyor.`);
-  world.namedPlaces = [...world.namedPlaces.filter((p) => p.place !== place), { place, name: check.name, namedBy }];
+  world.namedPlaces = [...world.namedPlaces.filter((p) => p.place !== place), { place, name: check.name, namedBy, day: storyDay() }];
   // Önce takipçi listesi (yeni gelen ve rozet), sonra yer adı: saveRoster koyanı olmayan adları temizler.
   saveRoster(syncBadges(roster, world));
   const fresh = readWorld();

@@ -6,6 +6,7 @@
  *     elle liste (dosya tarayıcıda okunur; sunucuya yalnızca kullanıcı adları ve seçilen kahraman adları gider).
  *     Yorumunda "ad: Kara Şahin" yazan o adla doğar (src/lib/heroNames.ts). Önce önizleme, sonra "Haritaya ekle".
  *   · Yer adları: ad koyma oylaması (YouTube yorumları beğeniye göre ya da elle), "adını koyan @…" etiketi
+ *   · Günün izi: haritaya "N. gün · olay" plaketi düşmek
  *   · Takipçiler: listede ara, tek tek düzenle (ad, unvan, sınıf, nadirlik, rozet, puan, platform, yer), elle ekle, sil
  *   · Sınıf kurası: sınıfların payı (yeni gelen payına göre en geride kalan sınıfa düşer) ve en az değişiklikle dengeleme
  *   · Bağlantılar: sosyal medya hesapları ve destek bağlantısı (üst menüde görünür)
@@ -15,10 +16,11 @@
  *     içine yazılır, git ile commit + push yapınca site güncellenir
  * Uç noktalar: scripts/yonetimPlugin.ts · kurallar: scripts/lib/followers.ts · dosya okuyucular: src/admin/followerFiles.ts
  */
-import { BookOpen, Download, FileUp, Link2, RefreshCw, ShieldAlert, Shuffle, Signpost, Sparkles, Trash2, Undo2, UserMinus, UserPlus, Users, Wrench } from "lucide-react";
+import { BookOpen, Download, FileUp, Flag, Link2, RefreshCw, ShieldAlert, Shuffle, Signpost, Sparkles, Trash2, Undo2, UserMinus, UserPlus, Users, Wrench } from "lucide-react";
 import { api } from "../admin/adminApi";
 import { FollowersCard, LinksCard } from "../admin/FollowerEditor";
 import { PlaceNamingCard } from "../admin/PlaceNaming";
+import { ChronicleCard } from "../admin/ChronicleCard";
 import { ClassDrawCard } from "../admin/ClassDrawCard";
 import { button, danger, primary, secondary } from "../admin/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -566,6 +568,10 @@ export default function AdminPage() {
 
       <Card title="Yer adları (ad koyma oylaması)" icon={<Signpost aria-hidden className="size-5 text-gunozu-300" />}>
         <PlaceNamingCard />
+      </Card>
+
+      <Card title="Günün izi" icon={<Flag aria-hidden className="size-5 text-gunozu-300" />}>
+        <ChronicleCard />
       </Card>
 
       <Card title="Haritadan çıkar" icon={<UserMinus aria-hidden className="size-5 text-buz-300" />}>

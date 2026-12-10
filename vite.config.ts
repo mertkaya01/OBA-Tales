@@ -72,6 +72,11 @@ function obaTalesRelease(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), obaTalesRelease(), yonetimPlugin()],
+  define: {
+    // Blender kiti (public/models/karakter-kit.glb) isteğe bağlı: derlemede yoksa yayındaki site onu hiç istemez
+    // (yoksa her açılışta konsola iki 404 düşer). Geliştirmede kit her zaman denenir (src/world3d/characters/useKitModel.ts).
+    __KIT_MODEL__: JSON.stringify(existsSync(resolve(root, "public/models/karakter-kit.glb"))),
+  },
   build: {
     // 3D dünya parçası (three + React Three Fiber + drei) ~1 MB; yalnızca Dünya görünümü açılınca yüklenir.
     chunkSizeWarningLimit: 1100,

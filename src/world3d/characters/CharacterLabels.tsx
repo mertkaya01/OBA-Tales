@@ -1,11 +1,10 @@
 /**
  * Karakter etiketleri:
- *   · kahramanların (Kaya, Tunce, Alev Hatun) başının üstünde hep duran ad etiketi: nadirliğinin renginde, kenarında
- *     dolaşan ışık; nadirlik taşı (Göksel yıldız, Ulu güneş, ötekiler elmas), adı ve kademesi ("Göksel · Gökeri").
- *     Uzaktan bakınca silinir (seçili ya da üzerine gelinmişse kalır), sinema sürerken görünmez. Kahramanlar yan
- *     yana durunca etiketler üst üste binmez: arkadakinin etiketi yukarı kayar.
- *   · seçili karakterin başının üstünde isim plakası (ad + nadirlik + sınıf; kahramanda yok, onun etiketi var),
- *   · üzerine gelinen karakterde küçük isim etiketi (kahramanda yok),
+ *   · seçili kahramanın (Kaya, Tunce, Alev Hatun) başının üstünde ad etiketi: nadirliğinin renginde, kenarında dolaşan
+ *     ışık; nadirlik taşı (Göksel yıldız, Ulu güneş, ötekiler elmas), adı ve kademesi ("Göksel · Gökeri"). Yalnızca
+ *     tıklanınca çıkar; sinema sürerken görünmez; yer adının üstüne binmez, yukarı kayar.
+ *   · seçili takipçinin başının üstünde isim plakası (ad + nadirlik + sınıf),
+ *   · üzerine gelinen karakterde küçük isim etiketi,
  *   · seslenilen karakterin (kahraman, yoldaş ya da takipçi) söylediği sözün balonu (kahramanda etiketinin üstünde).
  *
  * Etiketler tuvalin üstündeki React DOM'unda durur; sahnedeki CharacterLabelProjector her karede
@@ -21,7 +20,6 @@ import type { Terrain } from "../../game/terrain";
 import { cn } from "../../lib/cn";
 import { useAppStore } from "../../state/useAppStore";
 import type { Character } from "../../types";
-import { cameraWorldZoom } from "../cameraView";
 import { currentPosition, type CharacterPlacement, type WorldPoint } from "../living/placement";
 import { placeLabelBoxes, placeOverlay, type OverlayBox } from "../overlayPlacement";
 import type { CharacterUniforms } from "./characterMaterials";
@@ -35,9 +33,6 @@ export interface CharacterLabelRefs {
   heroes?: Map<string, HTMLDivElement>;
 }
 
-/** Kahraman etiketi bu yakınlıkta belirmeye başlar, HERO_TAG_FADE sonra tam görünür (Kutada'ya genel bakışta yok). */
-const HERO_TAG_ZOOM = 3.2;
-const HERO_TAG_FADE = 0.6;
 /** Başın üstü (dünya birimi × karakter ölçeği): seçili plakayla aynı yükseklik. */
 const HERO_TAG_LIFT = 6.2;
 /** Etiketin alt ucu (CSS'te ::after) başın üstüne değsin diye etiket bu kadar yukarıda durur (piksel). */
@@ -74,42 +69,35 @@ export function CharacterLabelLayer({
   const selectedId = useAppStore((s) => s.selectedId);
   const hoveredId = useAppStore((s) => s.hoveredId);
   const cinematic = useAppStore((s) => s.cinematic);
-  const heroes = useMemo(() => [...characterById.values()].filter((c) => c.roleType === "hero"), [characterById]);
-  // Kahramanın plakası ve üzerine gelince çıkan adı yok: kendi etiketi hep orada.
-  const pick = (id: string | null) => {
-    const c = id && visibleIds.has(id) ? characterById.get(id) : undefined;
-    return c && c.roleType !== "hero" ? c : undefined;
-  };
-  const selected = pick(selectedId);
+  const pick = (id: string | null) => (id && visibleIds.has(id) ? characterById.get(id) : undefined);
+  const chosen = pick(selectedId);
+  // Seçili kahramanın düz plakası yok: nadirlik etiketi çıkar.
+  const hero = chosen?.roleType === "hero" && !cinematic ? chosen : undefined;
+  const selected = chosen?.roleType !== "hero" ? chosen : undefined;
   const hovered = hoveredId !== selectedId ? pick(hoveredId) : undefined;
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
-      {!cinematic &&
-        heroes.map((hero) => {
-          if (!visibleIds.has(hero.id)) return null;
-          const rarity = RARITY_INFO[hero.rarity];
-          return (
-            <div
-              key={hero.id}
-              ref={(el) => {
-                const map = (refs.current.heroes ??= new Map());
-                if (el) map.set(hero.id, el);
-                else map.delete(hero.id);
-              }}
-              className={cn("kb-kahraman absolute left-0 top-0", HERO_TAG[hero.rarity], hero.id === selectedId && "is-secili")}
-              style={{ visibility: "hidden" }}
-            >
-              <span className="kb-kahraman__tas" />
-              <span className="kb-kahraman__metin">
-                <span className="kb-kahraman__ad">{hero.displayName}</span>
-                <span className="kb-kahraman__kademe">
-                  {rarity.label} · {rarity.title}
-                </span>
-              </span>
-            </div>
-          );
-        })}
+      {hero && (
+        <div
+          key={hero.id}
+          ref={(el) => {
+            const map = (refs.current.heroes ??= new Map());
+            if (el) map.set(hero.id, el);
+            else map.delete(hero.id);
+          }}
+          className={cn("kb-kahraman absolute left-0 top-0", HERO_TAG[hero.rarity])}
+          style={{ visibility: "hidden" }}
+        >
+          <span className="kb-kahraman__tas" />
+          <span className="kb-kahraman__metin">
+            <span className="kb-kahraman__ad">{hero.displayName}</span>
+            <span className="kb-kahraman__kademe">
+              {RARITY_INFO[hero.rarity].label} · {RARITY_INFO[hero.rarity].title}
+            </span>
+          </span>
+        </div>
+      )}
       <div
         ref={(el) => {
           refs.current.selected = el;
@@ -169,20 +157,17 @@ export function CharacterLabelProjector({
   const tagTops = useMemo(() => new Map<string, number>(), []);
   const placed = useMemo<OverlayBox[]>(() => [], []);
 
-  /** Kahraman etiketleri: yakınlığa göre solar; öndeki (ekranda aşağıdaki) yerinde kalır, arkadakiler ve yer adına
-   * binenler yukarı kayar. */
-  const heroTags = (selectedId: string | null, hoveredId: string | null) => {
+  /** Seçili kahramanın etiketi: başının üstünde; yer adına binerse yukarı kayar. */
+  const heroTags = () => {
     tagTops.clear();
     placed.length = 0;
     placed.push(...placeLabelBoxes);
     const tags = refs.current.heroes;
     if (!tags || tags.size === 0) return;
-    const fade = Math.min(1, Math.max(0, (cameraWorldZoom(camera, size) - HERO_TAG_ZOOM) / HERO_TAG_FADE));
-    const items: { id: string; el: HTMLDivElement; x: number; y: number; w: number; h: number; opacity: number }[] = [];
+    const items: { id: string; el: HTMLDivElement; x: number; y: number; w: number; h: number }[] = [];
     for (const [id, el] of tags) {
-      const opacity = id === selectedId || id === hoveredId ? 1 : fade;
       const placement = visibleIds.has(id) ? placements.get(id) : undefined;
-      if (!placement || opacity <= 0.01) {
+      if (!placement) {
         placeOverlay(el, null, "alt");
         continue;
       }
@@ -194,7 +179,7 @@ export function CharacterLabelProjector({
       }
       const x = (scratch.x * 0.5 + 0.5) * size.width;
       const y = (-scratch.y * 0.5 + 0.5) * size.height - HERO_TAG_TIP;
-      items.push({ id, el, x, y, w: el.offsetWidth, h: el.offsetHeight, opacity });
+      items.push({ id, el, x, y, w: el.offsetWidth, h: el.offsetHeight });
     }
     items.sort((a, b) => b.y - a.y);
     for (const item of items) {
@@ -205,8 +190,8 @@ export function CharacterLabelProjector({
         bottom = hit.top - HERO_TAG_TIP - 2;
       }
       placed.push({ x: item.x, w: item.w, top: bottom - item.h, bottom: bottom + HERO_TAG_TIP });
-      placeOverlay(item.el, { x: item.x, y: bottom }, "alt", item.opacity);
-      if (item.opacity > 0.5) tagTops.set(item.id, bottom - item.h);
+      placeOverlay(item.el, { x: item.x, y: bottom }, "alt");
+      tagTops.set(item.id, bottom - item.h);
     }
   };
 
@@ -266,7 +251,7 @@ export function CharacterLabelProjector({
 
   useFrame(() => {
     const { selectedId, hoveredId, greet } = useAppStore.getState();
-    heroTags(selectedId, hoveredId);
+    heroTags();
     place(refs.current.selected, selectedId, 6.2);
     place(refs.current.hovered, hoveredId === selectedId ? null : hoveredId, 5.6);
     speak(refs.current.speech, selectedId, greet?.id ?? null);

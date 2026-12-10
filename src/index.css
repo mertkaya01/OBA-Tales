@@ -581,8 +581,9 @@
   font-weight: 700;
 }
 
-/* Kahramanların ad etiketi (characters/CharacterLabels.tsx): nadirliğin renginde; kenarında dolaşan ışık (Ulu ve
-   Göksel'de taş da nabız gibi parlar), nadirlik taşı, ad ve kademe. Alt ucu kahramanın başını gösterir. */
+/* Seçili kahramanın ad etiketi (characters/CharacterLabels.tsx; yalnızca tıklanınca): nadirliğin renginde; kenarında
+   dolaşan ışık (Ulu ve Göksel'de taş da nabız gibi parlar), nadirlik taşı, ad ve kademe. Alt ucu kahramanın başını
+   gösterir. */
 .kb-kahraman {
   --kt-renk: var(--color-siradan);
   --kt-parlak: #e4e9ee;
@@ -601,7 +602,8 @@
     200% 100%;
   box-shadow:
     0 6px 14px rgb(0 0 0 / 0.45),
-    0 0 14px color-mix(in oklab, var(--kt-renk) 30%, transparent);
+    0 0 0 3px color-mix(in oklab, var(--kt-renk) 22%, transparent),
+    0 0 20px color-mix(in oklab, var(--kt-renk) 45%, transparent);
   white-space: nowrap;
   user-select: none;
 }
@@ -617,13 +619,6 @@
   background: var(--kt-zemin);
   transform: translateX(-50%) rotate(45deg);
   content: "";
-}
-
-.kb-kahraman.is-secili {
-  box-shadow:
-    0 6px 14px rgb(0 0 0 / 0.45),
-    0 0 0 3px color-mix(in oklab, var(--kt-renk) 28%, transparent),
-    0 0 22px color-mix(in oklab, var(--kt-renk) 55%, transparent);
 }
 
 .kb-kahraman--nadir {

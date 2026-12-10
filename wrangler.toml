@@ -5,9 +5,15 @@
 # Adres: https://oba-tales.etmk.workers.dev (hesabın workers.dev alt alanı "etmk"; kendi alan adını panelden
 # bağlarsan .env → VITE_SITE_URL satırını da değiştir).
 name = "oba-tales"
-compatibility_date = "2025-01-01"
+# 2025-04-01 ve sonrası: sayfa açışları (Sec-Fetch-Mode: navigate) işçiyi çalıştırmaz, eşleşen dosya yoksa doğrudan
+# index.html alır.
+compatibility_date = "2025-04-01"
+# Eşleşen dosyası olmayan dosya istekleri için küçük işçi: 404 verir, önbelleğe girmez (yayın anında eksik kalan yeni
+# bir dosyanın yerine index.html'in bir yıl önbellekte kalmasını önler). Var olan dosyalar işçiyi çalıştırmaz.
+main = "./worker/index.ts"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 # Tek sayfalık uygulama: /karakterler gibi adresler doğrudan açılınca index.html döner.
 not_found_handling = "single-page-application"

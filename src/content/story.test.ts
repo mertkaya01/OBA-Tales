@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { worldStateSchema } from "../schemas/data";
-import { ARRIVAL_ORDER, arrivalsInOrder, arrivedHeroIds, nextArrival, withNextArrival, withoutLastArrival } from "./story";
+import { ARRIVAL_ORDER, arrivalsInOrder, arrivedHeroIds, heroTagTitle, nextArrival, withNextArrival, withoutLastArrival } from "./story";
 import { CAST } from "./cast";
 import type { StoryState } from "../types";
 
@@ -41,5 +41,14 @@ describe("hikâye: kahramanların gelişi", () => {
     expect(parsed.story).toEqual({ day: 1, arrivals: [], welcome: "uclu", openings: [] });
     expect(parsed.revealedIslands).toEqual([]);
     expect(worldStateSchema.safeParse({ ...world, story: { day: 1, arrivals: [{ id: "bintas", at: at.toISOString() }] } }).success).toBe(false);
+  });
+});
+
+describe("kahraman ad etiketi: ikinci satır", () => {
+  it("Alev Hatun'da kademe yerine unvanı, Kaya ve Tunce'de nadirlik · kademe (null)", () => {
+    const hero = (id: string) => CAST.find((c) => c.id === id)!;
+    expect(heroTagTitle(hero("bintas"))).toBe("Bin Taşlı Ocağın Kızı");
+    expect(heroTagTitle(hero("mhellingtr"))).toBeNull();
+    expect(heroTagTitle(hero("egetunce"))).toBeNull();
   });
 });

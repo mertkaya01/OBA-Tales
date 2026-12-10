@@ -6,11 +6,19 @@
  * Hikâye kadrosu (Baturay, Dede Toygar …) şimdilik haritada yok; kodda durur, ileride hikâyeyle gelebilir. Dede Toygar
  * haritada olmadan anlatıcıdır (tanıtım turu).
  */
-import type { StoryState } from "../types";
+import type { Character, StoryState } from "../types";
 
 /** Kahramanların geliş sırası. */
 export const ARRIVAL_ORDER = ["mhellingtr", "egetunce", "bintas"] as const;
 export type ArrivalHeroId = (typeof ARRIVAL_ORDER)[number];
+
+/** Ad etiketinde nadirlik ve kademe yerine unvanını (küçük harfle) yazan kahramanlar: Alev Hatun → "Bin Taşlı Ocağın Kızı". */
+const TITLE_TAG_HEROES: ReadonlySet<string> = new Set<ArrivalHeroId>(["bintas"]);
+
+/** Kahraman ad etiketinin ikinci satırı unvan olacaksa onu verir; null ise "Nadirlik · Kademe" yazılır (harita ve stüdyo). */
+export function heroTagTitle(hero: Pick<Character, "id" | "title">): string | null {
+  return TITLE_TAG_HEROES.has(hero.id) ? hero.title : null;
+}
 
 /** Turu ve hikâyeyi anlatan (haritada değil, sesi ve portresiyle). */
 export const NARRATOR_ID = "dede_toygar";

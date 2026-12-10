@@ -22,6 +22,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { PerspectiveCamera, Vector3, type Camera, type OrthographicCamera } from "three";
 import { LANDMARKS } from "../content/sites";
+import { heroTagTitle } from "../content/story";
 import { useWorldTime } from "../state/useWorldTime";
 import type { Character } from "../types";
 import { CHARACTER_SIZE } from "../world3d/characters/instanceData";
@@ -358,6 +359,7 @@ function screenTags(window: TagWindow, tl: Timeline, scene: WorldScene, characte
       handle: c.handle,
       cls: c.class.id,
       hero: c.roleType === "hero" ? c.rarity : null,
+      title: c.roleType === "hero" ? heroTagTitle(c) : null,
       d: projected.x ** 2 + (projected.y + 0.1) ** 2,
     };
   };

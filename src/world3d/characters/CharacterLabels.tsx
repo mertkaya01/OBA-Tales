@@ -1,7 +1,8 @@
 /**
  * Karakter etiketleri:
  *   · seçili kahramanın (Kaya, Tunce, Alev Hatun) başının üstünde ad etiketi: nadirliğinin renginde, kenarında dolaşan
- *     ışık; nadirlik taşı (Göksel yıldız, Ulu güneş, ötekiler elmas), adı ve kademesi ("Göksel · Gökeri"). Yalnızca
+ *     ışık; nadirlik taşı (Göksel yıldız, Ulu güneş, ötekiler elmas), adı ve kademesi ("Göksel · Gökeri"; Alev Hatun'da
+ *     kademe yerine küçük harfle unvanı, content/story.ts → heroTagTitle). Yalnızca
  *     tıklanınca çıkar; sinema sürerken görünmez; yer adının üstüne binmez, yukarı kayar.
  *   · seçili takipçinin başının üstünde isim plakası (ad + nadirlik + sınıf),
  *   · üzerine gelinen karakterde küçük isim etiketi,
@@ -14,7 +15,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, type RefObject } from "react";
 import { Vector3 } from "three";
 import { CLASSES } from "../../content/classes";
-import { ARRIVAL_ORDER } from "../../content/story";
+import { ARRIVAL_ORDER, heroTagTitle } from "../../content/story";
 import { RARITY_INFO } from "../../content/rarities";
 import type { Terrain } from "../../game/terrain";
 import { cn } from "../../lib/cn";
@@ -73,6 +74,7 @@ export function CharacterLabelLayer({
   const chosen = pick(selectedId);
   // Seçili kahramanın düz plakası yok: nadirlik etiketi çıkar.
   const hero = chosen?.roleType === "hero" && !cinematic ? chosen : undefined;
+  const heroTitle = hero ? heroTagTitle(hero) : null;
   const selected = chosen?.roleType !== "hero" ? chosen : undefined;
   const hovered = hoveredId !== selectedId ? pick(hoveredId) : undefined;
 
@@ -92,8 +94,8 @@ export function CharacterLabelLayer({
           <span className="kb-kahraman__tas" />
           <span className="kb-kahraman__metin">
             <span className="kb-kahraman__ad">{hero.displayName}</span>
-            <span className="kb-kahraman__kademe">
-              {RARITY_INFO[hero.rarity].label} · {RARITY_INFO[hero.rarity].title}
+            <span className={cn("kb-kahraman__kademe", heroTitle && "is-unvan")}>
+              {heroTitle ?? `${RARITY_INFO[hero.rarity].label} · ${RARITY_INFO[hero.rarity].title}`}
             </span>
           </span>
         </div>

@@ -30,6 +30,8 @@ export interface ScreenTag {
   cls: ClassId | null;
   /** Kahramansa nadirliği (plakası haritadaki kahraman etiketi gibi çizilir); değilse null. */
   hero?: Rarity | null;
+  /** Kahramanın plakasında kademe yerine yazan unvan (content/story.ts → heroTagTitle); yoksa null. */
+  title?: string | null;
 }
 
 export interface EpisodeFrame {
@@ -112,6 +114,7 @@ const HERO_SHINE: Readonly<Record<Rarity, string>> = {
 };
 const HERO_NAME_FONT = `700 34px ${FONT}`;
 const HERO_RANK_FONT = `800 20px ${FONT}`;
+const HERO_TITLE_FONT = `700 23px ${FONT}`;
 const HERO_GEM = 26;
 const HERO_PAD = 22;
 const HERO_H = 84;
@@ -122,16 +125,19 @@ function mixHex(a: string, b: string, t: number): string {
   return `rgb(${[0, 1, 2].map((i) => Math.round(ch(a, i) * (1 - t) + ch(b, i) * t)).join(", ")})`;
 }
 
-function rankLine(rarity: Rarity): string {
-  return upper(`${RARITY_INFO[rarity].label} · ${RARITY_INFO[rarity].title}`);
+/** Plakanın ikinci satırı: unvan (olduğu gibi, küçük harfle) ya da büyük harfle "Nadirlik · Kademe". */
+function heroLine(tag: ScreenTag, rarity: Rarity): { text: string; font: string; spacing: string } {
+  if (tag.title) return { text: tag.title, font: HERO_TITLE_FONT, spacing: "1px" };
+  return { text: upper(`${RARITY_INFO[rarity].label} · ${RARITY_INFO[rarity].title}`), font: HERO_RANK_FONT, spacing: "3px" };
 }
 
 function heroTagWidth(ctx: CanvasRenderingContext2D, tag: ScreenTag, rarity: Rarity): number {
   ctx.font = HERO_NAME_FONT;
   const name = ctx.measureText(tag.name).width;
-  ctx.font = HERO_RANK_FONT;
-  ctx.letterSpacing = "3px";
-  const rank = ctx.measureText(rankLine(rarity)).width;
+  const line = heroLine(tag, rarity);
+  ctx.font = line.font;
+  ctx.letterSpacing = line.spacing;
+  const rank = ctx.measureText(line.text).width;
   ctx.letterSpacing = "0px";
   return HERO_PAD * 2 + HERO_GEM + 14 + Math.max(name, rank);
 }
@@ -214,10 +220,11 @@ function drawHeroTag(ctx: CanvasRenderingContext2D, tag: ScreenTag, rarity: Rari
   ctx.fillStyle = WHITE;
   ctx.fillText(tag.name, tx, y + 31);
   ctx.shadowBlur = 0;
-  ctx.font = HERO_RANK_FONT;
-  ctx.letterSpacing = "3px";
+  const line = heroLine(tag, rarity);
+  ctx.font = line.font;
+  ctx.letterSpacing = line.spacing;
   ctx.fillStyle = color;
-  ctx.fillText(rankLine(rarity), tx, y + 62);
+  ctx.fillText(line.text, tx, y + 62);
   ctx.letterSpacing = "0px";
   ctx.restore();
 }
